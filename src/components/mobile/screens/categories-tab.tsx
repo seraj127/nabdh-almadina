@@ -11,7 +11,7 @@ import type { Product, Category, Subcategory } from '../lib/types';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search, ChevronLeft, ChevronRight, Package, Loader2,
-  Layers, RefreshCw, Sparkles, SlidersHorizontal, ArrowUpDown
+  Layers, RefreshCw, SlidersHorizontal, ArrowUpDown
 } from 'lucide-react';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -748,18 +748,10 @@ export function CategoriesTab({ categories, products, onSelectProduct }: {
             >
               {isRtl ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
             </motion.button>
-            <div className="flex-1">
+<div className="flex-1">
               <h1 className="text-white text-xl font-bold">{isRtl ? 'الأقسام' : 'Categories'}</h1>
               <p className="text-white/60 text-xs mt-0.5">{isRtl ? 'تصفح جميع الأقسام والتصنيفات' : 'Browse all sections & categories'}</p>
             </div>
-            <motion.div
-              initial={{ rotate: 0 }}
-              animate={{ rotate: 360 }}
-              transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
-              className="w-8 h-8"
-            >
-              <Sparkles size={28} className="text-white/40" />
-            </motion.div>
           </div>
 
           {/* Search bar — navigates to the global search screen (consistent with Home) */}
