@@ -168,7 +168,7 @@ export function Testimonials() {
 
                   {/* Quote text */}
                   <p className="text-lg sm:text-xl lg:text-2xl text-white/90 font-medium leading-relaxed max-w-2xl mb-8" style={{ lineHeight: 1.8 }}>
-                    &ldquo;{t(testimonials[currentIndex].quoteKey)}&rdquo;
+                    {t(testimonials[currentIndex].quoteKey)}
                   </p>
 
                   {/* Stars */}
@@ -296,7 +296,7 @@ export function Testimonials() {
 
                 {/* Quote text */}
                 <p className="text-sm text-foreground/80 leading-relaxed mb-5 line-clamp-3">
-                  &ldquo;{t(testimonial.quoteKey)}&rdquo;
+                  {t(testimonial.quoteKey)}
                 </p>
 
                 {/* Customer info */}

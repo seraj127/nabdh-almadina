@@ -425,7 +425,7 @@ function MobileFeaturedTestimonial() {
 
             {/* Quote text */}
             <p className="text-white/85 text-[13px] font-medium leading-relaxed mb-4" style={{ lineHeight: 1.8 }}>
-              &ldquo;{t(current.quoteKey)}&rdquo;
+              {t(current.quoteKey)}
             </p>
 
             {/* Stars */}
@@ -1390,7 +1390,7 @@ export function HomeTab({ products, categories, searchQuery, setSearchQuery, onS
               </div>
 
               {/* Quote text */}
-              <p className="text-[10px] text-[#3B4F63] dark:text-[#8B9FB5] leading-relaxed mb-2.5 line-clamp-3">&ldquo;{test.quote}&rdquo;</p>
+              <p className="text-[10px] text-[#3B4F63] dark:text-[#8B9FB5] leading-relaxed mb-2.5 line-clamp-3">{test.quote}</p>
 
               {/* Customer info */}
               <div className="flex items-center gap-2">
