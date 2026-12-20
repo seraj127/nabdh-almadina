@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth-utils'
+import { resolveDeliveryPricing } from '@/lib/delivery-pricing'
 
 export const dynamic = "force-dynamic";
 
@@ -9,12 +10,19 @@ export async function POST(request: NextRequest) {
   try {
     const authError = await requireAdmin(request);
     if (authError) return authError;
+
+    // This endpoint writes synthetic orders and audit/financial demo rows.
+    // It must be explicitly enabled in a non-production environment only.
+    if (process.env.NODE_ENV === 'production' || process.env.ENABLE_ADMIN_SEED !== 'true') {
+      return NextResponse.json({ error: 'Admin seed endpoint is disabled', code: 'ADMIN_SEED_DISABLED' }, { status: 404 });
+    }
+
     const users = await db.user.findMany({ select: { id: true, role: true } })
     const products = await db.product.findMany({ 
       take: 20, 
       select: { id: true, price: true, nameAr: true, nameEn: true, mainImage: true } 
     })
-    const addresses = await db.address.findMany({ select: { id: true, userId: true } })
+    const addresses = await db.address.findMany({ select: { id: true, userId: true, city: true, area: true } })
 
     if (users.length === 0 || products.length === 0) {
       return NextResponse.json({ error: 'No users or products found' }, { status: 400 })
@@ -25,7 +33,7 @@ export async function POST(request: NextRequest) {
     const customerIds = customers.length > 0 ? customers.map(c => c.id) : [users[0].id]
 
     const statuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled']
-    const paymentMethods = ['cod', 'card']
+    const paymentMethods = ['cod']
 
     const createdOrders: any[] = []
     const createdLogs: any[] = []
@@ -59,12 +67,16 @@ export async function POST(request: NextRequest) {
         }
       })
 
-      const deliveryFee = subtotal > 200 ? 0 : 15
+      const customerAddress = addresses.find(a => a.userId === customerId)
+      if (!customerAddress) continue
+      const deliveryPricing = resolveDeliveryPricing(customerAddress.city, customerAddress.area)
+      if (!deliveryPricing.ok) continue
+
+      const deliveryFee = deliveryPricing.fee
       const discount = i % 3 === 0 ? Math.round(subtotal * 0.1) : 0
       const total = subtotal + deliveryFee - discount
       const fraudScore = i === 7 ? 65 : i === 12 ? 35 : Math.floor(Math.random() * 20)
 
-      const customerAddress = addresses.find(a => a.userId === customerId)
       
       const order = await db.order.create({
         data: {
@@ -72,7 +84,7 @@ export async function POST(request: NextRequest) {
           orderNumber,
           status,
           paymentMethod,
-          paymentStatus: status === 'delivered' ? 'paid' : status === 'cancelled' ? 'refunded' : 'pending',
+          paymentStatus: 'pending',
           subtotal,
           deliveryFee,
           discount,
