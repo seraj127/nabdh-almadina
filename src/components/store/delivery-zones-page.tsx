@@ -21,7 +21,6 @@ import {
   Sparkles,
   LayoutGrid,
   List,
-  Filter,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -368,7 +367,6 @@ export function DeliveryZonesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('accordion');
   const [expandedRegions, setExpandedRegions] = useState<Set<string>>(new Set());
-  const [priceFilter, setPriceFilter] = useState<'all' | 'economy' | 'standard' | 'remote'>('all');
 
   // ─── Computed ─────────────────────────
   const totalZones = useMemo(
@@ -394,18 +392,8 @@ export function DeliveryZonesPage() {
       }).filter(Boolean) as typeof DELIVERY_REGIONS;
     }
 
-    // Apply price filter
-    if (priceFilter !== 'all') {
-      const priceRange = priceFilter === 'economy' ? [0, 15] : priceFilter === 'standard' ? [16, 30] : [31, Infinity];
-      regions = regions.map((region) => {
-        const filteredZones = region.zones.filter((z) => z.price >= priceRange[0] && z.price <= priceRange[1]);
-        if (filteredZones.length === 0) return null;
-        return { ...region, zones: filteredZones };
-      }).filter(Boolean) as typeof DELIVERY_REGIONS;
-    }
-
     return regions;
-  }, [searchQuery, priceFilter]);
+  }, [searchQuery]);
 
   const matchingZonesCount = useMemo(
     () => filteredRegions.reduce((sum, r) => sum + r.zones.length, 0),
@@ -450,13 +438,6 @@ export function DeliveryZonesPage() {
   const effectiveExpanded = searchQuery.trim()
     ? new Set(filteredRegions.map((r) => r.id))
     : expandedRegions;
-
-  const priceFilterLabels: Record<'all' | 'economy' | 'standard' | 'remote', { ar: string; en: string }> = {
-    'all': { ar: 'الكل', en: 'All' },
-    'economy': { ar: 'اقتصادي (≤15)', en: 'Economy (≤15)' },
-    'standard': { ar: 'قياسي (16-30)', en: 'Standard (16-30)' },
-    'remote': { ar: 'بعيد (>30)', en: 'Remote (>30)' },
-  };
 
   return (
     <div className="min-h-[calc(100vh-4rem)]" dir={direction}>
@@ -582,40 +563,6 @@ export function DeliveryZonesPage() {
               )}
             </div>
 
-            {/* Price Filter Pills */}
-            <div className="hidden sm:flex items-center gap-1">
-              {(Object.keys(priceFilterLabels) as Array<keyof typeof priceFilterLabels>).map((key) => (
-                <button
-                  key={key}
-                  onClick={() => setPriceFilter(key)}
-                  className={cn(
-                    'px-2.5 py-1.5 rounded-lg text-[10px] font-medium transition-all border',
-                    priceFilter === key
-                      ? 'bg-nabdh-primary/10 border-nabdh-primary/30 text-nabdh-primary'
-                      : 'bg-muted/30 border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/50'
-                  )}
-                >
-                  {isAr ? priceFilterLabels[key].ar : priceFilterLabels[key].en}
-                </button>
-              ))}
-            </div>
-
-            {/* Mobile Price Filter */}
-            <div className="sm:hidden relative">
-              <button
-                onClick={() => setPriceFilter(priceFilter === 'all' ? 'economy' : priceFilter === 'economy' ? 'standard' : priceFilter === 'standard' ? 'remote' : 'all')}
-                className={cn(
-                  'flex items-center gap-1 px-2.5 h-9 rounded-lg border text-[10px] font-medium',
-                  priceFilter !== 'all'
-                    ? 'border-nabdh-primary/30 bg-nabdh-primary/10 text-nabdh-primary'
-                    : 'border-border/60 bg-muted/30 text-muted-foreground'
-                )}
-              >
-                <Filter className="size-3" />
-                {isAr ? priceFilterLabels[priceFilter].ar : priceFilterLabels[priceFilter].en}
-              </button>
-            </div>
-
             {/* View Mode Toggle */}
             <div className="flex items-center rounded-lg border border-border/60 overflow-hidden">
               <button
@@ -663,7 +610,7 @@ export function DeliveryZonesPage() {
             </div>
 
             {/* Results count */}
-            {(searchQuery.trim() || priceFilter !== 'all') && (
+            {searchQuery.trim() && (
               <span className="text-[10px] text-muted-foreground hidden lg:inline">
                 {matchingZonesCount} {isAr ? 'منطقة' : 'zones'}
               </span>
@@ -694,9 +641,9 @@ export function DeliveryZonesPage() {
               variant="outline"
               size="sm"
               className="mt-4"
-              onClick={() => { setSearchQuery(''); setPriceFilter('all'); }}
+              onClick={() => { setSearchQuery(''); }}
             >
-              {isAr ? 'مسح الفلاتر' : 'Clear Filters'}
+              {isAr ? 'مسح البحث' : 'Clear Search'}
             </Button>
           </motion.div>
         )}
