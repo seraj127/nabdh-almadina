@@ -527,12 +527,24 @@ export async function POST(request: NextRequest) {
         },
       })
 
-      // Reserve stock for each order item (atomic with order creation)
+      // Reserve stock with compare-and-set against the snapshot used for
+      // availability validation. A concurrent reservation or stock edit makes
+      // the conditional update fail and rolls back the order transaction.
       for (const item of orderItemsData) {
-        await tx.product.update({
-          where: { id: item.productId },
+        const productSnapshot = productMap.get(item.productId)!
+        const reservation = await tx.product.updateMany({
+          where: {
+            id: item.productId,
+            stock: productSnapshot.stock,
+            reservedStock: productSnapshot.reservedStock,
+          },
           data: { reservedStock: { increment: item.quantity } },
         })
+
+        if (reservation.count !== 1) {
+          throw new Error('ORDER_STOCK_CLAIM_FAILED')
+        }
+
         await tx.inventoryMovement.create({
           data: {
             productId: item.productId,
@@ -632,6 +644,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'تعذر تطبيق الكوبون الآن — ربما وصل للحد الأقصى. حاول إعادة الطلب.', couponError: 'COUPON_CLAIM_FAILED' },
         { status: 400 }
+      )
+    }
+    if (error instanceof Error && error.message === 'ORDER_STOCK_CLAIM_FAILED') {
+      return NextResponse.json(
+        { error: 'تغير المخزون أثناء إنشاء الطلب. حدّث السلة وحاول مرة أخرى.', code: 'ORDER_STOCK_CLAIM_FAILED' },
+        { status: 409 }
       )
     }
     console.error('Error creating order:', error)
