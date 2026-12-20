@@ -222,7 +222,7 @@ export function CartTab() {
 
   // ─── Computed Values ────────────────────────────────────────────────
   const subtotal = getSubtotal();
-  const deliveryFee = defaultAddress ? getDeliveryPrice(defaultAddress.city, defaultAddress.area || '') : getDeliveryFee();
+  const deliveryFee = defaultAddress ? getDeliveryPrice(defaultAddress.city, defaultAddress.area || '') : 0;
   const totalItems = getTotalItems();
   const discountAmount = couponDiscount;
   const totalAmount = subtotal + deliveryFee - discountAmount;
@@ -1139,15 +1139,13 @@ export function CartTab() {
                 <span className="text-sm" style={{ color: textSecondary }}>
                   {tx('mobile.cart.delivery', 'التوصيل', 'Delivery')}
                 </span>
-                {deliveryFee === 0 ? (
-                  <span
-                    className="text-sm font-bold px-2.5 py-0.5 rounded-lg"
-                    style={{
-                      color: COLORS.success,
-                      background: `${COLORS.success}10`,
-                    }}
-                  >
-                    {tx('mobile.cart.free', 'مجاني', 'Free')}
+                {!defaultAddress ? (
+                  <span className="text-xs font-medium" style={{ color: textSecondary }}>
+                    {isRTL ? 'يحدد عند اختيار العنوان' : 'Set after choosing an address'}
+                  </span>
+                ) : deliveryFee === 0 ? (
+                  <span className="text-xs font-medium text-red-500">
+                    {isRTL ? 'غير متاح لهذا العنوان' : 'Unavailable for this address'}
                   </span>
                 ) : (
                   <span className="text-sm font-semibold" style={{ color: textPrimary }}>
