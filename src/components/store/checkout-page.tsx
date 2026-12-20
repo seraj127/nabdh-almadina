@@ -51,7 +51,7 @@ import { useUIStore } from '@/stores/ui-store';
 import { useLanguageStore } from '@/stores/language-store';
 import { useCouponStore, calcCouponDiscount, validateCouponForSubtotal } from '@/stores/coupon-store';
 import { useShallow } from 'zustand/react/shallow';
-import { DELIVERY_REGIONS, type DeliveryZone, type DeliveryRegion, findDeliveryZone } from '@/components/mobile/lib/delivery-zones';
+import { DELIVERY_REGIONS, type DeliveryZone, type DeliveryRegion } from '@/components/mobile/lib/delivery-zones';
 import { resolveDeliveryPricing } from '@/lib/delivery-pricing';
 import { cn } from '@/lib/utils';
 
