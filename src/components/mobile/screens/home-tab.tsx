@@ -1217,8 +1217,8 @@ export function HomeTab({ products, categories, searchQuery, setSearchQuery, onS
               desc: t('feature.fastDeliveryDesc'),
               gradient: 'linear-gradient(135deg, #00897B 0%, #00A896 100%)',
               accentColor: '#00897B',
-              stat: '24h',
-              statLabel: language === 'ar' ? 'توصيل' : 'Delivery',
+              stat: '3',
+              statLabel: language === 'ar' ? 'خيارات' : 'Options',
             },
             {
               icon: <Headphones size={18} className="text-white" />,
