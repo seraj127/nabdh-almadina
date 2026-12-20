@@ -1120,6 +1120,11 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
               </span>
             </motion.div>
           )}
+          {address.city && currentDeliveryInfo.price === 0 && (
+            <p className="text-xs mt-1.5 font-medium text-red-500" role="alert">
+              {isRTL ? 'منطقة التوصيل غير معتمدة حالياً. اختر طرابلس أو تاجوراء أو جنزور.' : 'This delivery area is not currently served. Choose Tripoli, Tajoura, or Janzour.'}
+            </p>
+          )}
           {addressErrors.area && (
             <motion.p
               className="text-xs mt-1.5 font-medium"
@@ -1934,7 +1939,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             <div className="mt-3 flex items-center gap-2">
               <Truck size={14} style={{ color: COLORS.teal }} />
               <span className="text-[11px] font-semibold" style={{ color: COLORS.teal }}>
-                {t('mobile.checkout.deliveryFeeTo')} {address.area || address.city}: {deliveryFee} ${' '}{t('product.currency')}
+                {t('mobile.checkout.deliveryFeeTo')} {address.area || address.city}: {deliveryFee} {t('product.currency')}
               </span>
             </div>
           )}
