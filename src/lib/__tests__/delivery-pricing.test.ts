@@ -82,6 +82,12 @@ describe('resolveDeliveryPricing', () => {
       ['تاجوراء', 15],
       ['جنزور', 15],
     ]);
+    expect(DELIVERY_REGIONS.flatMap((region) => region.zones).every(
+      (zone) => zone.durationAr === '' && zone.durationEn === ''
+    )).toBe(true);
+    expect(LIBYA_DELIVERY_DATA.flatMap((region) => region.areas).every(
+      (area) => area.duration === ''
+    )).toBe(true);
   });
 
   it('does not fall back to a free or default fee for unsupported saved addresses', () => {
