@@ -104,6 +104,12 @@ export async function POST(request: NextRequest) {
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
+    if (!['confirmed', 'processing'].includes(order.status) || order.paymentStatus === 'refunded') {
+      return NextResponse.json(
+        { error: 'Only confirmed or processing, non-refunded orders can be shipped' },
+        { status: 409 }
+      );
+    }
 
     // Check if shipment already exists for this order
     const existingShipment = await db.shipment.findUnique({
@@ -125,10 +131,19 @@ export async function POST(request: NextRequest) {
     if (!carrier) {
       return NextResponse.json({ error: 'Carrier not found' }, { status: 404 });
     }
+    if (!carrier.isActive) {
+      return NextResponse.json({ error: 'Carrier is inactive' }, { status: 409 });
+    }
 
-    // Calculate shipping cost if not provided
+    // Calculate shipping cost if not provided. COD is derived from the
+    // server-side order total; client-supplied codAmount is ignored.
     const calculatedCost = shippingCost ?? Number(carrier.basePrice);
-    const codAmt = codAmount ?? (order.paymentMethod === 'cod' ? Number(order.total) : 0);
+    if (!Number.isFinite(Number(calculatedCost)) || Number(calculatedCost) < 0) {
+      return NextResponse.json({ error: 'Invalid shipping cost' }, { status: 400 });
+    }
+    const codAmt = order.paymentMethod === 'cod' && order.paymentStatus !== 'paid'
+      ? Number(order.total)
+      : 0;
 
     // Pickup scheduling is internal; no delivery-date promise is stored.
 
@@ -159,11 +174,15 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // Update order status to shipped
-      await tx.order.update({
-        where: { id: orderId },
+      // Compare-and-set the order state so shipment creation cannot race
+      // with cancellation, refund, or another status transition.
+      const orderClaim = await tx.order.updateMany({
+        where: { id: orderId, status: order.status, paymentStatus: { not: 'refunded' } },
         data: { status: 'shipped' },
       });
+      if (orderClaim.count !== 1) {
+        throw new Error('SHIPMENT_ORDER_STATE_CONFLICT');
+      }
 
       await tx.orderStatusLog.create({
         data: {
@@ -221,6 +240,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(shipmentWithDetails), { status: 201 });
   } catch (error) {
+    if (error instanceof Error && error.message === 'SHIPMENT_ORDER_STATE_CONFLICT') {
+      return NextResponse.json({ error: 'Order state changed before shipment creation', code: 'SHIPMENT_ORDER_STATE_CONFLICT' }, { status: 409 });
+    }
     console.error('[SHIPMENTS_POST]', error);
     return NextResponse.json({ error: 'Failed to create shipment' }, { status: 500 });
   }
