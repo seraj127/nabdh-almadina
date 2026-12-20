@@ -524,17 +524,6 @@ function OrderDetailView({ order, t, language, direction, onBack, onOrderCancell
               </div>
             )}
 
-            {/* Estimated Delivery */}
-            {order.shipment.estimatedDelivery && (
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">{t('order.estimatedDelivery')}</span>
-                <span className="text-sm font-medium flex items-center gap-1.5">
-                  <CalendarDays className="size-3.5 text-nabdh-primary" />
-                  {formatDate(order.shipment.estimatedDelivery, isAr)}
-                </span>
-              </div>
-            )}
-
             {/* Shipment Logs */}
             {order.shipment.logs && order.shipment.logs.length > 0 && (
               <>
