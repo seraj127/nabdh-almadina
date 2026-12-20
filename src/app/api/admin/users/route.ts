@@ -105,12 +105,20 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { id, name, email, isActive, role, loyaltyTier, walletBalance } =
-      body;
+    const { id, name, email, isActive, role, loyaltyTier } = body;
 
     if (!id) {
       return NextResponse.json(
         { error: 'User ID is required' },
+        { status: 400 }
+      );
+    }
+
+    // Wallet balances are derived from wallet transactions. Reject direct
+    // balance writes instead of bypassing the financial ledger.
+    if (body.walletBalance !== undefined) {
+      return NextResponse.json(
+        { error: 'Wallet balances cannot be edited directly', code: 'WALLET_BALANCE_DERIVED' },
         { status: 400 }
       );
     }
@@ -122,7 +130,6 @@ export async function PATCH(request: NextRequest) {
     if (isActive !== undefined) data.isActive = isActive;
     if (role !== undefined) data.role = role;
     if (loyaltyTier !== undefined) data.loyaltyTier = loyaltyTier;
-    if (walletBalance !== undefined) data.walletBalance = walletBalance;
 
     const user = await db.user.update({
       where: { id },
