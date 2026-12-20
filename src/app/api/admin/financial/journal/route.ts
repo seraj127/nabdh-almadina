@@ -376,10 +376,17 @@ export async function PATCH(request: NextRequest) {
     if (updateData.status === 'posted') {
       // Use a Prisma transaction to ensure atomicity
       const result = await db.$transaction(async (tx) => {
-        // Update the journal entry
-        const entry = await tx.journalEntry.update({
-          where: { id },
+        // Compare-and-set draft → posted before touching any balances.
+        const claim = await tx.journalEntry.updateMany({
+          where: { id, status: 'draft' },
           data: updateData,
+        });
+        if (claim.count !== 1) {
+          throw new Error('JOURNAL_ENTRY_STATE_CONFLICT');
+        }
+
+        const entry = await tx.journalEntry.findUnique({
+          where: { id },
           include: {
             lines: {
               include: {
@@ -396,6 +403,7 @@ export async function PATCH(request: NextRequest) {
             },
           },
         });
+        if (!entry) throw new Error('JOURNAL_ENTRY_NOT_FOUND');
 
         // Update each account's balance
         // Debit increases asset/expense accounts, decreases liability/equity/revenue
@@ -447,10 +455,17 @@ export async function PATCH(request: NextRequest) {
     // If status is changing to "voided", reverse the ledger account balances
     if (updateData.status === 'voided') {
       const result = await db.$transaction(async (tx) => {
-        // Update the journal entry
-        const entry = await tx.journalEntry.update({
-          where: { id },
+        // Compare-and-set posted → voided before reversing balances.
+        const claim = await tx.journalEntry.updateMany({
+          where: { id, status: 'posted' },
           data: updateData,
+        });
+        if (claim.count !== 1) {
+          throw new Error('JOURNAL_ENTRY_STATE_CONFLICT');
+        }
+
+        const entry = await tx.journalEntry.findUnique({
+          where: { id },
           include: {
             lines: {
               include: {
@@ -467,6 +482,7 @@ export async function PATCH(request: NextRequest) {
             },
           },
         });
+        if (!entry) throw new Error('JOURNAL_ENTRY_NOT_FOUND');
 
         // Reverse each account's balance (opposite of posting)
         for (const line of existing.lines) {
@@ -554,6 +570,12 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(entry));
   } catch (error) {
+    if (error instanceof Error && error.message === 'JOURNAL_ENTRY_STATE_CONFLICT') {
+      return NextResponse.json(
+        { error: 'تغيرت حالة القيد بواسطة عملية أخرى؛ لم تُكرر حركة الأرصدة.', code: 'JOURNAL_ENTRY_STATE_CONFLICT' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_JOURNAL_PATCH]', error);
     return NextResponse.json(
       { error: 'Failed to update journal entry' },
