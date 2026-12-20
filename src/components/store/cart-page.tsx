@@ -38,7 +38,7 @@ import { useLanguageStore } from '@/stores/language-store';
 import { useCouponStore, calcCouponDiscount, validateCouponForSubtotal } from '@/stores/coupon-store';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
-import { getDeliveryPrice, getDeliveryDuration } from '@/components/mobile/lib/libya-delivery-data';
+import { getDeliveryPrice } from '@/components/mobile/lib/libya-delivery-data';
 
 // ─── Animated Number ─────────────────────────────────────────────────────
 function AnimatedNumber({ value, decimals = 2 }: { value: number; decimals?: number }) {
@@ -327,10 +327,6 @@ export function CartPage() {
   const deliveryFee = useMemo(() => {
     if (defaultAddress) return getDeliveryPrice(defaultAddress.city, defaultAddress.area || '');
     return 0;
-  }, [defaultAddress]);
-  const deliveryDuration = useMemo(() => {
-    if (defaultAddress) return getDeliveryDuration(defaultAddress.city, defaultAddress.area || '');
-    return '';
   }, [defaultAddress]);
   // IMPORTANT: coupon discount is dynamically recalculated from current subtotal
   // rather than using the stale value stored at validation time
@@ -888,25 +884,10 @@ export function CartPage() {
                 </span>
               </div>
 
-              {/* Estimated Delivery — show specific estimate when user has address */}
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/30 text-xs text-muted-foreground">
-                <Clock size={14} className="text-nabdh-accent shrink-0" />
-                {defaultAddress ? (
-                  <span>
-                    {isAr
-                      ? `التوصيل المتوقع: ${deliveryDuration} إلى ${defaultAddress.area || defaultAddress.city}`
-                      : `Estimated delivery: ${deliveryDuration} to ${defaultAddress.area || defaultAddress.city}`
-                    }
-                  </span>
-                ) : deliveryArea ? (
-                  <span>
-                    {isAr ? `التوصيل المتوقع: خلال 1-3 أيام عمل إلى ${deliveryArea}` : `Estimated delivery: within 1-3 business days to ${deliveryArea}`}
-                  </span>
-                ) : (
-                  <span>
-                    {isAr ? 'حدد منطقة التوصيل عند الدفع لمعرفة الوقت المتوقع' : 'Select delivery area at checkout to see estimated time'}
-                  </span>
-                )}
+              <div className="p-3 rounded-xl bg-muted/30 text-xs text-muted-foreground">
+                {isAr
+                  ? 'تُحدد رسوم التوصيل حسب العنوان والمناطق المتاحة عند إتمام الطلب.'
+                  : 'Delivery fees are based on the address and currently served areas at checkout.'}
               </div>
 
               {/* Checkout Button */}
