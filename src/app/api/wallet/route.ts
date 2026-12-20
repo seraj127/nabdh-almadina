@@ -120,14 +120,16 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Create wallet transaction ─────────────────────────────────────
-    const isCash = paymentMethod === 'cash';
-    const status = isCash ? 'completed' : 'pending';
-    const descriptionAr = isCash
-      ? `إيداع نقدي - ${amount} د.ل`
-      : `إيداع تحويل بنكي - ${amount} د.ل (بانتظار المراجعة)`;
-    const descriptionEn = isCash
-      ? `Cash deposit - ${amount} LYD`
-      : `Bank transfer deposit - ${amount} LYD (pending review)`;
+    // A customer-submitted deposit is never proof that funds were received.
+    // Both cash and bank-transfer top-ups remain pending until an admin verifies
+    // receipt and approves the specific transaction.
+    const status = 'pending';
+    const descriptionAr = paymentMethod === 'cash'
+      ? `طلب إيداع نقدي - ${amount} د.ل (بانتظار التحقق)`
+      : `طلب إيداع تحويل بنكي - ${amount} د.ل (بانتظار المراجعة)`;
+    const descriptionEn = paymentMethod === 'cash'
+      ? `Cash deposit request - ${amount} LYD (pending verification)`
+      : `Bank transfer deposit request - ${amount} LYD (pending review)`;
 
     const transaction = await db.walletTransaction.create({
       data: {
@@ -140,21 +142,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // ── Update user balance (only for cash; bank_transfer stays pending) ──
-    let newBalance = Number(user.walletBalance);
-
-    if (isCash) {
-      newBalance = Number(user.walletBalance) + amount;
-      await db.user.update({
-        where: { id: userId },
-        data: { walletBalance: newBalance },
-      });
-    }
+    // No balance mutation occurs until the pending deposit is verified.
 
     return NextResponse.json(
       {
         transaction: serializeDecimal(transaction),
-        balance: newBalance,
+        balance: Number(user.walletBalance),
       },
       { status: 201 }
     );
