@@ -109,8 +109,8 @@ const TRUST_BADGES = [
   },
   {
     icon: Truck,
-    labelAr: 'توصيل سريع',
-    labelEn: 'Fast Delivery',
+    labelAr: 'رسوم توصيل واضحة',
+    labelEn: 'Clear Delivery Fees',
     color: COLORS.accent,
   },
   {
