@@ -1217,9 +1217,9 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                             deliveryFee === 0 && 'text-emerald-600'
                           )}
                         >
-                          {deliveryFee === 0
-                            ? t('cart.deliveryFree')
-                            : `${deliveryFee.toFixed(2)} ${currency}`}
+                          {selectedZone
+                            ? `${deliveryFee.toFixed(2)} ${currency}`
+                            : (language === 'ar' ? 'حدد منطقة التوصيل' : 'Select a delivery area')}
                         </span>
                       </div>
                       {couponDiscount > 0 && (
