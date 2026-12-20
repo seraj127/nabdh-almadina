@@ -109,10 +109,13 @@ export async function cancelCustomerOrder(input: {
     const points = earned?.points ?? 0;
 
     if (points > 0) {
-      await tx.user.update({
-        where: { id: order.userId },
+      const loyaltyReversal = await tx.user.updateMany({
+        where: { id: order.userId, loyaltyPoints: { gte: points } },
         data: { loyaltyPoints: { decrement: points } },
       });
+      if (loyaltyReversal.count !== 1) {
+        throw new CustomerCancellationError('ORDER_LOYALTY_BALANCE_INCONSISTENT');
+      }
       await tx.loyaltyTransaction.create({
         data: {
           userId: order.userId,
