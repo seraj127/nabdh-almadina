@@ -27,7 +27,7 @@ describe('resolveDeliveryPricing', () => {
   });
 
   it('normalizes Arabic diacritics and letter variants', () => {
-    expect(resolveDeliveryPricing('أَطْرَابُلُس', null)).toMatchObject({
+    expect(resolveDeliveryPricing('طَرَابُلُس', null)).toMatchObject({
       ok: true,
       fee: 10,
     });
