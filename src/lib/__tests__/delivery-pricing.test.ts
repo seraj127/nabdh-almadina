@@ -90,10 +90,16 @@ describe('resolveDeliveryPricing', () => {
     )).toBe(true);
   });
 
+  it('maps the three approved mobile choices to the authoritative fees', () => {
+    expect(getDeliveryPrice('طرابلس', '')).toBe(10);
+    expect(getDeliveryPrice('طرابلس', 'داخل طرابلس')).toBe(10);
+    expect(getDeliveryPrice('طرابلس', 'تاجوراء')).toBe(15);
+    expect(getDeliveryPrice('طرابلس', 'جنزور')).toBe(15);
+  });
+
   it('does not fall back to a free or default fee for unsupported saved addresses', () => {
     expect(getDeliveryPrice('طرابلس', 'السراج')).toBe(0);
     expect(getDeliveryPrice('بنغازي', '')).toBe(0);
-    expect(getDeliveryPrice('طرابلس', 'داخل طرابلس')).toBe(10);
   });
 
   it('normalizes Arabic diacritics and letter variants', () => {
