@@ -12,7 +12,74 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { userId, amount, type, description } = body;
+    const { userId, amount, type, description, transactionId, action } = body;
+
+    // Verify a customer-submitted deposit before crediting the wallet.
+    if (transactionId !== undefined) {
+      if (typeof transactionId !== 'string' || !transactionId || !['approve', 'reject'].includes(action)) {
+        return NextResponse.json(
+          { error: 'transactionId and an approve/reject action are required' },
+          { status: 400 }
+        );
+      }
+
+      const pendingDeposit = await db.walletTransaction.findUnique({
+        where: { id: transactionId },
+      });
+      if (!pendingDeposit) {
+        return NextResponse.json({ error: 'Wallet transaction not found' }, { status: 404 });
+      }
+      if (pendingDeposit.type !== 'deposit' || pendingDeposit.status !== 'pending') {
+        return NextResponse.json(
+          { error: 'Only pending deposit requests can be approved or rejected' },
+          { status: 409 }
+        );
+      }
+
+      try {
+        const result = await db.$transaction(async (tx) => {
+          const claim = await tx.walletTransaction.updateMany({
+            where: { id: transactionId, type: 'deposit', status: 'pending' },
+            data: { status: action === 'approve' ? 'completed' : 'failed' },
+          });
+          if (claim.count !== 1) throw new Error('WALLET_DEPOSIT_ALREADY_REVIEWED');
+
+          let updatedUser = null;
+          if (action === 'approve') {
+            updatedUser = await tx.user.update({
+              where: { id: pendingDeposit.userId },
+              data: { walletBalance: { increment: pendingDeposit.amount } },
+            });
+          }
+
+          await tx.auditLog.create({
+            data: {
+              userId: request.headers.get('x-user-id') || undefined,
+              action: action === 'approve' ? 'WALLET_DEPOSIT_APPROVED' : 'WALLET_DEPOSIT_REJECTED',
+              entity: 'WalletTransaction',
+              entityId: transactionId,
+              details: JSON.stringify({ userId: pendingDeposit.userId, amount: pendingDeposit.amount, action }),
+            },
+          });
+
+          return { updatedUser };
+        });
+
+        return NextResponse.json({
+          success: true,
+          status: action === 'approve' ? 'completed' : 'failed',
+          newBalance: result.updatedUser ? Number(result.updatedUser.walletBalance) : undefined,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'WALLET_DEPOSIT_ALREADY_REVIEWED') {
+          return NextResponse.json(
+            { error: 'Deposit request has already been reviewed', code: 'WALLET_DEPOSIT_ALREADY_REVIEWED' },
+            { status: 409 }
+          );
+        }
+        throw error;
+      }
+    }
 
     if (!userId || amount === undefined || !type) {
       return NextResponse.json(
