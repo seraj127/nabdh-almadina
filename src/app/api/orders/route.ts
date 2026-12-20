@@ -601,6 +601,9 @@ export async function POST(request: NextRequest) {
           quantity: item.quantity,
           price: Number(item.price),
         })),
+        subtotal,
+        deliveryFee,
+        discount,
         total,
         customerName: user.name || 'عميل',
       }).catch((err) => {
