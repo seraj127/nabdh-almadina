@@ -4,7 +4,6 @@ import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguageStore } from '@/stores/language-store';
 import { useMobileStore } from '@/components/mobile/lib/mobile-store';
-import { getDeliveryDuration } from '@/components/mobile/lib/libya-delivery-data';
 import {
   ArrowRight,
   ArrowLeft,
@@ -439,42 +438,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
     return generateMockTimestamps(currentStep);
   }, [orderData, currentStep]);
 
-  // Estimated delivery date - dynamic based on order data
-  const estimatedDelivery = useMemo(() => {
-    // If shipment has estimated delivery, use it
-    if (orderData?.shipment?.estimatedDelivery) {
-      return new Date(orderData.shipment.estimatedDelivery);
-    }
-    // Otherwise calculate based on order creation date + delivery duration
-    const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date();
-    // Get delivery duration from the delivery data based on order address
-    let estimatedDays = 2; // default
-    if (orderData?.address?.city) {
-      try {
-        const duration = getDeliveryDuration(orderData.address.city, orderData.address.area || '');
-        // Parse duration string to extract days (e.g. 'خلال 24 ساعة' -> 1 day, 'خلال 2-3 أيام' -> 3 days)
-        if (duration.includes('24') || duration.includes('ساعة')) {
-          estimatedDays = 1;
-        } else if (duration.includes('2-3') || duration.includes('يومين')) {
-          estimatedDays = 3;
-        } else if (duration.includes('3-5') || duration.includes('3')) {
-          estimatedDays = 5;
-        } else {
-          // Extract any number from the string
-          const match = duration.match(/(\d+)/);
-          if (match) {
-            estimatedDays = parseInt(match[1]);
-          }
-        }
-      } catch {
-        estimatedDays = 2;
-      }
-    }
-    const result = new Date(orderDate);
-    result.setDate(result.getDate() + estimatedDays);
-    return result;
-  }, [orderData]);
-
   // Delivery address from real data - dynamic based on order
   const deliveryAddress = useMemo(() => {
     if (orderData?.address) {
@@ -495,18 +458,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
   const deliveryArea = useMemo(() => {
     return orderData?.address?.area || '';
   }, [orderData]);
-
-  // Delivery duration from order data
-  const deliveryDuration = useMemo(() => {
-    if (orderData?.address?.city) {
-      try {
-        return getDeliveryDuration(orderData.address.city, orderData.address.area || '');
-      } catch {
-        return isRTL ? 'خلال 2-3 أيام' : 'Within 2-3 days';
-      }
-    }
-    return isRTL ? 'خلال 2-3 أيام' : 'Within 2-3 days';
-  }, [orderData, isRTL]);
 
   // Payment method label from order data
   const paymentMethodLabel = useMemo(() => {
@@ -1228,20 +1179,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
                   />
                 )}
 
-                {/* Estimated Delivery Date */}
-                <InfoRow
-                  icon={<CalendarDays size={17} style={{ color: COLORS.tealDark }} />}
-                  label={t('tracking.estimatedDeliveryDate')}
-                  value={estimatedDelivery.toLocaleDateString(isRTL ? 'ar-LY' : 'en-US', {
-                    timeZone: userTimezone,
-                    weekday: 'long',
-                    month: 'long',
-                    day: 'numeric',
-                  })}
-                  darkMode={darkMode}
-                  iconBg={darkMode ? `${COLORS.tealDark}15` : `${COLORS.tealDark}10`}
-                />
-
                 {/* Delivery Address */}
                 {deliveryAddress && (
                   <InfoRow
@@ -1252,15 +1189,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
                     iconBg={darkMode ? `${COLORS.danger}15` : `${COLORS.danger}10`}
                   />
                 )}
-
-                {/* Delivery Duration */}
-                <InfoRow
-                  icon={<Clock size={17} style={{ color: COLORS.gold }} />}
-                  label={isRTL ? 'مدة التوصيل المتوقعة' : 'Estimated Delivery Time'}
-                  value={deliveryDuration}
-                  darkMode={darkMode}
-                  iconBg={darkMode ? `${COLORS.gold}15` : `${COLORS.gold}10`}
-                />
 
                 {/* Delivery Fee */}
                 <InfoRow
@@ -1432,19 +1360,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
                       </span>
                     }
                   />
-
-                  {/* Estimated delivery from shipment */}
-                  {orderData.shipment.estimatedDelivery && (
-                    <InfoRow
-                      icon={<CalendarDays size={17} style={{ color: COLORS.teal }} />}
-                      label={t('tracking.estimatedDeliveryDate')}
-                      value={new Date(orderData.shipment.actualDelivery || orderData.shipment.estimatedDelivery).toLocaleDateString(
-                        isRTL ? 'ar-LY' : 'en-US',
-                        { weekday: 'long', month: 'long', day: 'numeric' }
-                      )}
-                      darkMode={darkMode}
-                    />
-                  )}
 
                   {/* Shipment tracking log */}
                   {orderData.shipment?.logs && orderData.shipment.logs.length > 0 && (
