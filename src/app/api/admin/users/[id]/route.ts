@@ -134,7 +134,7 @@ export async function PATCH(
         );
       }
 
-      if (typeof amount !== 'number' || amount <= 0) {
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
         return NextResponse.json(
           { error: 'Amount must be a positive number' },
           { status: 400 }
@@ -156,10 +156,22 @@ export async function PATCH(
       }
 
       const updatedUser = await db.$transaction(async (tx) => {
-        const user = await tx.user.update({
-          where: { id },
-          data: { walletBalance: newBalance },
+        // Compare-and-set the balance snapshot so concurrent adjustments
+        // cannot overwrite one another or bypass the withdrawal check.
+        const balanceChange = await tx.user.updateMany({
+          where: { id, walletBalance: existingUser.walletBalance },
+          data: {
+            walletBalance: type === 'withdrawal'
+              ? { decrement: amount }
+              : { increment: amount },
+          },
         });
+        if (balanceChange.count !== 1) {
+          throw new Error('WALLET_BALANCE_CONFLICT');
+        }
+
+        const user = await tx.user.findUnique({ where: { id } });
+        if (!user) throw new Error('WALLET_USER_NOT_FOUND');
 
         await tx.walletTransaction.create({
           data: {
@@ -178,7 +190,7 @@ export async function PATCH(
             action: 'WALLET_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, amount, description, newBalance }),
+            details: JSON.stringify({ type, amount, description, newBalance: Number(user.walletBalance) }),
           },
         });
 
@@ -338,6 +350,12 @@ export async function PATCH(
       })
     );
   } catch (error) {
+    if (error instanceof Error && error.message === 'WALLET_BALANCE_CONFLICT') {
+      return NextResponse.json(
+        { error: 'تغير رصيد المحفظة أثناء العملية؛ أعد المحاولة بعد تحديث البيانات.', code: 'WALLET_BALANCE_CONFLICT' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_USERS_PATCH_ID]', error);
     return NextResponse.json(
       { error: 'Failed to update user' },
