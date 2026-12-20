@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin,
   Truck,
-  Clock,
   Search,
   ArrowLeft,
   ArrowRight,
@@ -52,7 +51,7 @@ const REGION_CONFIG: Record<string, {
     bgLight: 'bg-teal-50',
     bgDark: 'dark:bg-teal-900/20',
     borderColor: 'border-teal-200 dark:border-teal-800/40',
-    description: { ar: 'العاصمة والمناطق المحيطة — توصيل سريع خلال 24 ساعة', en: 'The capital and surrounding areas — fast delivery within 24 hours' },
+    description: { ar: 'خيارات التوصيل المعتمدة داخل نطاق الخدمة الحالي', en: 'Approved delivery options in the current service area' },
   },
   western: {
     icon: Globe2,
@@ -61,7 +60,7 @@ const REGION_CONFIG: Record<string, {
     bgLight: 'bg-amber-50',
     bgDark: 'dark:bg-amber-900/20',
     borderColor: 'border-amber-200 dark:border-amber-800/40',
-    description: { ar: 'المناطق الغربية — توصيل خلال 24 ساعة', en: 'Western areas — delivery within 24 hours' },
+    description: { ar: '', en: '' },
   },
   eastern: {
     icon: Truck,
@@ -70,7 +69,7 @@ const REGION_CONFIG: Record<string, {
     bgLight: 'bg-rose-50',
     bgDark: 'dark:bg-rose-900/20',
     borderColor: 'border-rose-200 dark:border-rose-800/40',
-    description: { ar: 'المناطق الشرقية — توصيل من 2 إلى 4 أيام', en: 'Eastern areas — delivery in 2-4 days' },
+    description: { ar: '', en: '' },
   },
   mountain: {
     icon: Package,
@@ -79,7 +78,7 @@ const REGION_CONFIG: Record<string, {
     bgLight: 'bg-emerald-50',
     bgDark: 'dark:bg-emerald-900/20',
     borderColor: 'border-emerald-200 dark:border-emerald-800/40',
-    description: { ar: 'الجبل الغربي والجنوب — توصيل من 1 إلى 5 أيام', en: 'Western Mountain & South — delivery in 1-5 days' },
+    description: { ar: '', en: '' },
   },
   central: {
     icon: Zap,
@@ -88,7 +87,7 @@ const REGION_CONFIG: Record<string, {
     bgLight: 'bg-violet-50',
     bgDark: 'dark:bg-violet-900/20',
     borderColor: 'border-violet-200 dark:border-violet-800/40',
-    description: { ar: 'المنطقة الوسطى — توصيل من 1 إلى 4 أيام', en: 'Central region — delivery in 1-4 days' },
+    description: { ar: '', en: '' },
   },
 };
 
@@ -115,22 +114,6 @@ function getPriceRange(zones: { price: number }[]): { min: number; max: number }
   return { min: Math.min(...prices), max: Math.max(...prices) };
 }
 
-function getDurationRange(zones: { durationAr: string; durationEn: string }[]): { ar: string; en: string } {
-  if (zones.length === 0) return { ar: '—', en: '—' };
-  // Find the shortest and longest durations
-  const durations = zones.map((z) => z.durationEn);
-  const has24h = durations.some((d) => d.includes('24'));
-  const hasMultiDay = durations.some((d) => d.includes('days') || d.includes('ايام'));
-  if (has24h && !hasMultiDay) return { ar: 'خلال 24 ساعة', en: 'Within 24 hours' };
-  if (hasMultiDay && !has24h) {
-    const maxDays = durations.reduce((max, d) => {
-      const match = d.match(/(\d+)(?:\s*-\s*\d+)?\s*days/);
-      return match ? Math.max(max, parseInt(match[1])) : max;
-    }, 0);
-    return { ar: `من 1 إلى ${maxDays} أيام`, en: `1-${maxDays} days` };
-  }
-  return { ar: 'خلال 24 ساعة - 4 أيام', en: 'Within 24 hours - 4 days' };
-}
 
 // ─── Zone Card (for cards view) ─────────────────────────────────────
 function ZoneCard({
@@ -172,10 +155,7 @@ function ZoneCard({
               <span className={cn('text-[10px] px-1.5 py-0 rounded-full font-medium', tier.bg, tier.color)}>
                 {isAr ? tier.label.ar : tier.label.en}
               </span>
-              <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                <Clock className="size-2.5" />
-                {isAr ? zone.durationAr : zone.durationEn}
-              </span>
+              
             </div>
           </div>
         </div>
@@ -211,7 +191,6 @@ function RegionSection({
   const config = REGION_CONFIG[region.id] || DEFAULT_REGION_CONFIG;
   const Icon = config.icon;
   const priceRange = getPriceRange(region.zones);
-  const durationRange = getDurationRange(region.zones);
   const totalZones = region.zones.length;
 
   // Highlight matching zones in search
@@ -276,10 +255,7 @@ function RegionSection({
                 ? `${priceRange.min} ${currency}`
                 : `${priceRange.min} - ${priceRange.max} ${currency}`}
             </Badge>
-            <Badge variant="outline" className="text-[10px] gap-1">
-              <Clock className="size-2.5" />
-              {isAr ? durationRange.ar : durationRange.en}
-            </Badge>
+            
           </div>
         </div>
 
@@ -347,10 +323,7 @@ function RegionSection({
                           <span className={cn('text-[10px] px-1.5 py-0 rounded-full font-medium hidden sm:inline-block', tier.bg, tier.color)}>
                             {isAr ? tier.label.ar : tier.label.en}
                           </span>
-                          <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                            <Clock className="size-2.5" />
-                            {isAr ? zone.durationAr : zone.durationEn}
-                          </span>
+                          
                           <div className="w-px h-4 bg-border/40" />
                           <span className="text-sm font-bold text-nabdh-price tabular-nums">{zone.price}</span>
                           <span className="text-[10px] text-muted-foreground">{currency}</span>
@@ -550,8 +523,8 @@ export function DeliveryZonesPage() {
                 <p className="text-emerald-300 text-sm sm:text-lg font-bold mt-0.5">{globalStats.minPrice} {currency}</p>
               </div>
               <div className="bg-white/10 backdrop-blur-sm rounded-xl p-3 border border-white/10">
-                <p className="text-white/50 text-[10px] sm:text-xs font-medium">{isAr ? 'نطاق التوصيل' : 'Delivery Range'}</p>
-                <p className="text-white text-sm sm:text-lg font-bold mt-0.5">24h - 5{isAr ? ' أيام' : ' days'}</p>
+                <p className="text-white/50 text-[10px] sm:text-xs font-medium">{isAr ? 'أعلى رسوم' : 'Highest Fee'}</p>
+                <p className="text-white text-sm sm:text-lg font-bold mt-0.5">{globalStats.maxPrice} {currency}</p>
               </div>
             </motion.div>
 
@@ -763,8 +736,8 @@ export function DeliveryZonesPage() {
             {[
               {
                 icon: Zap,
-                title: isAr ? 'توصيل سريع' : 'Fast Delivery',
-                desc: isAr ? 'توصيل خلال 24 ساعة لمناطق طرابلس والضواحي' : 'Delivery within 24 hours for Tripoli & suburbs',
+                title: isAr ? 'خيارات توصيل واضحة' : 'Clear Delivery Options',
+                desc: isAr ? 'ثلاثة خيارات معتمدة برسوم محددة وواضحة' : 'Three approved options with clear, fixed fees',
                 gradient: 'from-teal-500 to-cyan-500',
               },
               {
