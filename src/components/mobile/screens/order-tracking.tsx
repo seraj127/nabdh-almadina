@@ -360,9 +360,6 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
   }>>([]);
   const [reviewLoading, setReviewLoading] = useState(false);
 
-  // Ref for retry count (to avoid infinite retries)
-  const retryCountRef = React.useRef(0);
-
   // Fetch order data from API
   // showRefresh: user tapped refresh button → show spinner on button
   // silent: background poll → no UI loading state change
@@ -546,58 +543,29 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
   }
 
   // ─── Error State ───────────────────────────────────────────────────
-  // Instead of showing a blocking error, retry silently once, then fallback
-  // to mock "pending" data so the user always sees the professional tracking UI
+  // Never fabricate an order when the API cannot find or load it.
   if (error && !orderData) {
-    // Retry once after a short delay (order might not be in DB yet)
-    if (!retryCountRef.current) {
-      retryCountRef.current = 1;
-      setTimeout(() => {
-        fetchOrder();
-      }, 1500);
-      return (
-        <motion.div
-          className="absolute inset-0 flex flex-col items-center justify-center"
-          style={{ background: tc.bg }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          dir={direction}
+    return (
+      <motion.div
+        className="absolute inset-0 flex flex-col items-center justify-center px-6"
+        style={{ background: tc.bg }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        dir={direction}
+      >
+        <p className="text-sm font-semibold text-center" style={{ color: tc.textSub }}>
+          {error}
+        </p>
+        <button
+          type="button"
+          onClick={() => { void fetchOrder(); }}
+          className="mt-5 px-5 py-3 rounded-xl text-sm font-bold"
+          style={{ background: COLORS.teal, color: '#fff' }}
         >
-          <div className="relative">
-            <div
-              className="w-16 h-16 rounded-2xl flex items-center justify-center"
-              style={{ background: `${COLORS.teal}12` }}
-            >
-              <Loader2 size={28} className="animate-spin" style={{ color: COLORS.teal }} />
-            </div>
-          </div>
-          <p className="mt-4 text-sm font-semibold" style={{ color: tc.textSub }}>
-            {isRTL ? 'جاري البحث عن الطلب...' : 'Searching for order...'}
-          </p>
-        </motion.div>
-      );
-    }
-    // After retry, generate mock pending order data so the UI still renders
-    const mockOrderData: OrderData = {
-      id: 'mock',
-      orderNumber,
-      status: 'pending',
-      paymentMethod: 'cod',
-      subtotal: 0,
-      deliveryFee: 0,
-      discount: 0,
-      total: 0,
-      createdAt: new Date().toISOString(),
-      items: [],
-      statusLog: [
-        { id: '1', status: 'pending', createdAt: new Date().toISOString() },
-      ],
-      address: null,
-      shipment: null,
-    };
-    setOrderData(mockOrderData);
-    setError(null);
-    setLoading(false);
+          {isRTL ? 'إعادة المحاولة' : 'Try Again'}
+        </button>
+      </motion.div>
+    );
   }
 
   // ─── Status label helper ───────────────────────────────────────────
