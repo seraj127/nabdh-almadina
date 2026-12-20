@@ -235,27 +235,47 @@ export async function POST(request: NextRequest) {
     const { userId: authUserId } = authResult;
 
     const body: CreateOrderBody = await request.json()
-    const { items, addressId, address, paymentMethod, notes, couponCode } = body
+    const { items: requestedItems, addressId, address, paymentMethod, notes, couponCode } = body
 
     // Use authenticated userId instead of body userId
     const userId = authUserId;
 
-    if (!items || !Array.isArray(items) || items.length === 0) {
+    if (!requestedItems || !Array.isArray(requestedItems) || requestedItems.length === 0) {
       return NextResponse.json(
         { error: 'Order must contain at least one item' },
         { status: 400 }
       )
     }
 
-    // Validate items
-    for (const item of items) {
-      if (!item.productId || !item.quantity || item.quantity < 1) {
+    // Validate and consolidate duplicate product lines before checking stock.
+    const requestedQuantities = new Map<string, number>()
+    for (const item of requestedItems) {
+      if (
+        typeof item.productId !== 'string'
+        || !item.productId.trim()
+        || !Number.isSafeInteger(item.quantity)
+        || item.quantity < 1
+        || item.quantity > 999
+      ) {
         return NextResponse.json(
-          { error: 'Each item must have a valid productId and quantity' },
+          { error: 'Each item must have a valid productId and an integer quantity from 1 to 999' },
           { status: 400 }
         )
       }
+
+      const combinedQuantity = (requestedQuantities.get(item.productId) || 0) + item.quantity
+      if (combinedQuantity > 999) {
+        return NextResponse.json(
+          { error: 'Combined quantity for a product cannot exceed 999' },
+          { status: 400 }
+        )
+      }
+      requestedQuantities.set(item.productId, combinedQuantity)
     }
+    const items = Array.from(requestedQuantities, ([productId, quantity]) => ({
+      productId,
+      quantity,
+    }))
 
     // Check user exists
     const user = await db.user.findUnique({ where: { id: userId } })
