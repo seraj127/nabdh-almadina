@@ -44,12 +44,14 @@ export async function POST(request: NextRequest) {
           });
           if (claim.count !== 1) throw new Error('WALLET_DEPOSIT_ALREADY_REVIEWED');
 
-          let updatedUser = null;
+          let newBalance: number | undefined;
           if (action === 'approve') {
-            updatedUser = await tx.user.update({
+            const updatedUser = await tx.user.update({
               where: { id: pendingDeposit.userId },
               data: { walletBalance: { increment: pendingDeposit.amount } },
+              select: { walletBalance: true },
             });
+            newBalance = Number(updatedUser.walletBalance);
           }
 
           await tx.auditLog.create({
@@ -62,13 +64,13 @@ export async function POST(request: NextRequest) {
             },
           });
 
-          return { updatedUser };
+          return { newBalance };
         });
 
         return NextResponse.json({
           success: true,
           status: action === 'approve' ? 'completed' : 'failed',
-          newBalance: result.updatedUser ? Number(result.updatedUser.walletBalance) : undefined,
+          newBalance: result.newBalance,
         });
       } catch (error) {
         if (error instanceof Error && error.message === 'WALLET_DEPOSIT_ALREADY_REVIEWED') {
