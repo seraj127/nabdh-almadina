@@ -44,6 +44,7 @@ import { useLanguageStore } from '@/stores/language-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils';
+import { DELIVERY_REGIONS } from '@/components/mobile/lib/delivery-zones';
 
 type PaymentMethodType = 'cod' | 'card' | 'bank_transfer' | 'wallet';
 
@@ -57,6 +58,7 @@ interface ShippingForm {
   phone: string;
   address: string;
   city: string;
+  area: string;
   notes: string;
 }
 
@@ -72,8 +74,8 @@ interface DeliveryZone {
   nameAr: string;
   nameEn: string;
   city: string;
+  area: string;
   fee: number;
-  estimatedDays: number;
 }
 
 interface AppliedCoupon {
@@ -124,12 +126,22 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
     phone: '',
     address: '',
     city: '',
+    area: '',
     notes: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
 
-  // Delivery zones
-  const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([]);
+  // Only the approved delivery choices are offered in this legacy checkout dialog.
+  const deliveryZones: DeliveryZone[] = DELIVERY_REGIONS.flatMap((region) =>
+    region.zones.map((zone) => ({
+      id: zone.id,
+      nameAr: zone.nameAr,
+      nameEn: zone.nameEn,
+      city: region.nameAr,
+      area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
+      fee: zone.price,
+    }))
+  );
   const [selectedZone, setSelectedZone] = useState<DeliveryZone | null>(null);
 
   // Coupon
@@ -158,7 +170,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   const [isLoadingWallet, setIsLoadingWallet] = useState(false);
 
   const subtotal = getSubtotal();
-  const deliveryFee = selectedZone ? selectedZone.fee : 10;
+  const deliveryFee = selectedZone ? selectedZone.fee : 0;
   // IMPORTANT: coupon discount is dynamically recalculated from current subtotal
   const couponDiscount = useMemo(() => {
     if (!appliedCoupon || subtotal <= 0) return 0;
@@ -192,22 +204,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
     }
   }, [items.length, appliedCoupon]);
 
-  // Fetch delivery zones
-  useEffect(() => {
-    if (open) {
-      fetch('/api/delivery-zones')
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.zones) {
-            setDeliveryZones(data.zones);
-          }
-        })
-        .catch(() => {
-          // Silently fail, fallback to default delivery
-        });
-    }
-  }, [open]);
-
   // Fetch wallet balance when wallet payment is selected
   useEffect(() => {
     if (paymentMethod === 'wallet' && isLoggedIn && currentUser) {
@@ -237,7 +233,8 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
     if (!shipping.fullName.trim()) newErrors.fullName = t('validation.required');
     if (!shipping.phone.trim()) newErrors.phone = t('validation.required');
     if (!shipping.address.trim()) newErrors.address = t('validation.required');
-    if (!shipping.city.trim()) newErrors.city = t('validation.required');
+    if (!shipping.city.trim() || !selectedZone) newErrors.city = t('validation.required');
+    if (!isLoggedIn || !currentUser?.id) newErrors.city = language === 'ar' ? 'سجّل الدخول لإتمام الطلب.' : 'Sign in to place your order.';
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -306,11 +303,11 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   };
 
   const handleCitySelect = (zoneId: string) => {
-    const zone = deliveryZones.find((z) => z.id === zoneId);
+    const zone = deliveryZones.find((item) => item.id === zoneId);
     if (zone) {
       setSelectedZone(zone);
-      setShipping({ ...shipping, city: zone.city });
-      setErrors({ ...errors, city: undefined });
+      setShipping((previous) => ({ ...previous, city: 'طرابلس', area: zone.area }));
+      setErrors((previous) => ({ ...previous, city: undefined }));
     }
   };
 
@@ -342,8 +339,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   const handleSubmitOrder = async () => {
     setIsSubmitting(true);
     try {
-      const userId = isLoggedIn && currentUser ? currentUser.id : 'guest-checkout';
-
       const orderItems = items.map((item) => ({
         productId: item.productId,
         quantity: item.quantity,
@@ -354,17 +349,18 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: userId,
           items: orderItems,
-          paymentMethod,
-          fullName: shipping.fullName,
-          phone: shipping.phone,
-          address: shipping.address,
-          city: shipping.city,
-          notes: shipping.notes || undefined,
+          paymentMethod: 'cod',
+          address: {
+            fullName: shipping.fullName,
+            phone: shipping.phone,
+            streetAddress: shipping.address,
+            city: shipping.city,
+            area: shipping.area || null,
+            notes: shipping.notes || undefined,
+          },
           couponCode: appliedCoupon?.code || undefined,
-          deliveryFee,
-          // Note: discount is NOT sent — server recalculates from couponCode
+          // Note: deliveryFee and discount are not billing authorities; the server recalculates both.
         }),
       });
 
@@ -500,7 +496,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
       setOrderSuccess(false);
       setOrderError('');
       setSuccessMessage('');
-      setShipping({ fullName: '', phone: '', address: '', city: '', notes: '' });
+      setShipping({ fullName: '', phone: '', address: '', city: '', area: '', notes: '' });
       setErrors({});
       setPaymentMethod('cod');
       setSelectedZone(null);
@@ -729,7 +725,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                                 <span className="flex items-center gap-2">
                                   {getZoneName(zone)}
                                   <span className="text-xs text-muted-foreground">
-                                    ({zone.estimatedDays} {t('delivery.estimatedDays')})
+                                    ({zone.fee} {currency})
                                   </span>
                                 </span>
                               </SelectItem>
@@ -740,12 +736,10 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                         {selectedZone && (
                           <div className="flex items-center gap-3 text-xs text-muted-foreground bg-nabdh-surface/50 rounded-md p-2">
                             <span>
-                              {t('delivery.fee')}: {selectedZone.fee === 0 || subtotal >= 100 ? t('cart.deliveryFree') : `${selectedZone.fee} ${currency}`}
+                              {t('delivery.fee')}: {selectedZone.fee} {currency}
                             </span>
                             <span>•</span>
-                            <span>
-                              {selectedZone.estimatedDays} {t('delivery.estimatedDays')}
-                            </span>
+
                           </div>
                         )}
                       </div>
