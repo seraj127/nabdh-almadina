@@ -836,13 +836,17 @@ export function CartPage() {
                     <Truck size={13} className="text-nabdh-accent" />
                     {isAr ? 'رسوم التوصيل' : 'Delivery Fee'}
                   </span>
-                  {defaultAddress ? (
-                    <span className="text-sm font-medium text-foreground">
-                      <AnimatedNumber value={deliveryFee} /> {currency}
+                  {!defaultAddress ? (
+                    <span className="text-xs font-medium text-nabdh-accent">
+                      {isAr ? 'اختر عنوان التوصيل' : 'Choose a delivery address'}
+                    </span>
+                  ) : deliveryFee === 0 ? (
+                    <span className="text-xs font-medium text-destructive">
+                      {isAr ? 'التوصيل غير متاح لهذا العنوان' : 'Delivery unavailable for this address'}
                     </span>
                   ) : (
-                    <span className="text-xs font-medium text-nabdh-accent">
-                      {isAr ? 'اختر مدينتك' : 'Choose your city'}
+                    <span className="text-sm font-medium text-foreground">
+                      <AnimatedNumber value={deliveryFee} /> {currency}
                     </span>
                   )}
                 </div>
