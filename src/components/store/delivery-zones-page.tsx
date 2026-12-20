@@ -497,7 +497,7 @@ export function DeliveryZonesPage() {
                     {isAr ? 'مناطق التوصيل' : 'Delivery Zones'}
                   </h1>
                   <p className="text-white/60 text-xs sm:text-sm mt-0.5">
-                    {totalZones} {isAr ? 'منطقة توصيل في جميع أنحاء ليبيا' : 'delivery zones across Libya'}
+                    {isAr ? 'ثلاثة خيارات معتمدة داخل طرابلس' : 'Three approved options within Tripoli'}
                   </p>
                 </div>
               </div>
@@ -536,9 +536,7 @@ export function DeliveryZonesPage() {
               className="mt-3 flex items-center gap-2 flex-wrap"
             >
               {[
-                { label: isAr ? `اقتصادي: ${globalStats.economyCount} منطقة` : `Economy: ${globalStats.economyCount} zones`, color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
-                { label: isAr ? `قياسي: ${globalStats.standardCount} مناطق` : `Standard: ${globalStats.standardCount} zones`, color: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
-                { label: isAr ? `بعيد: ${globalStats.remoteCount} مناطق` : `Remote: ${globalStats.remoteCount} zones`, color: 'bg-rose-500/20 text-rose-300 border-rose-500/30' },
+                { label: isAr ? 'رسوم معتمدة: 10–15 د.ل' : 'Approved fees: 10–15 LYD', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
               ].map((tier, i) => (
                 <span key={i} className={cn('text-[10px] px-2 py-1 rounded-full border font-medium', tier.color)}>
                   {tier.label}
@@ -792,9 +790,7 @@ export function DeliveryZonesPage() {
           </h4>
           <div className="flex flex-wrap gap-3">
             {[
-              { tier: getPriceTier(10), range: '10-15', desc: isAr ? 'مناطق العاصمة والقريبة' : 'Capital & nearby areas' },
-              { tier: getPriceTier(20), range: '16-30', desc: isAr ? 'المناطق الرئيسية والمدن الكبرى' : 'Major cities & regions' },
-              { tier: getPriceTier(40), range: '31-50', desc: isAr ? 'المناطق البعيدة والجنوب' : 'Remote areas & South' },
+              { tier: getPriceTier(10), range: '10–15', desc: isAr ? 'طرابلس، تاجوراء، جنزور' : 'Tripoli, Tajoura, Janzour' },
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-2 text-xs">
                 <span className={cn('px-2 py-1 rounded-full font-medium', item.tier.bg, item.tier.color)}>
@@ -806,8 +802,8 @@ export function DeliveryZonesPage() {
           </div>
           <p className="mt-3 text-[10px] text-muted-foreground/60">
             {isAr
-              ? '* جميع الأسعار قابلة للتغيير. يتم التحديث يومياً لضمان دقة المعلومات. تُحتسب رسوم التوصيل حسب المنطقة المختارة.'
-              : '* All prices are subject to change. Updated daily for accuracy. Delivery fees are calculated based on the selected area.'}
+              ? '* الرسوم المعتمدة: طرابلس 10 د.ل، تاجوراء 15 د.ل، جنزور 15 د.ل. لا توجد مناطق أخرى متاحة حالياً.'
+              : '* Approved fees: Tripoli 10 LYD, Tajoura 15 LYD, Janzour 15 LYD. No other areas are currently served.'}
           </p>
         </motion.div>
 
@@ -825,12 +821,12 @@ export function DeliveryZonesPage() {
                 <Globe2 className="size-8 text-nabdh-primary" />
               </div>
               <h3 className="text-lg font-bold text-foreground">
-                {isAr ? 'تغطية شاملة في ليبيا' : 'Comprehensive Coverage Across Libya'}
+                {isAr ? 'نطاق التوصيل الحالي' : 'Current Delivery Coverage'}
               </h3>
               <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto">
                 {isAr
-                  ? 'نوصل إلى أكثر من 146 منطقة في جميع أنحاء ليبيا، من طرابلس إلى الكفرة، ومن زوارة إلى طبرق'
-                  : 'We deliver to over 146 zones across Libya, from Tripoli to Kufra, and from Zuwara to Tobruk'}
+                  ? 'التوصيل متاح حالياً داخل طرابلس برسوم 10 د.ل، وتاجوراء وجنزور برسوم 15 د.ل لكل منهما.'
+                  : 'Delivery is currently available in Tripoli for 10 LYD, and Tajoura and Janzour for 15 LYD each.'}
               </p>
               <div className="mt-4 flex items-center justify-center gap-4 flex-wrap">
                 {DELIVERY_REGIONS.map((region) => {
