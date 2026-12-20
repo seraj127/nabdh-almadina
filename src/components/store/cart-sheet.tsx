@@ -248,13 +248,17 @@ export function CartSheet() {
                   <Truck size={12} className="text-nabdh-accent" />
                   {t('cart.delivery')}
                 </span>
-                {defaultAddress ? (
-                  <span className="text-sm font-medium text-foreground">
-                    {deliveryFee.toFixed(2)} {currency}
+                {!defaultAddress ? (
+                  <span className="text-xs text-nabdh-accent font-medium">
+                    {language === 'ar' ? 'اختر عنوان التوصيل' : 'Choose a delivery address'}
+                  </span>
+                ) : deliveryFee === 0 ? (
+                  <span className="text-xs text-destructive font-medium">
+                    {language === 'ar' ? 'التوصيل غير متاح لهذا العنوان' : 'Delivery unavailable for this address'}
                   </span>
                 ) : (
-                  <span className="text-xs text-nabdh-accent font-medium">
-                    {language === 'ar' ? 'اختر مدينتك' : 'Choose your city'}
+                  <span className="text-sm font-medium text-foreground">
+                    {deliveryFee.toFixed(2)} {currency}
                   </span>
                 )}
               </div>
