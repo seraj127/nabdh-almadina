@@ -1194,9 +1194,7 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
                 <InfoRow
                   icon={<Truck size={17} style={{ color: COLORS.teal }} />}
                   label={isRTL ? 'رسوم التوصيل' : 'Delivery Fee'}
-                  value={orderData && orderData.deliveryFee > 0
-                    ? `${orderData.deliveryFee.toFixed(2)} ${t('product.currency')}`
-                    : t('common.free')}
+                  value={orderData ? `${orderData.deliveryFee.toFixed(2)} ${t('product.currency')}` : '—'}
                   darkMode={darkMode}
                 />
 
