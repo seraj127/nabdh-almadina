@@ -11,7 +11,7 @@ import {
   Truck, Package, Tag, ShieldCheck, X, RefreshCw, ShoppingCart, Phone,
   ArrowLeft, ArrowRight, Clock, Search, Copy, CheckCheck,
 } from 'lucide-react';
-import { LIBYA_DELIVERY_DATA, getDeliveryPrice, getDeliveryDuration, getAreasForRegion } from '../lib/libya-delivery-data';
+import { LIBYA_DELIVERY_DATA, getDeliveryPrice, getAreasForRegion } from '../lib/libya-delivery-data';
 import type { Address } from '../lib/types';
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -622,19 +622,9 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   }, [availableAreas, areaSearchQuery]);
 
   // Computed: current delivery info based on selected city & area
-  const currentDeliveryInfo = useMemo(() => {
-    if (address.area) {
-      const price = getDeliveryPrice(address.city, address.area);
-      const duration = getDeliveryDuration(address.city, address.area);
-      return { price, duration };
-    }
-    if (address.city) {
-      const price = getDeliveryPrice(address.city, '');
-      const duration = getDeliveryDuration(address.city, '');
-      return { price, duration };
-    }
-    return { price: 10, duration: 'خلال 24 ساعة' };
-  }, [address.city, address.area]);
+  const currentDeliveryInfo = useMemo(() => ({
+    price: address.city ? getDeliveryPrice(address.city, address.area) : 0,
+  }), [address.city, address.area]);
 
   // Computed values
   const subtotal = getSubtotal();
@@ -651,8 +641,8 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const displayTotal = currentStep === 3 ? savedTotal : totalAmount;
 
   const isAddressValid = useMemo(() => {
-    return !!(address.fullName && address.phone && address.city && address.streetAddress);
-  }, [address]);
+    return !!(address.fullName && address.phone && address.city && address.streetAddress && currentDeliveryInfo.price > 0);
+  }, [address, currentDeliveryInfo.price]);
 
   // Validate address
   const validateAddress = useCallback((): boolean => {
@@ -1084,10 +1074,10 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             }}
           >
             <select
-              value={address.area}
+              value={address.area || (selectedRegionId === 'tripoli' ? 'داخل طرابلس' : '')}
               onChange={(e) => {
                 const selectedArea = e.target.value;
-                setAddress((p) => ({ ...p, area: selectedArea }));
+                setAddress((p) => ({ ...p, area: selectedArea === 'داخل طرابلس' ? '' : selectedArea }));
                 setAreaSearchQuery('');
                 if (addressErrors.area) setAddressErrors((p) => ({ ...p, area: undefined }));
                 forceInputRepaint(e.target, darkMode);
@@ -1117,8 +1107,8 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
               <ChevronDown size={16} />
             </div>
           </div>
-          {/* Show delivery info for selected area */}
-          {address.area && (
+          {/* Show the authoritative fee; no delivery-time estimate is promised. */}
+          {address.city && currentDeliveryInfo.price > 0 && (
             <motion.div
               className="flex items-center gap-2 mt-2 px-2"
               initial={{ opacity: 0, y: -4 }}
@@ -1126,7 +1116,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             >
               <Truck size={12} style={{ color: COLORS.teal }} />
               <span className="text-[10px] font-semibold" style={{ color: COLORS.teal }}>
-                {currentDeliveryInfo.duration} • {currentDeliveryInfo.price} د.ل
+                {currentDeliveryInfo.price} د.ل
               </span>
             </motion.div>
           )}
@@ -1184,12 +1174,6 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
                   ? `${t('mobile.checkout.deliveryFeeTo')} ${address.city}: ${deliveryFee} ${t('product.currency')}`
                   : t('mobile.checkout.selectAreaFirst')}
             </p>
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <Clock size={12} style={{ color: COLORS.teal }} />
-              <span className="text-[10px] font-semibold" style={{ color: COLORS.teal }}>
-                {address.area ? currentDeliveryInfo.duration : (address.city ? currentDeliveryInfo.duration : t('mobile.checkout.estimatedDelivery'))}
-              </span>
-            </div>
           </div>
         </motion.div>
       </GlassCard>
@@ -1724,17 +1708,6 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
                 : t('payment.card')}
             </span>
           </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Clock size={14} style={{ color: COLORS.teal }} />
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                {t('mobile.checkout.estDelivery')}
-              </span>
-            </div>
-            <span className="text-xs font-semibold" style={{ color: darkMode ? '#F3F4F6' : COLORS.dark }}>
-              {currentDeliveryInfo.duration}
-            </span>
-          </div>
           <div className="h-px bg-gray-100 dark:bg-gray-800" />
           <div className="flex items-center justify-between">
             <span className="text-sm font-bold" style={{ color: darkMode ? '#93C5FD' : COLORS.primary }}>
@@ -1957,11 +1930,11 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
           </div>
 
           {/* Delivery zone info */}
-          {currentStep === 0 && address.area && (
+          {currentStep === 0 && address.city && currentDeliveryInfo.price > 0 && (
             <div className="mt-3 flex items-center gap-2">
               <Truck size={14} style={{ color: COLORS.teal }} />
               <span className="text-[11px] font-semibold" style={{ color: COLORS.teal }}>
-                {t('mobile.checkout.deliveryFeeTo')} {address.area}: {deliveryFee === 0 ? t('common.free') : `${deliveryFee} ${t('product.currency')}`} • {currentDeliveryInfo.duration}
+                {t('mobile.checkout.deliveryFeeTo')} {address.area || address.city}: {deliveryFee} ${' '}{t('product.currency')}
               </span>
             </div>
           )}
