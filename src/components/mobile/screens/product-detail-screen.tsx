@@ -1356,11 +1356,11 @@ export function ProductDetailScreen() {
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-[#238636]/10 flex items-center justify-center flex-shrink-0"><Truck size={14} className="text-[#238636]" /></div>
-                  <div><p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{t('delivery.fee')}: {t('mobile.cart.freeDeliveryNote')}</p><p className="text-[10px] text-gray-400">{t('mobile.cart.freeDeliveryNote')}</p></div>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#004B63]/10 flex items-center justify-center flex-shrink-0"><Clock size={14} className="text-[#004B63] dark:text-[#00C4E8]" /></div>
-                  <div><p className="text-xs font-semibold text-gray-800 dark:text-gray-200">{t('delivery.estimated')}: 2-5 {t('delivery.estimatedDays')}</p><p className="text-[10px] text-gray-400">{language === 'ar' ? 'لجميع مناطق ليبيا' : 'Across all Libya'}</p></div>
+                  <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                    {language === 'ar'
+                      ? 'رسوم التوصيل تُحدد حسب المنطقة المعتمدة'
+                      : 'Delivery fees are based on approved areas'}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-[#D4A843]/10 flex items-center justify-center flex-shrink-0"><Lock size={14} className="text-[#D4A843]" /></div>
