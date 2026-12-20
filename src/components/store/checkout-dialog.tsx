@@ -339,6 +339,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   const handleSubmitOrder = async () => {
     setIsSubmitting(true);
     try {
+      const userId = currentUser?.id || '';
       const orderItems = items.map((item) => ({
         productId: item.productId,
         quantity: item.quantity,
@@ -843,46 +844,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                       </div>
                     </div>
                   </div>
-
-                  {/* Wallet Option - Only for logged in users */}
-                  {isLoggedIn && (
-                    <button
-                      onClick={() => setPaymentMethod('wallet')}
-                      className={cn(
-                        'w-full glass-card rounded-lg p-4 flex items-center gap-4 transition-all text-start',
-                        paymentMethod === 'wallet' && 'ring-2 ring-nabdh-primary bg-nabdh-primary/5'
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'size-12 rounded-full flex items-center justify-center',
-                          paymentMethod === 'wallet'
-                            ? 'nabdh-gradient text-white'
-                            : 'bg-muted text-muted-foreground'
-                        )}
-                      >
-                        <Wallet className="size-5" />
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-semibold text-sm">{t('payment.wallet')}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {t('payment.walletDesc')}
-                        </p>
-                      </div>
-                      <div
-                        className={cn(
-                          'size-5 rounded-full border-2 flex items-center justify-center',
-                          paymentMethod === 'wallet'
-                            ? 'border-nabdh-primary'
-                            : 'border-muted-foreground/30'
-                        )}
-                      >
-                        {paymentMethod === 'wallet' && (
-                          <div className="size-2.5 rounded-full nabdh-gradient" />
-                        )}
-                      </div>
-                    </button>
-                  )}
 
                   {/* Card Payment Form */}
                   {paymentMethod === 'card' && (
