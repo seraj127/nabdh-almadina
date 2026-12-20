@@ -1073,7 +1073,7 @@ export const translations: Record<string, Record<Language, string>> = {
   // ─── Mobile App: Cart (extended - delivery zones) ───
   'mobile.cart.selectDeliveryArea': { ar: 'اختر منطقة التوصيل', en: 'Select Delivery Area' },
   'mobile.cart.deliveryFeeBasedOnArea': { ar: 'رسوم التوصيل تعتمد على المنطقة', en: 'Delivery fee based on area' },
-  'mobile.cart.deliveryZoneInfo': { ar: 'اختر منطقة التوصيل لمعرفة الرسوم ومدة التوصيل', en: 'Select your delivery area to see fees and estimated time' },
+  'mobile.cart.deliveryZoneInfo': { ar: 'اختر منطقة التوصيل لمعرفة رسومها المعتمدة', en: 'Select your delivery area to see its approved fee' },
   'mobile.cart.areasCount': { ar: 'منطقة', en: 'areas' },
   'mobile.cart.searchArea': { ar: 'ابحث عن منطقة...', en: 'Search area...' },
   'mobile.cart.areasResultCount': { ar: 'نتيجة', en: 'results' },
