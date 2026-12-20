@@ -372,7 +372,12 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
 
       const orderData = await orderResponse.json();
       const orderId = orderData.order?.id;
-      const orderNum = orderData.order?.orderNumber || 'NBD-CONFIRMED';
+      const orderNum = orderData.order?.orderNumber;
+      if (!orderId || typeof orderNum !== 'string' || !orderNum.trim()) {
+        throw new Error(language === 'ar'
+          ? 'استجابة الخادم لا تحتوي على رقم طلب مؤكد. لم يتم عرض تأكيد.'
+          : 'The server response did not include a confirmed order number. No confirmation was shown.');
+      }
 
       // Step 2: Handle payment based on method
       if (paymentMethod === 'card') {
