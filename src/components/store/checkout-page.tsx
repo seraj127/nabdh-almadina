@@ -51,7 +51,7 @@ import { useUIStore } from '@/stores/ui-store';
 import { useLanguageStore } from '@/stores/language-store';
 import { useCouponStore, calcCouponDiscount, validateCouponForSubtotal } from '@/stores/coupon-store';
 import { useShallow } from 'zustand/react/shallow';
-import { DELIVERY_REGIONS, type DeliveryZone, type DeliveryRegion, findDeliveryZone, getDeliveryDurationForArea } from '@/components/mobile/lib/delivery-zones';
+import { DELIVERY_REGIONS, type DeliveryZone, type DeliveryRegion, findDeliveryZone } from '@/components/mobile/lib/delivery-zones';
 import { cn } from '@/lib/utils';
 
 // ─── Types ─────────────────────────────────────────────────────────────
@@ -82,28 +82,20 @@ function AnimNum({ value }: { value: number }) {
 
 // ─── Helper: find zone + region for a saved address ───
 function findZoneAndRegion(addr: SavedAddress): { zone: DeliveryZone; region: DeliveryRegion } | null {
-  // First try matching by zoneId if available
   if (addr.zoneId) {
     for (const region of DELIVERY_REGIONS) {
-      const zone = region.zones.find((z) => z.id === addr.zoneId);
+      const zone = region.zones.find((item) => item.id === addr.zoneId);
       if (zone) return { zone, region };
     }
   }
-  // Fallback: try matching by area or city name
-  const searchTerms = [addr.area, addr.city].filter(Boolean);
-  for (const term of searchTerms) {
-    const zone = findDeliveryZone(term);
-    if (zone) {
-      for (const region of DELIVERY_REGIONS) {
-        if (region.zones.some((z) => z.id === zone.id)) {
-          return { zone, region };
-        }
-      }
-    }
-  }
-  return null;
-}
 
+  // Never map an unsupported legacy neighborhood to the base Tripoli fee.
+  const lookupName = addr.area?.trim() || addr.city;
+  const zone = findDeliveryZone(lookupName);
+  if (!zone) return null;
+  const region = DELIVERY_REGIONS.find((item) => item.zones.some((candidate) => candidate.id === zone.id));
+  return region ? { zone, region } : null;
+}
 // ─── Main Checkout Page ────────────────────────────────────────────────
 export function CheckoutPage() {
   const { t, language, direction } = useLanguageStore(useShallow((s) => ({
@@ -279,7 +271,7 @@ export function CheckoutPage() {
   }, []); // Only on mount
 
   // Can proceed checks
-  const canProceedAddress = selectedAddressId !== '' && selectedZone !== null;
+  const canProceedAddress = selectedAddressId !== '' && addressZoneInfo !== null && selectedZone?.id === addressZoneInfo.zone.id && !editingAddressId;
   const canProceedPayment = Boolean(paymentMethod);
   const canPlaceOrder = canProceedAddress && canProceedPayment;
 
@@ -351,7 +343,7 @@ export function CheckoutPage() {
       ...p,
       zoneId: zone.id,
       city: isAr ? region.nameAr : region.nameEn,
-      area: isAr ? zone.nameAr : zone.nameEn,
+      area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
     }));
   };
 
@@ -363,7 +355,7 @@ export function CheckoutPage() {
       ...p,
       zoneId: zone.id,
       city: isAr ? region.nameAr : region.nameEn,
-      area: isAr ? zone.nameAr : zone.nameEn,
+      area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
     }));
   };
 
@@ -1346,7 +1338,7 @@ export function CheckoutPage() {
                       })}
 
                       {/* Mini zone picker — shown when address is selected but zone not auto-detected */}
-                      {selectedAddressId && !findZoneAndRegion(addresses.find((a) => a.id === selectedAddressId)!) && (
+                      {selectedAddressId && editingAddressId !== selectedAddressId && !findZoneAndRegion(addresses.find((a) => a.id === selectedAddressId)!) && (
                         <motion.div
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: 'auto' }}
@@ -1408,7 +1400,19 @@ export function CheckoutPage() {
                                             return (
                                               <button
                                                 key={zone.id}
-                                                onClick={() => { setSelectedZone(zone); setSelectedRegion(region); }}
+                                                onClick={() => {
+                                                  setEditingAddressId(addr.id);
+                                                  setEditAddress({
+                                                    label: addr.label,
+                                                    address: addr.address,
+                                                    city: region.nameAr,
+                                                    area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
+                                                    notes: addr.notes || '',
+                                                    zoneId: zone.id,
+                                                  });
+                                                  setSelectedZone(zone);
+                                                  setSelectedRegion(region);
+                                                }}
                                                 className={cn(
                                                   'text-start p-2.5 rounded-lg transition-all duration-200 border',
                                                   isSelected
