@@ -370,6 +370,20 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // A COD receipt may be recorded after physical delivery as a separate
+    // event; preserve the reference in a dedicated shipment log entry.
+    if (codCollected === true && shipment.status === 'delivered') {
+      await db.shipmentLog.create({
+        data: {
+          shipmentId: id,
+          status: 'delivered',
+          location: location || null,
+          descriptionAr: `إثبات تحصيل الدفع عند الاستلام: ${codCollectionReference.trim()}`,
+          descriptionEn: `Cash-on-delivery collection receipt: ${codCollectionReference.trim()}`,
+        },
+      });
+    }
+
     const updatedShipment = await db.shipment.update({
       where: { id },
       data: updateData,
