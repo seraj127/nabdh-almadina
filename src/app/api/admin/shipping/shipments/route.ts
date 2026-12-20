@@ -240,7 +240,7 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { id, status, trackingNumber, waybillNumber, weight, shippingCost, notes, location, descriptionAr, descriptionEn } = body;
+    const { id, status, trackingNumber, waybillNumber, weight, shippingCost, notes, location, descriptionAr, descriptionEn, codCollected, codCollectionReference } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Shipment ID is required' }, { status: 400 });
@@ -263,16 +263,29 @@ export async function PATCH(request: NextRequest) {
     if (notes !== undefined) updateData.notes = notes;
 
     // Handle status change
+    if (codCollected !== undefined && typeof codCollected !== 'boolean') {
+      return NextResponse.json({ error: 'codCollected must be a boolean' }, { status: 400 });
+    }
+    if (codCollected === true) {
+      if (status !== 'delivered' || Number(shipment.codAmount) <= 0) {
+        return NextResponse.json({ error: 'COD can only be marked collected for a delivered shipment with a positive COD amount' }, { status: 400 });
+      }
+      if (typeof codCollectionReference !== 'string' || !codCollectionReference.trim() || codCollectionReference.trim().length > 100) {
+        return NextResponse.json({ error: 'A valid COD collection receipt/reference is required' }, { status: 400 });
+      }
+      updateData.codCollected = true;
+    } else if (codCollected === false && shipment.codCollected) {
+      return NextResponse.json({ error: 'COD collection cannot be reversed through this endpoint' }, { status: 409 });
+    }
+
     if (status && status !== shipment.status) {
       updateData.status = status;
       updateData.lastSyncedAt = new Date();
 
-      // Set timestamps based on status
+      // Set timestamps based on status. Delivery itself is not proof that
+      // cash was collected; codCollected changes only with explicit evidence.
       if (status === 'picked_up') updateData.actualPickup = new Date();
-      if (status === 'delivered') {
-        updateData.actualDelivery = new Date();
-        updateData.codCollected = Number(shipment.codAmount) > 0;
-      }
+      if (status === 'delivered') updateData.actualDelivery = new Date();
       if (status === 'failed') updateData.failedAttempts = { increment: 1 };
 
       // Create shipment log
@@ -281,8 +294,12 @@ export async function PATCH(request: NextRequest) {
           shipmentId: id,
           status,
           location: location || null,
-          descriptionAr: descriptionAr || getStatusDescriptionAr(status),
-          descriptionEn: descriptionEn || getStatusDescriptionEn(status),
+          descriptionAr: descriptionAr || (codCollected === true
+            ? `${getStatusDescriptionAr(status)} — إثبات التحصيل: ${codCollectionReference.trim()}`
+            : getStatusDescriptionAr(status)),
+          descriptionEn: descriptionEn || (codCollected === true
+            ? `${getStatusDescriptionEn(status)} — COD receipt: ${codCollectionReference.trim()}`
+            : getStatusDescriptionEn(status)),
         },
       });
 
