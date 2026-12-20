@@ -83,7 +83,7 @@ export function welcomeTemplate(data: { name: string }): TemplateResult {
   const html = baseLayout(`
     <h2>مرحباً بك ${data.name}! 🎉</h2>
     <p>شكراً لانضمامك إلى نبض المدينة! نحن سعداء بوجودك معنا.</p>
-    <p>اكتشف تشكيلة واسعة من المنتجات المميزة مع توصيل سريع لجميع مناطق ليبيا.</p>
+    <p>اكتشف تشكيلة واسعة من المنتجات المميزة مع التوصيل إلى المناطق المتاحة حالياً.</p>
     <div class="highlight-box">
       <div class="value">10 د.ل</div>
       <div class="label">كوبون ترحيبي: WELCOME10</div>
@@ -140,7 +140,7 @@ export function orderConfirmationTemplate(data: {
       </tbody>
     </table>
     <div class="info-row"><span class="info-label">المجموع الفرعي</span><span class="info-value">${data.subtotal.toFixed(2)} د.ل</span></div>
-    <div class="info-row"><span class="info-label">التوصيل</span><span class="info-value">${data.deliveryFee === 0 ? 'مجاني 🎉' : data.deliveryFee.toFixed(2) + ' د.ل'}</span></div>
+    <div class="info-row"><span class="info-label">التوصيل</span><span class="info-value">${data.deliveryFee.toFixed(2) + ' د.ل'}</span></div>
     ${discountRow}
     <div class="info-row" style="border-bottom:none;"><span class="info-label" style="font-weight:700;color:#1f2937">الإجمالي</span><span class="order-total">${data.total.toFixed(2)} د.ل</span></div>
     <hr class="divider">
