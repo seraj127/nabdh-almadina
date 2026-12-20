@@ -107,7 +107,6 @@ export function DeliveryZonesScreen() {
   // Handle zone selection
   const handleSelectZone = (zone: DeliveryZone) => {
     const zoneName = language === 'ar' ? zone.nameAr : zone.nameEn;
-    const duration = language === 'ar' ? zone.durationAr : zone.durationEn;
     setDeliveryFee(zone.price, zoneName);
     // Navigate back to main screen and switch to cart tab
     setScreen('main');
@@ -504,26 +503,6 @@ export function DeliveryZonesScreen() {
                                     ? zone.nameAr
                                     : zone.nameEn}
                                 </h4>
-                                <div className="flex items-center gap-1 mt-0.5">
-                                  <Clock
-                                    className={`w-3 h-3 ${
-                                      selected
-                                        ? 'text-white/60'
-                                        : 'text-gray-400 dark:text-[#6B7F96]'
-                                    }`}
-                                  />
-                                  <span
-                                    className={`text-xs ${
-                                      selected
-                                        ? 'text-white/70'
-                                        : 'text-gray-400 dark:text-[#6B7F96]'
-                                    }`}
-                                  >
-                                    {language === 'ar'
-                                      ? zone.durationAr
-                                      : zone.durationEn}
-                                  </span>
-                                </div>
                               </div>
                             </div>
 
@@ -595,11 +574,6 @@ export function DeliveryZonesScreen() {
                 </div>
               </div>
               <div className="text-end shrink-0">
-                <p className="text-xs text-white/70">
-                  {language === 'ar'
-                    ? currentSelectedZone.durationAr
-                    : currentSelectedZone.durationEn}
-                </p>
                 <p className="text-sm text-white font-bold">
                   {currentSelectedZone.price} LYD
                 </p>
