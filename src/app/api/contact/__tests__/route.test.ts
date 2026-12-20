@@ -10,11 +10,12 @@ const mocks = vi.hoisted(() => ({
     },
   },
   requireAdmin: vi.fn(),
+  getSessionUser: vi.fn(),
   checkRateLimit: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({ db: mocks.db }));
-vi.mock('@/lib/auth-utils', () => ({ requireAdmin: mocks.requireAdmin }));
+vi.mock('@/lib/auth-utils', () => ({ requireAdmin: mocks.requireAdmin, getSessionUser: mocks.getSessionUser }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.checkRateLimit }));
 
 import { GET, POST } from '../route';
@@ -32,6 +33,7 @@ describe('/api/contact', () => {
     vi.clearAllMocks();
     mocks.checkRateLimit.mockReturnValue(null);
     mocks.requireAdmin.mockResolvedValue(null);
+    mocks.getSessionUser.mockResolvedValue(null);
     mocks.db.contactMessage.create.mockResolvedValue({ id: 'message-1' });
     mocks.db.contactMessage.findMany.mockResolvedValue([]);
     mocks.db.contactMessage.count.mockResolvedValue(0);
