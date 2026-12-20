@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { sendEmailToUser } from '@/lib/email'
 import { requireAuth } from '@/lib/auth-utils'
+import { resolveDeliveryPricing } from '@/lib/delivery-pricing'
 
 export const dynamic = "force-dynamic";
 
@@ -234,7 +235,7 @@ export async function POST(request: NextRequest) {
     const { userId: authUserId } = authResult;
 
     const body: CreateOrderBody = await request.json()
-    const { items, addressId, address, paymentMethod, notes, couponCode, deliveryFee: clientDeliveryFee, discount: clientDiscount } = body
+    const { items, addressId, address, paymentMethod, notes, couponCode } = body
 
     // Use authenticated userId instead of body userId
     const userId = authUserId;
@@ -329,31 +330,45 @@ export async function POST(request: NextRequest) {
       }
     })
 
-    // ─── Dynamic Delivery Fee from Delivery Zones ──────────────────────
-    let deliveryFee = 10 // Default fallback
-    const orderCity = address?.city
+    // ─── Authoritative delivery pricing ───────────────────────────────
+    // A saved address must belong to the authenticated customer. The client
+    // fee and mutable DeliveryZone records are never billing authorities.
+    let deliveryCity = address?.city || ''
+    let deliveryArea = address?.area || null
 
-    // Use client-provided delivery fee if available (calculated from selected zone)
-    if (clientDeliveryFee !== undefined && clientDeliveryFee >= 0) {
-      deliveryFee = clientDeliveryFee
-    } else if (orderCity) {
-      // Try to find a matching delivery zone
-      const citySearch = orderCity.trim()
-      const zone = await db.deliveryZone.findFirst({
-        where: {
-          isActive: true,
-          OR: [
-            { city: { equals: citySearch } },
-            { nameAr: { equals: citySearch } },
-            { nameEn: { equals: citySearch } },
-          ],
-        },
+    if (addressId) {
+      const selectedAddress = await db.address.findFirst({
+        where: { id: addressId, userId },
+        select: { city: true, area: true },
       })
-      if (zone) {
-        deliveryFee = Number(zone.fee)
+      if (!selectedAddress) {
+        return NextResponse.json(
+          { error: 'عنوان التوصيل غير موجود أو لا يتبع حسابك' },
+          { status: 404 }
+        )
       }
+      deliveryCity = selectedAddress.city
+      deliveryArea = selectedAddress.area
+    } else if (!address?.streetAddress || !address.city) {
+      return NextResponse.json(
+        { error: 'عنوان التوصيل والمدينة مطلوبان' },
+        { status: 400 }
+      )
     }
-    // Delivery fee is always charged based on the selected zone
+
+    const deliveryPricing = resolveDeliveryPricing(deliveryCity, deliveryArea)
+    if (!deliveryPricing.ok) {
+      return NextResponse.json(
+        {
+          error: deliveryPricing.code === 'CITY_NOT_SERVED'
+            ? 'التوصيل غير متاح لهذه المدينة حالياً'
+            : 'منطقة التوصيل غير معتمدة حالياً',
+          code: deliveryPricing.code,
+        },
+        { status: 400 }
+      )
+    }
+    const deliveryFee = deliveryPricing.fee
 
     // ─── Discount from coupon ──────────────────────────────────────────
     let discount = 0
@@ -445,23 +460,9 @@ export async function POST(request: NextRequest) {
     // Generate order number
     const orderNumber = await generateOrderNumber()
 
-    // ─── Save or find address ──────────────────────────────────────────
+    // Save the new address inside the order transaction to avoid orphan
+    // addresses when order creation, coupon claiming, or stock reservation fails.
     let savedAddressId = addressId || null
-    if (!savedAddressId && address && address.streetAddress && address.city) {
-      // Create address for this user if not existing
-      const newAddr = await db.address.create({
-        data: {
-          userId,
-          label: 'منزل' , // default label
-          address: address.streetAddress,
-          city: address.city,
-          area: address.area || null,
-          notes: address.notes || null,
-          isDefault: false,
-        },
-      })
-      savedAddressId = newAddr.id
-    }
 
     // Create order with items and initial status log, reserving stock atomically
     const order = await db.$transaction(async (tx) => {
@@ -484,6 +485,21 @@ export async function POST(request: NextRequest) {
           where: { id: appliedCouponId },
           data: { usageCount: { increment: 1 } },
         })
+      }
+
+      if (!savedAddressId && address && address.streetAddress && address.city) {
+        const newAddr = await tx.address.create({
+          data: {
+            userId,
+            label: 'منزل',
+            address: address.streetAddress,
+            city: address.city,
+            area: address.area || null,
+            notes: address.notes || null,
+            isDefault: false,
+          },
+        })
+        savedAddressId = newAddr.id
       }
 
       const createdOrder = await tx.order.create({
