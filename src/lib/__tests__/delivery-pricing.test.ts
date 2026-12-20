@@ -10,6 +10,14 @@ describe('resolveDeliveryPricing', () => {
     });
   });
 
+  it('accepts an empty area string for the base Tripoli zone', () => {
+    expect(resolveDeliveryPricing('طرابلس', '')).toEqual({
+      ok: true,
+      fee: 10,
+      zone: 'tripoli',
+    });
+  });
+
   it.each(['تاجوراء', 'tajoura', 'tajura'])('charges 15 LYD for Tajoura (%s)', (area) => {
     expect(resolveDeliveryPricing('طرابلس', area)).toEqual({
       ok: true,
