@@ -602,7 +602,6 @@ export async function POST(request: NextRequest) {
           price: Number(item.price),
         })),
         total,
-        estimatedDelivery: '3-5 أيام عمل',
         customerName: user.name || 'عميل',
       }).catch((err) => {
         console.error('[Orders] Order confirmation email failed:', err)
