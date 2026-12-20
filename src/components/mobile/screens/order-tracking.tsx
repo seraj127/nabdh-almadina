@@ -1129,8 +1129,8 @@ export function OrderTrackingScreen({ orderNumber, onClose }: OrderTrackingScree
                   </div>
                   <div className="flex justify-between text-xs">
                     <span style={{ color: tc.textSub }}>{t('common.delivery')}</span>
-                    <span style={{ color: orderData.deliveryFee === 0 ? COLORS.success : tc.text }}>
-                      {orderData.deliveryFee === 0 ? t('common.free') : `${orderData.deliveryFee.toFixed(2)} ${t('product.currency')}`}
+                    <span style={{ color: tc.text }}>
+                      {orderData.deliveryFee.toFixed(2)} {t('product.currency')}
                     </span>
                   </div>
                   {orderData.discount > 0 && (
