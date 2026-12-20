@@ -100,65 +100,66 @@ async function processWalletPayment(
   amount: number,
   orderId: string
 ): Promise<PaymentResult> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { walletBalance: true },
-  });
-
-  if (!user) {
-    return { success: false, transactionId: '', status: 'failed', error: 'User not found' };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Invalid wallet payment amount' };
   }
-
-  const balance = Number(user.walletBalance);
-  if (balance < amount) {
-    return {
-      success: false,
-      transactionId: '',
-      status: 'failed',
-      error: `Insufficient wallet balance. Available: ${balance.toFixed(2)} LYD, Required: ${amount.toFixed(2)} LYD`,
-    };
-  }
-
-  // Create payment transaction
-  const txn = await db.paymentTransaction.create({
-    data: {
-      orderId,
-      userId,
-      amount,
-      currency: 'LYD',
-      method: 'wallet',
-      status: 'processing',
-      gatewayName: 'wallet',
-    },
-  });
 
   try {
-    // Atomically deduct from wallet
-    const updatedUser = await db.user.update({
-      where: { id: userId },
-      data: { walletBalance: { decrement: amount } },
-    });
+    const txn = await db.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        select: { id: true, total: true, paymentStatus: true },
+      });
+      if (!order) throw new Error('WALLET_PAYMENT_ORDER_NOT_FOUND');
+      if (Number(order.total) !== amount) throw new Error('WALLET_PAYMENT_AMOUNT_MISMATCH');
+      if (order.paymentStatus === 'paid' || order.paymentStatus === 'refunded') {
+        throw new Error('WALLET_PAYMENT_ORDER_NOT_PAYABLE');
+      }
 
-    // Create wallet transaction
-    await db.walletTransaction.create({
-      data: {
-        userId,
-        type: 'withdrawal',
-        amount,
-        currency: 'LYD',
-        reference: orderId,
-        description: `دفعة من المحفظة للطلب #${orderId}`,
-        status: 'completed',
-      },
-    });
+      // The conditional debit is the balance claim. It cannot overdraw the
+      // wallet, even when two checkouts race against the same balance.
+      const debit = await tx.user.updateMany({
+        where: { id: userId, walletBalance: { gte: amount } },
+        data: { walletBalance: { decrement: amount } },
+      });
+      if (debit.count !== 1) throw new Error('INSUFFICIENT_WALLET_BALANCE');
 
-    // Mark payment as completed
-    await db.paymentTransaction.update({
-      where: { id: txn.id },
-      data: {
-        status: 'completed',
-        paidAt: new Date(),
-      },
+      const payment = await tx.paymentTransaction.create({
+        data: {
+          orderId,
+          userId,
+          amount,
+          currency: 'LYD',
+          method: 'wallet',
+          status: 'processing',
+          gatewayName: 'wallet',
+        },
+      });
+
+      const orderClaim = await tx.order.updateMany({
+        where: { id: orderId, userId, paymentStatus: order.paymentStatus },
+        data: { paymentStatus: 'paid' },
+      });
+      if (orderClaim.count !== 1) throw new Error('WALLET_PAYMENT_ORDER_STATE_CONFLICT');
+
+      await tx.walletTransaction.create({
+        data: {
+          userId,
+          type: 'withdrawal',
+          amount,
+          currency: 'LYD',
+          reference: orderId,
+          description: `دفعة من المحفظة للطلب #${orderId}`,
+          status: 'completed',
+        },
+      });
+
+      await tx.paymentTransaction.update({
+        where: { id: payment.id, status: 'processing' },
+        data: { status: 'completed', paidAt: new Date() },
+      });
+
+      return payment;
     });
 
     return {
@@ -168,13 +169,12 @@ async function processWalletPayment(
       gatewayTxnId: txn.id,
     };
   } catch (error) {
-    // Refund if something goes wrong
-    await db.paymentTransaction.update({
-      where: { id: txn.id },
-      data: { status: 'failed' },
-    });
-
-    return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
+    return {
+      success: false,
+      transactionId: '',
+      status: 'failed',
+      error: error instanceof Error ? error.message : 'Wallet payment failed',
+    };
   }
 }
 
