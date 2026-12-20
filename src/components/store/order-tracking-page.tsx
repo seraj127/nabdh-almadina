@@ -608,9 +608,7 @@ function OrderDetailView({ order, t, language, direction, onBack, onOrderCancell
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">{t('order.deliveryFee')}</span>
             <span>
-              {order.deliveryFee === 0
-                ? t('order.freeDelivery')
-                : `${fmt(order.deliveryFee)} ${currency}`}
+              {fmt(order.deliveryFee)} {currency}
             </span>
           </div>
           {order.discount > 0 && (
