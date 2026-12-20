@@ -348,9 +348,7 @@ export function OrderTrackingDialog() {
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{t('cart.delivery')}</span>
                     <span>
-                      {order.deliveryFee === 0
-                        ? t('cart.deliveryFree')
-                        : `${order.deliveryFee.toFixed(2)} ${currency}`}
+                      {order.deliveryFee.toFixed(2)} {currency}
                     </span>
                   </div>
                   {order.discount > 0 && (
