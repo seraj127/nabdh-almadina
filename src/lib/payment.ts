@@ -356,46 +356,77 @@ export async function refundPayment(
     return { success: false, transactionId: txn.id, status: txn.status, error: 'Cannot refund non-completed transaction' };
   }
 
+  // Only wallet refunds can be completed locally. Card and bank-transfer
+  // refunds require a verified provider operation; never mark them refunded
+  // or claim funds were returned without that provider confirmation.
+  if (txn.method !== 'wallet') {
+    return {
+      success: false,
+      transactionId: txn.id,
+      status: txn.status,
+      error: 'GATEWAY_REFUND_UNSUPPORTED: provider refund integration is required',
+    };
+  }
+
   const amount = Number(txn.amount);
-
-  // For wallet payments, return money to wallet
-  if (txn.method === 'wallet') {
-    await db.user.update({
-      where: { id: txn.userId },
-      data: { walletBalance: { increment: amount } },
-    });
-    await db.walletTransaction.create({
-      data: {
-        userId: txn.userId,
-        type: 'refund',
-        amount,
-        currency: 'LYD',
-        reference: txn.orderId,
-        description: `استرداد مبلغ من المحفظة - ${reason}`,
-        status: 'completed',
-      },
-    });
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, transactionId: txn.id, status: txn.status, error: 'Invalid refund amount' };
   }
 
-  // Mark as refunded
-  await db.paymentTransaction.update({
-    where: { id: transactionId },
-    data: {
-      status: 'refunded',
-      refundReason: reason,
-      refundedAt: new Date(),
-    },
-  });
+  try {
+    await db.$transaction(async (tx) => {
+      // Claim the completed payment exactly once. A concurrent refund loses
+      // this compare-and-set and cannot credit the wallet a second time.
+      const claim = await tx.paymentTransaction.updateMany({
+        where: { id: transactionId, status: 'completed', method: 'wallet' },
+        data: {
+          status: 'refunded',
+          refundReason: reason.trim().slice(0, 1000),
+          refundedAt: new Date(),
+        },
+      });
 
-  // Update order
-  if (txn.orderId) {
-    await db.order.update({
-      where: { id: txn.orderId },
-      data: { paymentStatus: 'refunded' },
-    }).catch(() => {});
+      if (claim.count !== 1) {
+        throw new Error('REFUND_ALREADY_PROCESSED');
+      }
+
+      await tx.user.update({
+        where: { id: txn.userId },
+        data: { walletBalance: { increment: amount } },
+      });
+
+      await tx.walletTransaction.create({
+        data: {
+          userId: txn.userId,
+          type: 'refund',
+          amount,
+          currency: txn.currency,
+          reference: txn.orderId || txn.id,
+          description: `استرداد مبلغ من المحفظة - ${reason.trim().slice(0, 1000)}`,
+          status: 'completed',
+        },
+      });
+
+      if (txn.orderId) {
+        const orderUpdate = await tx.order.updateMany({
+          where: { id: txn.orderId, paymentStatus: { not: 'refunded' } },
+          data: { paymentStatus: 'refunded' },
+        });
+        if (orderUpdate.count !== 1) {
+          throw new Error('REFUND_ORDER_STATE_CONFLICT');
+        }
+      }
+    });
+
+    return { success: true, transactionId, status: 'refunded' };
+  } catch (error) {
+    return {
+      success: false,
+      transactionId: txn.id,
+      status: 'completed',
+      error: error instanceof Error ? error.message : 'Refund failed',
+    };
   }
-
-  return { success: true, transactionId, status: 'refunded' };
 }
 
 // ─── Get Payment by Order ──────────────────────────────────
