@@ -302,6 +302,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const inactiveProducts = products.filter((product) => !product.isActive)
+    if (inactiveProducts.length > 0) {
+      return NextResponse.json(
+        { error: 'One or more products are no longer available', code: 'PRODUCT_INACTIVE' },
+        { status: 409 }
+      )
+    }
+
     // ─── Stock Validation ──────────────────────────────────────────────
     const productMap = new Map(products.map((p) => [p.id, p]))
     for (const item of items) {
@@ -598,6 +606,7 @@ export async function POST(request: NextRequest) {
         const reservation = await tx.product.updateMany({
           where: {
             id: item.productId,
+            isActive: true,
             stock: productSnapshot.stock,
             reservedStock: productSnapshot.reservedStock,
           },
