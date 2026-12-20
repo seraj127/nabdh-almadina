@@ -255,9 +255,12 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { id, status, trackingNumber, waybillNumber, weight, shippingCost, notes, location, descriptionAr, descriptionEn, codCollected, codCollectionReference } = body;
+    const {
+      id, status, trackingNumber, waybillNumber, weight, shippingCost, notes,
+      location, descriptionAr, descriptionEn, codCollected, codCollectionReference,
+    } = body;
 
-    if (!id) {
+    if (typeof id !== 'string' || !id) {
       return NextResponse.json({ error: 'Shipment ID is required' }, { status: 400 });
     }
 
@@ -265,155 +268,190 @@ export async function PATCH(request: NextRequest) {
       where: { id },
       include: { order: true, carrier: true },
     });
-
     if (!shipment) {
       return NextResponse.json({ error: 'Shipment not found' }, { status: 404 });
     }
 
-    const updateData: Record<string, unknown> = {};
-    if (trackingNumber !== undefined) updateData.trackingNumber = trackingNumber;
-    if (waybillNumber !== undefined) updateData.waybillNumber = waybillNumber;
-    if (weight !== undefined) updateData.weight = weight;
-    if (shippingCost !== undefined) updateData.shippingCost = shippingCost;
-    if (notes !== undefined) updateData.notes = notes;
+    const transitions: Record<string, string[]> = {
+      created: ['picked_up', 'failed'],
+      picked_up: ['in_transit', 'failed'],
+      in_transit: ['out_for_delivery', 'failed'],
+      out_for_delivery: ['delivered', 'failed'],
+      failed: ['out_for_delivery', 'returned'],
+      delivered: [],
+      returned: [],
+    };
+    const knownStatuses = Object.keys(transitions);
+    if (status !== undefined && (typeof status !== 'string' || !knownStatuses.includes(status))) {
+      return NextResponse.json({ error: 'Invalid shipment status' }, { status: 400 });
+    }
 
-    // Handle status change
+    const effectiveStatus = status ?? shipment.status;
+    const statusChanged = status !== undefined && status !== shipment.status;
+    if (statusChanged && !transitions[shipment.status]?.includes(status)) {
+      return NextResponse.json(
+        { error: `Shipment cannot transition from ${shipment.status} to ${status}`, code: 'SHIPMENT_TRANSITION_INVALID' },
+        { status: 409 },
+      );
+    }
+
     if (codCollected !== undefined && typeof codCollected !== 'boolean') {
       return NextResponse.json({ error: 'codCollected must be a boolean' }, { status: 400 });
+    }
+    if (codCollected === false && shipment.codCollected) {
+      return NextResponse.json({ error: 'COD collection cannot be reversed through this endpoint' }, { status: 409 });
     }
     if (codCollected === true) {
       if (shipment.codCollected) {
         return NextResponse.json({ error: 'COD has already been recorded as collected' }, { status: 409 });
       }
-      if (status !== 'delivered' || Number(shipment.codAmount) <= 0) {
-        return NextResponse.json({ error: 'COD can only be marked collected for a delivered shipment with a positive COD amount' }, { status: 400 });
+      if (effectiveStatus !== 'delivered' || Number(shipment.codAmount) <= 0) {
+        return NextResponse.json({ error: 'COD can only be collected for a delivered shipment with a positive COD amount' }, { status: 400 });
       }
       if (typeof codCollectionReference !== 'string' || !codCollectionReference.trim() || codCollectionReference.trim().length > 100) {
         return NextResponse.json({ error: 'A valid COD collection receipt/reference is required' }, { status: 400 });
       }
-      updateData.codCollected = true;
-    } else if (codCollected === false && shipment.codCollected) {
-      return NextResponse.json({ error: 'COD collection cannot be reversed through this endpoint' }, { status: 409 });
     }
 
-    if (status && status !== shipment.status) {
+    const updateData: any = {};
+    if (trackingNumber !== undefined) updateData.trackingNumber = trackingNumber;
+    if (waybillNumber !== undefined) updateData.waybillNumber = waybillNumber;
+    if (weight !== undefined) {
+      if (weight !== null && (!Number.isFinite(Number(weight)) || Number(weight) < 0)) {
+        return NextResponse.json({ error: 'Invalid shipment weight' }, { status: 400 });
+      }
+      updateData.weight = weight;
+    }
+    if (shippingCost !== undefined) {
+      if (!Number.isFinite(Number(shippingCost)) || Number(shippingCost) < 0) {
+        return NextResponse.json({ error: 'Invalid shipping cost' }, { status: 400 });
+      }
+      updateData.shippingCost = shippingCost;
+    }
+    if (notes !== undefined) updateData.notes = notes;
+    if (statusChanged) {
       updateData.status = status;
       updateData.lastSyncedAt = new Date();
-
-      // Set timestamps based on status. Delivery itself is not proof that
-      // cash was collected; codCollected changes only with explicit evidence.
       if (status === 'picked_up') updateData.actualPickup = new Date();
       if (status === 'delivered') updateData.actualDelivery = new Date();
       if (status === 'failed') updateData.failedAttempts = { increment: 1 };
+    }
+    if (codCollected === true) updateData.codCollected = true;
 
-      // Create shipment log
-      await db.shipmentLog.create({
-        data: {
-          shipmentId: id,
-          status,
-          location: location || null,
-          descriptionAr: descriptionAr || (codCollected === true
-            ? `${getStatusDescriptionAr(status)} — إثبات التحصيل: ${codCollectionReference.trim()}`
-            : getStatusDescriptionAr(status)),
-          descriptionEn: descriptionEn || (codCollected === true
-            ? `${getStatusDescriptionEn(status)} — COD receipt: ${codCollectionReference.trim()}`
-            : getStatusDescriptionEn(status)),
-        },
+    const orderStatusMap: Record<string, string> = {
+      picked_up: 'shipped',
+      in_transit: 'shipped',
+      out_for_delivery: 'shipped',
+      delivered: 'delivered',
+      failed: 'shipped',
+      returned: 'returned',
+    };
+    const newOrderStatus = orderStatusMap[effectiveStatus];
+
+    const updatedShipment = await db.$transaction(async (tx) => {
+      // Claim both shipment status and COD flag before creating logs or
+      // changing the order. Competing callbacks cannot duplicate effects.
+      const shipmentClaim = await tx.shipment.updateMany({
+        where: { id, status: shipment.status, codCollected: shipment.codCollected },
+        data: updateData,
       });
+      if (shipmentClaim.count !== 1) throw new Error('SHIPMENT_STATE_CONFLICT');
 
-      // Update order status if needed
-      const orderStatusMap: Record<string, string> = {
-        picked_up: 'shipped',
-        in_transit: 'shipped',
-        out_for_delivery: 'shipped',
-        delivered: 'delivered',
-        failed: 'shipped', // keep order as shipped
-        returned: 'cancelled',
-      };
+      if (statusChanged || codCollected === true) {
+        await tx.shipmentLog.create({
+          data: {
+            shipmentId: id,
+            status: effectiveStatus,
+            location: location || null,
+            descriptionAr: descriptionAr || (codCollected === true
+              ? `تم تسليم الشحنة — إثبات التحصيل: ${codCollectionReference.trim()}`
+              : getStatusDescriptionAr(effectiveStatus)),
+            descriptionEn: descriptionEn || (codCollected === true
+              ? `Shipment delivered — COD receipt: ${codCollectionReference.trim()}`
+              : getStatusDescriptionEn(effectiveStatus)),
+          },
+        });
+      }
 
-      const newOrderStatus = orderStatusMap[status];
+      const orderUpdateData: any = {};
       if (newOrderStatus && newOrderStatus !== shipment.order.status) {
-        await db.order.update({
-          where: { id: shipment.orderId },
-          data: {
-            status: newOrderStatus,
-            ...(newOrderStatus === 'delivered' ? { deliveredAt: new Date() } : {}),
-            ...(newOrderStatus === 'cancelled' ? { cancelledAt: new Date() } : {}),
+        orderUpdateData.status = newOrderStatus;
+        if (newOrderStatus === 'delivered') orderUpdateData.deliveredAt = new Date();
+        if (newOrderStatus === 'returned') orderUpdateData.cancelledAt = new Date();
+      }
+      if (codCollected === true) orderUpdateData.paymentStatus = 'paid';
+
+      if (Object.keys(orderUpdateData).length > 0) {
+        const orderClaim = await tx.order.updateMany({
+          where: {
+            id: shipment.orderId,
+            status: shipment.order.status,
+            paymentStatus: { not: 'refunded' },
           },
+          data: orderUpdateData,
         });
+        if (orderClaim.count !== 1) throw new Error('SHIPMENT_ORDER_STATE_CONFLICT');
 
-        await db.orderStatusLog.create({
-          data: {
-            orderId: shipment.orderId,
-            status: newOrderStatus,
-            note: `Shipment status: ${status} via ${shipment.carrier.nameAr}`,
-          },
-        });
-
-        // Send notification
-        const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
-          out_for_delivery: {
-            titleAr: 'شحنتك في الطريق إليك',
-            titleEn: 'Your Shipment is Out for Delivery',
-            bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery`,
-          },
-          delivered: {
-            titleAr: 'تم تسليم شحنتك',
-            titleEn: 'Shipment Delivered',
-            bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered`,
-          },
-          failed: {
-            titleAr: 'فشل تسليم الشحنة',
-            titleEn: 'Delivery Failed',
-            bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
-            bodyEn: `Delivery failed for order #${shipment.order.orderNumber}. Will retry`,
-          },
-        };
-
-        const msg = statusMessages[status];
-        if (msg) {
-          await db.notification.create({
+        if (newOrderStatus && newOrderStatus !== shipment.order.status) {
+          await tx.orderStatusLog.create({
             data: {
-              userId: shipment.order.userId,
-              titleAr: msg.titleAr,
-              titleEn: msg.titleEn,
-              bodyAr: msg.bodyAr,
-              bodyEn: msg.bodyEn,
-              type: 'order',
+              orderId: shipment.orderId,
+              status: newOrderStatus,
+              note: `Shipment status: ${effectiveStatus} via ${shipment.carrier.nameAr}`,
             },
           });
         }
       }
-    }
 
-    // A COD receipt may be recorded after physical delivery as a separate
-    // event; preserve the reference in a dedicated shipment log entry.
-    if (codCollected === true && shipment.status === 'delivered') {
-      await db.shipmentLog.create({
-        data: {
-          shipmentId: id,
-          status: 'delivered',
-          location: location || null,
-          descriptionAr: `إثبات تحصيل الدفع عند الاستلام: ${codCollectionReference.trim()}`,
-          descriptionEn: `Cash-on-delivery collection receipt: ${codCollectionReference.trim()}`,
+      return tx.shipment.findUnique({
+        where: { id },
+        include: {
+          order: { select: { orderNumber: true, status: true, paymentStatus: true } },
+          carrier: { select: { nameAr: true, nameEn: true, code: true } },
+          logs: { orderBy: { occurredAt: 'desc' } },
         },
       });
-    }
-
-    const updatedShipment = await db.shipment.update({
-      where: { id },
-      data: updateData,
-      include: {
-        order: { select: { orderNumber: true, status: true } },
-        carrier: { select: { nameAr: true, nameEn: true, code: true } },
-        logs: { orderBy: { occurredAt: 'desc' } },
-      },
     });
+
+    // Notifications are non-critical and occur only after the state change commits.
+    if (statusChanged) {
+      const messages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
+        out_for_delivery: {
+          titleAr: 'شحنتك في الطريق إليك',
+          titleEn: 'Your Shipment is Out for Delivery',
+          bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل`,
+          bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery`,
+        },
+        delivered: {
+          titleAr: 'تم تسليم شحنتك',
+          titleEn: 'Shipment Delivered',
+          bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح`,
+          bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered`,
+        },
+        failed: {
+          titleAr: 'فشل تسليم الشحنة',
+          titleEn: 'Delivery Failed',
+          bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
+          bodyEn: `Delivery failed for order #${shipment.order.orderNumber}. Will retry`,
+        },
+      };
+      const message = messages[effectiveStatus];
+      if (message) {
+        try {
+          await db.notification.create({
+            data: { userId: shipment.order.userId, ...message, type: 'order' },
+          });
+        } catch {
+          // Notification failure must not undo a committed shipment transition.
+        }
+      }
+    }
 
     return NextResponse.json(serializeDecimal(updatedShipment));
   } catch (error) {
+    if (error instanceof Error && ['SHIPMENT_STATE_CONFLICT', 'SHIPMENT_ORDER_STATE_CONFLICT'].includes(error.message)) {
+      return NextResponse.json({ error: 'تغيرت حالة الشحنة أو الطلب بالتزامن؛ أعد تحميل البيانات.', code: error.message }, { status: 409 });
+    }
     console.error('[SHIPMENTS_PATCH]', error);
     return NextResponse.json({ error: 'Failed to update shipment' }, { status: 500 });
   }
