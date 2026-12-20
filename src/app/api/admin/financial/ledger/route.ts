@@ -123,6 +123,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Account balances are derived exclusively from posted journal entries.
+    if (body.balance !== undefined) {
+      return NextResponse.json(
+        { error: 'Opening balances must be recorded through a journal entry', code: 'LEDGER_BALANCE_DERIVED' },
+        { status: 400 }
+      );
+    }
+
     // Check unique code
     const existing = await db.ledgerAccount.findUnique({
       where: { code: body.code.trim() },
@@ -142,7 +150,7 @@ export async function POST(request: NextRequest) {
         nameEn: body.nameEn.trim(),
         type: body.type,
         category: body.category.trim(),
-        balance: body.balance ?? 0,
+        balance: 0,
         isActive: body.isActive ?? true,
       },
     });
@@ -194,10 +202,18 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // Balances are derived from posted journal entries and cannot be edited.
+    if (fields.balance !== undefined) {
+      return NextResponse.json(
+        { error: 'Ledger balances cannot be edited directly', code: 'LEDGER_BALANCE_DERIVED' },
+        { status: 400 }
+      );
+    }
+
     // Build update data from allowed fields
     const updateData: Record<string, unknown> = {};
     const allowedFields = [
-      'code', 'nameAr', 'nameEn', 'type', 'category', 'balance', 'isActive',
+      'code', 'nameAr', 'nameEn', 'type', 'category', 'isActive',
     ];
 
     for (const field of allowedFields) {
@@ -206,7 +222,8 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // Validate type if provided
+    // Validate type if provided. Once an account is referenced by any
+    // journal line, its accounting nature is immutable.
     if (updateData.type) {
       const validTypes = ['asset', 'liability', 'equity', 'revenue', 'expense'];
       if (!validTypes.includes(updateData.type as string)) {
@@ -214,6 +231,17 @@ export async function PATCH(request: NextRequest) {
           { error: 'Type must be one of: asset, liability, equity, revenue, expense' },
           { status: 400 }
         );
+      }
+      if (updateData.type !== existing.type) {
+        const entryLineCount = await db.journalEntryLine.count({
+          where: { accountId: id },
+        });
+        if (entryLineCount > 0) {
+          return NextResponse.json(
+            { error: 'Account type cannot change after it is used in a journal entry', code: 'LEDGER_ACCOUNT_TYPE_LOCKED' },
+            { status: 409 }
+          );
+        }
       }
     }
 
