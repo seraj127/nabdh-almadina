@@ -36,7 +36,7 @@ jobs:
         run: npx prisma generate --schema prisma/schema.postgresql.prisma
 
       - name: Run delivery pricing regression tests
-        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts
+        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts src/app/api/contact/__tests__/route.test.ts
 
       - name: TypeScript check
         run: npx tsc --noEmit
