@@ -5,6 +5,7 @@ import { LOCAL_PRODUCTS, LOCAL_CATEGORIES } from './constants';
 import { normalizeProduct, readThemeDark, writeThemeDark } from './helpers';
 import { syncThemeToServer, fetchThemeFromServer } from '@/lib/theme-sync';
 import { normalizePhone } from '@/lib/phone-utils';
+import { resolveDeliveryPricing } from '@/lib/delivery-pricing';
 import type { Screen, Tab, Product, Category, Subcategory, MobileUser, Address, Review, Order } from './types';
 
 // Re-export normalizePhone from shared phone-utils for convenience
@@ -230,9 +231,9 @@ interface MobileAppState {
   fetchUserProfile: () => Promise<void>;
 
   // Delivery zones
-  deliveryZones: Array<{ id: string; nameAr: string; nameEn: string; city: string; fee: number; estimatedDays: number }>;
+  deliveryZones: Array<{ id: string; nameAr: string; nameEn: string; city: string; area?: string; fee: number; estimatedDays: number }>;
   fetchDeliveryZones: () => Promise<void>;
-  getDeliveryFeeForCity: (city: string) => number;
+  getDeliveryFeeForCity: (city: string, area?: string) => number;
 
   // Selected order
   selectedOrder: Order | null;
@@ -978,14 +979,9 @@ localStorage.removeItem('mobile_user');
       // Silent - use defaults
     }
   },
-  getDeliveryFeeForCity: (city: string) => {
-    const zones = get().deliveryZones;
-    const zone = zones.find((z) =>
-      z.city === city ||
-      z.nameAr === city ||
-      z.nameEn.toLowerCase() === city.toLowerCase()
-    );
-    return zone ? zone.fee : 10; // Default 10 LYD
+  getDeliveryFeeForCity: (city: string, area = '') => {
+    const result = resolveDeliveryPricing(city, area);
+    return result.ok ? result.fee : 0;
   },
 
   // ─── Update User ────────────────────────────────────────────────
