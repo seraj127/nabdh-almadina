@@ -53,6 +53,16 @@ function generatePaymentReference(): string {
 export async function initiatePayment(params: InitiatePaymentParams): Promise<PaymentResult> {
   const { orderId, userId, amount, method, currency = 'LYD' } = params;
 
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Invalid payment amount' };
+  }
+  if (currency !== 'LYD') {
+    return { success: false, transactionId: '', status: 'failed', error: 'Unsupported payment currency' };
+  }
+  if (!orderId || !userId) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Order and user are required' };
+  }
+
   // Validate user
   const user = await db.user.findUnique({ where: { id: userId } });
   if (!user) {
