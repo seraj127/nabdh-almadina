@@ -266,7 +266,7 @@ export async function PATCH(request: NextRequest) {
 
     const shipment = await db.shipment.findUnique({
       where: { id },
-      include: { order: true, carrier: true },
+      include: { order: { include: { items: true } }, carrier: true },
     });
     if (!shipment) {
       return NextResponse.json({ error: 'Shipment not found' }, { status: 404 });
@@ -391,6 +391,36 @@ export async function PATCH(request: NextRequest) {
         });
         if (orderClaim.count !== 1) throw new Error('SHIPMENT_ORDER_STATE_CONFLICT');
 
+        // Physical delivery consumes the reserved stock exactly once. The
+        // shipment/order state claims and stock movement share this transaction.
+        if (newOrderStatus === 'delivered' && shipment.order.status !== 'delivered') {
+          for (const item of shipment.order.items) {
+            const deducted = await tx.product.updateMany({
+              where: {
+                id: item.productId,
+                stock: { gte: item.quantity },
+                reservedStock: { gte: item.quantity },
+              },
+              data: {
+                stock: { decrement: item.quantity },
+                reservedStock: { decrement: item.quantity },
+              },
+            });
+            if (deducted.count !== 1) {
+              throw new Error('ORDER_DELIVERY_STOCK_INCONSISTENT');
+            }
+            await tx.inventoryMovement.create({
+              data: {
+                productId: item.productId,
+                type: 'out',
+                quantity: item.quantity,
+                reference: shipment.order.orderNumber,
+                note: 'Stock deducted on shipment delivery',
+              },
+            });
+          }
+        }
+
         if (newOrderStatus && newOrderStatus !== shipment.order.status) {
           await tx.orderStatusLog.create({
             data: {
@@ -448,8 +478,8 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(updatedShipment));
   } catch (error) {
-    if (error instanceof Error && ['SHIPMENT_STATE_CONFLICT', 'SHIPMENT_ORDER_STATE_CONFLICT'].includes(error.message)) {
-      return NextResponse.json({ error: 'تغيرت حالة الشحنة أو الطلب بالتزامن؛ أعد تحميل البيانات.', code: error.message }, { status: 409 });
+    if (error instanceof Error && ['SHIPMENT_STATE_CONFLICT', 'SHIPMENT_ORDER_STATE_CONFLICT', 'ORDER_DELIVERY_STOCK_INCONSISTENT'].includes(error.message)) {
+      return NextResponse.json({ error: 'تغيرت حالة الشحنة أو الطلب، أو ظهر عدم اتساق بالمخزون؛ أعد تحميل البيانات.', code: error.message }, { status: 409 });
     }
     console.error('[SHIPMENTS_PATCH]', error);
     return NextResponse.json({ error: 'Failed to update shipment' }, { status: 500 });
