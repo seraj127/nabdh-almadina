@@ -1,47 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyPayment } from '@/lib/payment';
+import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth-utils';
+import { serializeDecimal } from '@/lib/serialize';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-// POST /api/payment/verify
-// Verify payment from gateway callback or manual verification
+// Browser return URLs are not proof of payment. This endpoint only reports
+// the server-verified transaction state; only the signed webhook may mutate it.
 export async function POST(request: NextRequest) {
   try {
     const authResult = await requireAuth(request);
     if (authResult instanceof NextResponse) return authResult;
 
     const body = await request.json();
-    const { transactionId, gatewayTxnId, status, cardLast4, cardBrand } = body as {
-      transactionId: string;
-      gatewayTxnId?: string;
-      status?: string;
-      cardLast4?: string;
-      cardBrand?: string;
-    };
-
-    if (!transactionId) {
-      return NextResponse.json(
-        { error: 'transactionId is required' },
-        { status: 400 }
-      );
+    const transactionId = body?.transactionId;
+    if (typeof transactionId !== 'string' || !transactionId) {
+      return NextResponse.json({ error: 'transactionId is required' }, { status: 400 });
     }
 
-    const result = await verifyPayment(transactionId, {
-      gatewayTxnId,
-      status,
-      cardLast4,
-      cardBrand,
+    const transaction = await db.paymentTransaction.findUnique({
+      where: { id: transactionId },
     });
+    if (!transaction) {
+      return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
+    }
+    if (transaction.userId !== authResult.userId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     return NextResponse.json({
-      success: result.success,
-      transactionId: result.transactionId,
-      status: result.status,
-      error: result.error,
+      success: transaction.status === 'completed',
+      transaction: serializeDecimal(transaction),
+      status: transaction.status,
+      message: transaction.status === 'completed'
+        ? 'Payment has been verified by the server'
+        : 'Payment has not been confirmed by the payment provider',
     });
   } catch (error) {
     console.error('[Payment Verify] Error:', error);
-    return NextResponse.json({ error: 'Failed to verify payment' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to read payment status' }, { status: 500 });
   }
 }
