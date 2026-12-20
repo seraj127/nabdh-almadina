@@ -108,7 +108,7 @@ export function orderConfirmationTemplate(data: {
   deliveryFee: number;
   discount?: number;
   total: number;
-  estimatedDelivery: string;
+  estimatedDelivery?: string;
 }): TemplateResult {
   const itemsRows = data.items.map(item => `
     <tr>
@@ -144,7 +144,6 @@ export function orderConfirmationTemplate(data: {
     ${discountRow}
     <div class="info-row" style="border-bottom:none;"><span class="info-label" style="font-weight:700;color:#1f2937">الإجمالي</span><span class="order-total">${data.total.toFixed(2)} د.ل</span></div>
     <hr class="divider">
-    <p>📅 التوصيل المتوقع: <strong>${data.estimatedDelivery}</strong></p>
     <div style="text-align:center;"><a href="#" class="btn">تتبع الطلب</a></div>
   `, 'تأكيد الطلب');
 
@@ -156,7 +155,7 @@ export function orderShippedTemplate(data: {
   orderNumber: string;
   trackingNumber: string;
   carrierName: string;
-  estimatedDelivery: string;
+  estimatedDelivery?: string;
   customerName: string;
 }): TemplateResult {
   const html = baseLayout(`
@@ -168,7 +167,6 @@ export function orderShippedTemplate(data: {
     </div>
     <div class="info-row"><span class="info-label">رقم الطلب</span><span class="info-value">${data.orderNumber}</span></div>
     <div class="info-row"><span class="info-label">شركة الشحن</span><span class="info-value">${data.carrierName}</span></div>
-    <div class="info-row"><span class="info-label">التوصيل المتوقع</span><span class="info-value">${data.estimatedDelivery}</span></div>
     <div style="text-align:center;margin-top:16px;"><a href="#" class="btn">تتبع الشحنة</a></div>
   `, 'تم شحن طلبك');
 
