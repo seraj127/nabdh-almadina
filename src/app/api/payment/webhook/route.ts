@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         data: {
           status: isSuccessful ? 'completed' : 'failed',
           ...(gatewayTxnId ? { gatewayTxnId } : {}),
-          ...(typeof body.cardLast4 === 'string' && /^\\d{4}$/.test(body.cardLast4) ? { cardLast4: body.cardLast4 } : {}),
+          ...(typeof body.cardLast4 === 'string' && /^\d{4}$/.test(body.cardLast4) ? { cardLast4: body.cardLast4 } : {}),
           ...(typeof body.cardBrand === 'string' ? { cardBrand: body.cardBrand.slice(0, 32) } : {}),
           ...(isSuccessful ? { paidAt: new Date() } : {}),
         },
