@@ -13,7 +13,6 @@ import {
   Search,
   X,
   Truck,
-  Clock,
   ChevronRight,
   ChevronLeft,
   Check,
