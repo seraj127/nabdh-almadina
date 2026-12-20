@@ -82,21 +82,14 @@ function AnimNum({ value }: { value: number }) {
 
 // ─── Helper: find zone + region for a saved address ───
 function findZoneAndRegion(addr: SavedAddress): { zone: DeliveryZone; region: DeliveryRegion } | null {
-  if (addr.zoneId) {
-    for (const region of DELIVERY_REGIONS) {
-      const zone = region.zones.find((item) => item.id === addr.zoneId);
-      if (zone) return { zone, region };
-    }
-  }
-
-  // Never map an unsupported legacy neighborhood to the base Tripoli fee.
+  // The persisted city/area pair is authoritative for display matching.
+  // A stale zoneId must never override an unsupported legacy area.
   const lookupName = addr.area?.trim() || addr.city;
   const zone = findDeliveryZone(lookupName);
   if (!zone) return null;
   const region = DELIVERY_REGIONS.find((item) => item.zones.some((candidate) => candidate.id === zone.id));
   return region ? { zone, region } : null;
-}
-// ─── Main Checkout Page ────────────────────────────────────────────────
+}// ─── Main Checkout Page ────────────────────────────────────────────────
 export function CheckoutPage() {
   const { t, language, direction } = useLanguageStore(useShallow((s) => ({
     t: s.t, language: s.language, direction: s.direction,
