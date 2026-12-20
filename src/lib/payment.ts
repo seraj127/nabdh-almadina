@@ -390,6 +390,16 @@ export async function refundPayment(
         throw new Error('REFUND_ALREADY_PROCESSED');
       }
 
+      if (txn.orderId) {
+        const orderUpdate = await tx.order.updateMany({
+          where: { id: txn.orderId, paymentStatus: { not: 'refunded' } },
+          data: { paymentStatus: 'refunded' },
+        });
+        if (orderUpdate.count !== 1) {
+          throw new Error('REFUND_ORDER_STATE_CONFLICT');
+        }
+      }
+
       await tx.user.update({
         where: { id: txn.userId },
         data: { walletBalance: { increment: amount } },
@@ -406,16 +416,6 @@ export async function refundPayment(
           status: 'completed',
         },
       });
-
-      if (txn.orderId) {
-        const orderUpdate = await tx.order.updateMany({
-          where: { id: txn.orderId, paymentStatus: { not: 'refunded' } },
-          data: { paymentStatus: 'refunded' },
-        });
-        if (orderUpdate.count !== 1) {
-          throw new Error('REFUND_ORDER_STATE_CONFLICT');
-        }
-      }
     });
 
     return { success: true, transactionId, status: 'refunded' };
