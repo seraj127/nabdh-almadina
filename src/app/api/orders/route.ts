@@ -240,6 +240,15 @@ export async function POST(request: NextRequest) {
     // Use authenticated userId instead of body userId
     const userId = authUserId;
 
+    // Only cash on delivery is enabled until a real, verified gateway flow
+    // is configured. Do not create orders with simulated card/bank payments.
+    if (paymentMethod !== undefined && paymentMethod !== 'cod') {
+      return NextResponse.json(
+        { error: 'طريقة الدفع هذه غير متاحة حالياً', code: 'PAYMENT_METHOD_UNAVAILABLE' },
+        { status: 400 }
+      )
+    }
+
     if (!requestedItems || !Array.isArray(requestedItems) || requestedItems.length === 0) {
       return NextResponse.json(
         { error: 'Order must contain at least one item' },
@@ -562,7 +571,7 @@ export async function POST(request: NextRequest) {
           userId,
           orderNumber,
           status: 'pending',
-          paymentMethod: paymentMethod || 'cod',
+          paymentMethod: 'cod',
           paymentStatus: 'pending',
           subtotal,
           deliveryFee,
