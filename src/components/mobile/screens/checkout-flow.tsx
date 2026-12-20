@@ -1446,7 +1446,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
 
           <div className="flex justify-between text-sm">
             <span className="text-gray-500">{t('common.delivery')}</span>
-            <span className="font-semibold" style={{ color: deliveryFee === 0 ? COLORS.danger : (darkMode ? '#F3F4F6' : COLORS.dark) }}>
+            <span className="font-semibold" style={{ color: deliveryFee === 0 ? COLORS.error : (darkMode ? '#F3F4F6' : COLORS.dark) }}>
               {deliveryFee > 0
                 ? `${deliveryFee.toFixed(2)} ${t('product.currency')}`
                 : (isRTL ? 'غير متاح لهذا العنوان' : 'Unavailable for this address')}
