@@ -6,7 +6,7 @@ import { useCartStore } from '@/stores/cart-store';
 import { useLanguageStore } from '@/stores/language-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useMobileStore } from '@/components/mobile/lib/mobile-store';
-import { getDeliveryPrice, getDeliveryDuration } from '../lib/libya-delivery-data';
+import { getDeliveryPrice } from '../lib/libya-delivery-data';
 import { CheckoutFlow } from './checkout-flow';
 import { OrderTrackingScreen } from './order-tracking';
 import {
@@ -223,7 +223,6 @@ export function CartTab() {
   // ─── Computed Values ────────────────────────────────────────────────
   const subtotal = getSubtotal();
   const deliveryFee = defaultAddress ? getDeliveryPrice(defaultAddress.city, defaultAddress.area || '') : getDeliveryFee();
-  const deliveryDuration = defaultAddress ? getDeliveryDuration(defaultAddress.city, defaultAddress.area || '') : '';
   const totalItems = getTotalItems();
   const discountAmount = couponDiscount;
   const totalAmount = subtotal + deliveryFee - discountAmount;
@@ -921,42 +920,12 @@ export function CartTab() {
             })}
           </AnimatePresence>
 
-          {/* ═══ EXPECTED DELIVERY ═══ */}
           <motion.div variants={itemVariants}>
-            <div
-              className="rounded-2xl p-3.5 flex items-center gap-3"
-              style={{
-                background: `${COLORS.accent}06`,
-                border: `1px solid ${COLORS.accent}15`,
-              }}
-            >
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{
-                  background: `${COLORS.accent}10`,
-                  border: `1px solid ${COLORS.accent}20`,
-                }}
-              >
-                <Clock size={18} style={{ color: COLORS.accent }} />
-              </div>
-              <div className="flex-1">
-                <p className="text-xs" style={{ color: textSecondary }}>
-                  {isRTL ? 'التوصيل المتوقع' : 'Estimated Delivery'}
-                </p>
-                <p className="text-sm font-bold" style={{ color: textPrimary }}>
-                  {defaultAddress
-                    ? deliveryDuration
-                    : `2-3 ${isRTL ? 'أيام' : 'days'}`
-                  }
-                </p>
-                {defaultAddress && (
-                  <p className="text-[10px] mt-0.5" style={{ color: COLORS.textDisabled }}>
-                    {isRTL ? 'إلى' : 'To'} {defaultAddress.area || defaultAddress.city}
-                  </p>
-                )}
-              </div>
-              <Zap size={16} style={{ color: COLORS.accent }} />
-            </div>
+            <p className="text-xs rounded-xl p-3" style={{ color: textSecondary, background: `${COLORS.accent}06` }}>
+              {isRTL
+                ? 'تُحسب رسوم التوصيل حسب العنوان والمناطق المتاحة عند إتمام الطلب.'
+                : 'Delivery fees are calculated from your address and currently served areas at checkout.'}
+            </p>
           </motion.div>
 
           {/* ═══ COUPON / DISCOUNT SECTION ═══ */}
