@@ -24,7 +24,7 @@ const SYSTEM_PROMPT_AR = `أنت مساعد ذكي لمتجر "نبض المدي
 - الرسوم: طرابلس 10 د.ل، تاجوراء 15 د.ل، جنزور 15 د.ل
 - لا تقدم مدة توصيل أو وعداً زمنياً
 - طريقة الدفع المتاحة حالياً: الدفع عند الاستلام فقط
-- سياسة الإرجاع: خلال 14 يوماً وفق الشروط المنشورة؛ يقدم العميل الطلب عبر نموذج التواصل باختيار فئة الإرجاع
+- سياسة الإرجاع: خلال 14 يوماً وفق الشروط المنشورة؛ يقدم العميل الطلب عبر صفحة تواصل معنا في الموقع باختيار فئة الإرجاع
 - لا تدّعِ وجود تتبع إلكتروني للإرجاع أو تعد بموعد للاسترداد؛ مسار المرتجعات المنفصل غير متاح حالياً
 - ساعات خدمة العملاء: 9 صباحًا - 9 مساءً بتوقيت ليبيا (السبت-الخميس)
 - المتجر الإلكتروني متاح 24/7
@@ -47,7 +47,7 @@ Store Information:
 - Fees: Tripoli 10 LYD, Tajoura 15 LYD, Janzour 15 LYD
 - Do not provide delivery estimates or time promises
 - Currently available payment method: Cash on Delivery only
-- Returns: within 14 days under the published conditions; customers submit requests through the contact form using the Return category
+- Returns: within 14 days under the published conditions; customers submit requests through the website contact page using the Return category
 - Do not claim that electronic return tracking or a refund timeline is available; the separate returns workflow is not yet active
 - Customer service hours: 9 AM - 9 PM Libya time (Sat-Thu)
 - Online store available 24/7
@@ -75,8 +75,8 @@ const fallbackResponses: { keywords: string[]; replyAr: string; replyEn: string 
   },
   {
     keywords: ['إرجاع', 'ارجاع', 'استرجاع', 'استرجع', 'رجوع', 'replace', 'return', 'refund', 'راجع'],
-    replyAr: 'لتقديم طلب إرجاع خلال المدة والشروط المنشورة، أرسل رسالة عبر نموذج التواصل واختر فئة "إرجاع". لا يتوفر تتبع إلكتروني منفصل للإرجاع حالياً.',
-    replyEn: 'To request a return under the published time window and conditions, use the contact form and select the Return category. Separate electronic return tracking is not currently available.',
+    replyAr: 'لتقديم طلب إرجاع خلال المدة والشروط المنشورة، استخدم صفحة "تواصل معنا" في الموقع واختر فئة "إرجاع". لا يتوفر تتبع إلكتروني منفصل للإرجاع حالياً.',
+    replyEn: 'To request a return under the published time window and conditions, use the website Contact page and select the Return category. Separate electronic return tracking is not currently available.',
   },
   {
     keywords: ['دفع', 'مبلغ', 'بطاقة', 'تحويل', 'نقدي', 'كاش', 'محفظة', 'pay', 'payment', 'card', 'cash'],
@@ -158,12 +158,11 @@ export async function POST(request: NextRequest) {
     if (Array.isArray(history)) {
       const recentHistory = history
         .slice(-10)
-        .filter((item): item is { role: 'user' | 'assistant'; content: string } =>
-          !!item
-          && (item.role === 'user' || item.role === 'assistant')
-          && typeof item.content === 'string'
+        // Only reuse prior user messages; client-supplied assistant history is untrusted.
+        .filter((item): item is { role: 'user'; content: string } =>
+          !!item && item.role === 'user' && typeof item.content === 'string'
         )
-        .map((item) => ({ role: item.role, content: item.content.slice(0, 2000) }));
+        .map((item) => ({ role: 'user' as const, content: item.content.slice(0, 2000) }));
       conversationMessages.push(...recentHistory);
     }
 
