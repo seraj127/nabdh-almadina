@@ -69,6 +69,26 @@ export async function initiatePayment(params: InitiatePaymentParams): Promise<Pa
     return { success: false, transactionId: '', status: 'failed', error: 'User not found' };
   }
 
+  // Bind every payment initiation to the authenticated customer's actual
+  // order and exact server-calculated total. Never accept a client-chosen
+  // amount or a payment method different from the order's saved method.
+  const order = await db.order.findFirst({
+    where: { id: orderId, userId },
+    select: { total: true, paymentMethod: true, paymentStatus: true },
+  });
+  if (!order) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Order not found for this user' };
+  }
+  if (Number(order.total) !== amount) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Payment amount does not match order total' };
+  }
+  if (order.paymentMethod !== method) {
+    return { success: false, transactionId: '', status: 'failed', error: 'Payment method does not match the order' };
+  }
+  if (order.paymentStatus === 'paid' || order.paymentStatus === 'refunded') {
+    return { success: false, transactionId: '', status: 'failed', error: 'Order is not payable' };
+  }
+
   // Method-specific processing
   switch (method) {
     case 'cod': {
