@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,12 @@ const SYSTEM_PROMPT_AR = `أنت مساعد ذكي لمتجر "نبض المدي
 معلومات المتجر:
 - الاسم: نبض المدينة | City Pulse
 - العملة: دينار ليبي (د.ل)
-- منطقة التوصيل: ليبيا (معظم المناطق)
-- رسوم التوصيل: 8-20 د.ل حسب المنطقة
-- مدة التوصيل: 2-5 أيام عمل
-- طرق الدفع: الدفع عند الاستلام (نقدي)، التحويل البنكي، المحفظة الإلكترونية
-- سياسة الإرجاع: خلال 14 يومًا بشرط الحالة الأصلية
+- مناطق التوصيل المتاحة حالياً: طرابلس، تاجوراء، جنزور فقط
+- الرسوم: طرابلس 10 د.ل، تاجوراء 15 د.ل، جنزور 15 د.ل
+- لا تقدم مدة توصيل أو وعداً زمنياً
+- طريقة الدفع المتاحة حالياً: الدفع عند الاستلام فقط
+- سياسة الإرجاع: خلال 14 يوماً وفق الشروط المنشورة؛ يقدم العميل الطلب عبر نموذج التواصل باختيار فئة الإرجاع
+- لا تدّعِ وجود تتبع إلكتروني للإرجاع أو تعد بموعد للاسترداد؛ مسار المرتجعات المنفصل غير متاح حالياً
 - ساعات خدمة العملاء: 9 صباحًا - 9 مساءً بتوقيت ليبيا (السبت-الخميس)
 - المتجر الإلكتروني متاح 24/7
 
@@ -41,11 +43,12 @@ const SYSTEM_PROMPT_EN = `You are a smart assistant for "City Pulse" (نبض ا�
 Store Information:
 - Name: City Pulse | نبض المدينة
 - Currency: Libyan Dinar (LYD)
-- Delivery area: Libya (most regions)
-- Delivery fees: 8-20 LYD depending on area
-- Delivery time: 2-5 business days
-- Payment methods: Cash on Delivery, Bank Transfer, E-Wallet
-- Return policy: Within 14 days in original condition
+- Currently served delivery areas: Tripoli, Tajoura, and Janzour only
+- Fees: Tripoli 10 LYD, Tajoura 15 LYD, Janzour 15 LYD
+- Do not provide delivery estimates or time promises
+- Currently available payment method: Cash on Delivery only
+- Returns: within 14 days under the published conditions; customers submit requests through the contact form using the Return category
+- Do not claim that electronic return tracking or a refund timeline is available; the separate returns workflow is not yet active
 - Customer service hours: 9 AM - 9 PM Libya time (Sat-Thu)
 - Online store available 24/7
 
@@ -67,18 +70,18 @@ const fallbackResponses: { keywords: string[]; replyAr: string; replyEn: string 
   },
   {
     keywords: ['توصيل', 'شحن', 'تسليم', 'منطقة', 'مناطق', 'رسوم', 'كم يوم', 'delivery', 'shipping'],
-    replyAr: 'التوصيل لمعظم مناطق ليبيا. الرسوم: 8-20 د.ل حسب المنطقة. المدة: 2-5 أيام عمل.',
-    replyEn: 'Delivery across most of Libya. Fees: 8-20 LYD depending on area. Time: 2-5 business days.',
+    replyAr: 'التوصيل متاح حالياً في طرابلس برسوم 10 د.ل، وتاجوراء وجنزور برسوم 15 د.ل لكل منهما. لا توجد مدة توصيل محددة.',
+    replyEn: 'Delivery is currently available in Tripoli for 10 LYD, and Tajoura and Janzour for 15 LYD each. No delivery time is promised.',
   },
   {
     keywords: ['إرجاع', 'ارجاع', 'استرجاع', 'استرجع', 'رجوع', 'replace', 'return', 'refund', 'راجع'],
-    replyAr: 'يمكنك الإرجاع خلال 14 يومًا بالحالة الأصلية. اذهب لـ"طلباتي" واختر "إرجاع". الاسترداد خلال 5-7 أيام عمل.',
-    replyEn: 'You can return within 14 days in original condition. Go to "My Orders" and select "Return". Refund in 5-7 business days.',
+    replyAr: 'لتقديم طلب إرجاع خلال المدة والشروط المنشورة، أرسل رسالة عبر نموذج التواصل واختر فئة "إرجاع". لا يتوفر تتبع إلكتروني منفصل للإرجاع حالياً.',
+    replyEn: 'To request a return under the published time window and conditions, use the contact form and select the Return category. Separate electronic return tracking is not currently available.',
   },
   {
     keywords: ['دفع', 'مبلغ', 'بطاقة', 'تحويل', 'نقدي', 'كاش', 'محفظة', 'pay', 'payment', 'card', 'cash'],
-    replyAr: 'طرق الدفع: نقدي عند الاستلام، تحويل بنكي، ومحفظة إلكترونية. يمكنك شحن محفظتك من "محفظتي".',
-    replyEn: 'Payment methods: Cash on delivery, bank transfer, and e-wallet. You can top up your wallet from "My Wallet".',
+    replyAr: 'طريقة الدفع المتاحة حالياً هي الدفع عند الاستلام فقط.',
+    replyEn: 'Cash on Delivery is the only payment method currently available.',
   },
   {
     keywords: ['منتج', 'منتجات', 'سعر', 'أسعار', 'متوفر', 'مخزون', 'جديد', 'عرض', 'عروض', 'product', 'price'],
@@ -126,6 +129,9 @@ function getFallbackResponse(message: string, lang: 'ar' | 'en'): string {
 // ─── POST Handler ───
 export async function POST(request: NextRequest) {
   try {
+    const rateLimitResponse = checkRateLimit(request, { limit: 10, windowMs: 60 * 1000 });
+    if (rateLimitResponse) return rateLimitResponse;
+
     const body = await request.json();
     const { message, language, history } = body as {
       message: string;
@@ -133,9 +139,9 @@ export async function POST(request: NextRequest) {
       history?: { role: 'user' | 'assistant'; content: string }[];
     };
 
-    if (!message || typeof message !== 'string') {
+    if (typeof message !== 'string' || !message.trim() || message.length > 2000) {
       return NextResponse.json(
-        { error: 'الرسالة مطلوبة', reply: 'الرسالة مطلوبة' },
+        { error: 'الرسالة مطلوبة أو تجاوزت الحد المسموح', reply: 'الرسالة مطلوبة أو تجاوزت الحد المسموح' },
         { status: 400 }
       );
     }
@@ -149,8 +155,15 @@ export async function POST(request: NextRequest) {
     ];
 
     // Add conversation history (last 10 messages max to keep context manageable)
-    if (history && Array.isArray(history) && history.length > 0) {
-      const recentHistory = history.slice(-10);
+    if (Array.isArray(history)) {
+      const recentHistory = history
+        .slice(-10)
+        .filter((item): item is { role: 'user' | 'assistant'; content: string } =>
+          !!item
+          && (item.role === 'user' || item.role === 'assistant')
+          && typeof item.content === 'string'
+        )
+        .map((item) => ({ role: item.role, content: item.content.slice(0, 2000) }));
       conversationMessages.push(...recentHistory);
     }
 
