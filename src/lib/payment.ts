@@ -239,8 +239,8 @@ async function processCardPayment(params: InitiatePaymentParams): Promise<Paymen
     const gatewayTxnId = data.transactionId || data.id;
     const paymentUrl = data.paymentUrl || data.redirectUrl;
     if (typeof gatewayTxnId !== 'string' || !gatewayTxnId || typeof paymentUrl !== 'string' || !paymentUrl) {
-      await db.paymentTransaction.update({
-        where: { id: txn.id },
+      await db.paymentTransaction.updateMany({
+        where: { id: txn.id, status: 'pending' },
         data: { status: 'failed' },
       });
       return { success: false, transactionId: txn.id, status: 'failed', error: 'Invalid payment gateway response' };
