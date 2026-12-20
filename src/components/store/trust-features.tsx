@@ -24,9 +24,9 @@ const features = [
     gradient: 'linear-gradient(135deg, #00897B 0%, #00A896 100%)',
     accentColor: '#00897B',
     lightBg: 'rgba(0, 137, 123, 0.06)',
-    stat: '24h',
-    statLabelAr: 'توصيل',
-    statLabelEn: 'Delivery',
+    stat: '3',
+    statLabelAr: 'خيارات توصيل',
+    statLabelEn: 'Delivery Options',
   },
   {
     icon: CreditCard,
