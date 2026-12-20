@@ -130,12 +130,7 @@ export async function POST(request: NextRequest) {
     const calculatedCost = shippingCost ?? Number(carrier.basePrice);
     const codAmt = codAmount ?? (order.paymentMethod === 'cod' ? Number(order.total) : 0);
 
-    // Calculate estimated delivery
-    const estimatedDelivery = new Date();
-    estimatedDelivery.setDate(estimatedDelivery.getDate() + Number(carrier.estimatedDays));
-
-    const estimatedPickup = new Date();
-    estimatedPickup.setDate(estimatedPickup.getDate() + 1);
+    // Pickup scheduling is internal; no delivery-date promise is stored.
 
     // Create shipment + update order status + notifications in transaction
     const result = await db.$transaction(async (tx) => {
@@ -149,8 +144,6 @@ export async function POST(request: NextRequest) {
           weight: weight || null,
           shippingCost: calculatedCost,
           codAmount: codAmt,
-          estimatedPickup,
-          estimatedDelivery,
           notes: notes || null,
         },
       });
