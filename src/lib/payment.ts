@@ -391,8 +391,18 @@ export async function refundPayment(
 
       if (txn.orderId) {
         const orderUpdate = await tx.order.updateMany({
-          where: { id: txn.orderId, paymentStatus: { not: 'refunded' } },
-          data: { paymentStatus: 'refunded' },
+          where: {
+            id: txn.orderId,
+            paymentStatus: { not: 'refunded' },
+            status: { not: 'refunded' },
+          },
+          data: {
+            status: 'refunded',
+            paymentStatus: 'refunded',
+            refundedAt: new Date(),
+            refundAmount: amount,
+            refundReason: reason.trim().slice(0, 1000),
+          },
         });
         if (orderUpdate.count !== 1) {
           throw new Error('REFUND_ORDER_STATE_CONFLICT');
