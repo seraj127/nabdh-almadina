@@ -182,8 +182,20 @@ async function processWalletPayment(
 async function processCardPayment(params: InitiatePaymentParams): Promise<PaymentResult> {
   const { orderId, userId, amount, cardLast4: cardLast4Param, cardBrand } = params;
   const cardLast4 = cardLast4Param || null;
+  const gatewayUrl = process.env.PAYMENT_GATEWAY_URL;
+  const gatewayKey = process.env.PAYMENT_GATEWAY_KEY;
 
-  // Create pending transaction
+  // Never simulate a successful card payment. Missing gateway credentials
+  // must fail before creating a payable transaction.
+  if (!gatewayUrl || !gatewayKey) {
+    return {
+      success: false,
+      transactionId: '',
+      status: 'failed',
+      error: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
+    };
+  }
+
   const txn = await db.paymentTransaction.create({
     data: {
       orderId,
@@ -195,79 +207,64 @@ async function processCardPayment(params: InitiatePaymentParams): Promise<Paymen
       gatewayName: process.env.PAYMENT_GATEWAY || 'sadad',
       cardLast4,
       cardBrand: cardBrand || null,
-      expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 min expiry
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
     },
   });
 
-  const gatewayUrl = process.env.PAYMENT_GATEWAY_URL;
+  try {
+    const response = await fetch(gatewayUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${gatewayKey}`,
+      },
+      body: JSON.stringify({
+        amount,
+        currency: 'LYD',
+        reference: txn.id,
+        returnUrl: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nabd-almadina.ly'}/api/payment/verify`,
+        metadata: { orderId, userId },
+      }),
+    });
 
-  if (gatewayUrl) {
-    // Real gateway integration
-    try {
-      const response = await fetch(gatewayUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.PAYMENT_GATEWAY_KEY}`,
-        },
-        body: JSON.stringify({
-          amount,
-          currency: 'LYD',
-          reference: txn.id,
-          returnUrl: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nabd-almadina.ly'}/api/payment/verify`,
-          metadata: { orderId, userId },
-        }),
-      });
-
-      if (!response.ok) {
-        await db.paymentTransaction.update({
-          where: { id: txn.id },
-          data: { status: 'failed' },
-        });
-        return { success: false, transactionId: txn.id, status: 'failed', error: 'Payment gateway error' };
-      }
-
-      const data = await response.json();
-      await db.paymentTransaction.update({
-        where: { id: txn.id },
-        data: {
-          status: 'processing',
-          gatewayTxnId: data.transactionId || data.id,
-        },
-      });
-
-      return {
-        success: true,
-        transactionId: txn.id,
-        status: 'processing',
-        paymentUrl: data.paymentUrl || data.redirectUrl,
-        gatewayTxnId: data.transactionId || data.id,
-      };
-    } catch (error) {
+    if (!response.ok) {
       await db.paymentTransaction.update({
         where: { id: txn.id },
         data: { status: 'failed' },
       });
-      return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
+      return { success: false, transactionId: txn.id, status: 'failed', error: 'Payment gateway error' };
     }
+
+    const data = await response.json();
+    const gatewayTxnId = data.transactionId || data.id;
+    const paymentUrl = data.paymentUrl || data.redirectUrl;
+    if (typeof gatewayTxnId !== 'string' || !gatewayTxnId || typeof paymentUrl !== 'string' || !paymentUrl) {
+      await db.paymentTransaction.update({
+        where: { id: txn.id },
+        data: { status: 'failed' },
+      });
+      return { success: false, transactionId: txn.id, status: 'failed', error: 'Invalid payment gateway response' };
+    }
+
+    await db.paymentTransaction.update({
+      where: { id: txn.id, status: 'pending' },
+      data: { status: 'processing', gatewayTxnId },
+    });
+
+    return {
+      success: true,
+      transactionId: txn.id,
+      status: 'processing',
+      paymentUrl,
+      gatewayTxnId,
+    };
+  } catch (error) {
+    await db.paymentTransaction.update({
+      where: { id: txn.id },
+      data: { status: 'failed' },
+    });
+    return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
   }
-
-  // Development mode: Simulate successful card payment
-  await db.paymentTransaction.update({
-    where: { id: txn.id },
-    data: {
-      status: 'completed',
-      gatewayTxnId: `SIM-${Date.now()}`,
-      paidAt: new Date(),
-    },
-  });
-
-  return {
-    success: true,
-    transactionId: txn.id,
-    status: 'completed',
-    gatewayTxnId: `SIM-${Date.now()}`,
-  };
 }
 
 // ─── Bank Transfer ─────────────────────────────────────────
