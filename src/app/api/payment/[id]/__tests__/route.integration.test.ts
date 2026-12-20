@@ -220,7 +220,7 @@ describe('WALLET-02B-REV3 atomicity evidence (real SQLite)', () => {
 
     const response = await patch(txn.id, { action: 'refund', reason: 'R2 rollback proof' });
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(409);
 
     const after = await db.paymentTransaction.findUnique({ where: { id: txn.id } });
     expect(after?.status).toBe('completed');
