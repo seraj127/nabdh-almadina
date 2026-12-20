@@ -1172,10 +1172,7 @@ export function CheckoutPage() {
                                                       </div>
                                                       <div className="flex items-center gap-2 mt-1">
                                                         <span className="text-[10px] font-bold text-nabdh-price">{zone.price} {isAr ? 'د.ل' : 'LYD'}</span>
-                                                        <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-                                                          <Clock size={8} />
-                                                          {isAr ? zone.durationAr : zone.durationEn}
-                                                        </span>
+                                                        
                                                       </div>
                                                     </button>
                                                   );
@@ -1202,7 +1199,7 @@ export function CheckoutPage() {
                                       <p className="text-xs font-bold text-foreground">{isAr ? selectedZone.nameAr : selectedZone.nameEn}</p>
                                       <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground">
                                         <span>{selectedZone.price} {isAr ? 'د.ل' : 'LYD'}</span>
-                                        <span className="flex items-center gap-0.5"><Clock size={8} />{isAr ? selectedZone.durationAr : selectedZone.durationEn}</span>
+                                        
                                       </div>
                                     </div>
                                   </motion.div>
@@ -1285,8 +1282,8 @@ export function CheckoutPage() {
                                     <span className="text-emerald-600">✅</span>
                                     <span className="text-emerald-600 font-medium">
                                       {isAr
-                                        ? `توصيل إلى ${addrZoneInfo.zone.nameAr} — ${addrZoneInfo.zone.price} د.ل — ${addrZoneInfo.zone.durationAr}`
-                                        : `Delivery to ${addrZoneInfo.zone.nameEn} — ${addrZoneInfo.zone.price} LYD — ${addrZoneInfo.zone.durationEn}`
+                                        ? `توصيل إلى ${addrZoneInfo.zone.nameAr} — ${addrZoneInfo.zone.price} د.ل`
+                                        : `Delivery to ${addrZoneInfo.zone.nameEn} — ${addrZoneInfo.zone.price} LYD`
                                       }
                                     </span>
                                   </motion.div>
@@ -1426,10 +1423,7 @@ export function CheckoutPage() {
                                                 </div>
                                                 <div className="flex items-center gap-2 mt-1">
                                                   <span className="text-[10px] font-bold text-nabdh-price">{zone.price} {isAr ? 'د.ل' : 'LYD'}</span>
-                                                  <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-                                                    <Clock size={8} />
-                                                    {isAr ? zone.durationAr : zone.durationEn}
-                                                  </span>
+                                                  
                                                 </div>
                                               </button>
                                             );
@@ -1603,10 +1597,7 @@ export function CheckoutPage() {
                                                     </div>
                                                     <div className="flex items-center gap-3 mt-1.5">
                                                       <span className="text-xs font-bold text-nabdh-price">{zone.price} {isAr ? 'د.ل' : 'LYD'}</span>
-                                                      <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                                                        <Clock size={9} />
-                                                        {isAr ? zone.durationAr : zone.durationEn}
-                                                      </span>
+                                                      
                                                     </div>
                                                   </button>
                                                 );
@@ -1634,7 +1625,7 @@ export function CheckoutPage() {
                                     <p className="text-sm font-bold text-foreground">{isAr ? selectedZone.nameAr : selectedZone.nameEn}</p>
                                     <div className="flex items-center gap-3 mt-0.5 text-xs text-muted-foreground">
                                       <span>{selectedZone.price} {isAr ? 'د.ل' : 'LYD'}</span>
-                                      <span className="flex items-center gap-1"><Clock size={10} />{isAr ? selectedZone.durationAr : selectedZone.durationEn}</span>
+                                      
                                     </div>
                                   </div>
                                   <span className="text-lg font-bold text-nabdh-price">{selectedZone.price} {isAr ? 'د.ل' : 'LYD'}</span>
@@ -1763,10 +1754,7 @@ export function CheckoutPage() {
                             </p>
                             <p className="font-medium text-foreground">{selectedZone.price} {currency}</p>
                           </div>
-                          <p className="text-xs mt-1 flex items-center gap-1 text-muted-foreground">
-                            <Clock size={10} />
-                            {isAr ? selectedZone.durationAr : selectedZone.durationEn}
-                          </p>
+                          
                         </div>
                       )}
                     </div>
@@ -2032,8 +2020,8 @@ export function CheckoutPage() {
                         <Truck size={10} className="text-emerald-600 shrink-0" />
                         <span className="text-[10px] text-emerald-600 font-medium">
                           {isAr
-                            ? `${selectedZone.nameAr} — ${selectedZone.price} د.ل — ${selectedZone.durationAr}`
-                            : `${selectedZone.nameEn} — ${selectedZone.price} LYD — ${selectedZone.durationEn}`
+                            ? `${selectedZone.nameAr} — ${selectedZone.price} د.ل`
+                            : `${selectedZone.nameEn} — ${selectedZone.price} LYD`
                           }
                         </span>
                       </div>
@@ -2164,32 +2152,12 @@ export function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Delivery Time Estimate — dynamic based on selection */}
-              <AnimatePresence mode="wait">
-                {selectedZone ? (
-                  <motion.div
-                    key="zone-selected"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-500/5 border border-emerald-500/10 text-xs"
-                  >
-                    <Clock size={12} className="text-emerald-600 shrink-0" />
-                    <span className="text-emerald-600 font-medium">{isAr ? `التوصيل: ${selectedZone.durationAr}` : `Delivery: ${selectedZone.durationEn}`}</span>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="no-zone"
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/10 text-xs text-amber-600"
-                  >
-                    <MapPin size={12} className="shrink-0" />
-                    <span>{isAr ? 'حدد عنوان التوصيل ومنطقة الشحن' : 'Select delivery address and zone'}</span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {!selectedZone && (
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/10 text-xs text-amber-600">
+                  <MapPin size={12} className="shrink-0" />
+                  <span>{isAr ? 'حدد عنوان التوصيل ومنطقة الشحن' : 'Select delivery address and zone'}</span>
+                </div>
+              )}
 
               {/* Payment Method Indicator */}
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/30 text-xs text-muted-foreground">
