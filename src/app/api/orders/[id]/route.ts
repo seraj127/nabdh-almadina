@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth-utils';
+import { cancelCustomerOrder, CustomerCancellationError, type CustomerCancellationErrorCode } from '@/lib/order-cancellation';
 
 export const dynamic = "force-dynamic";
 
@@ -13,169 +14,47 @@ export async function PATCH(
   try {
     const authResult = await requireAuth(request);
     if (authResult instanceof NextResponse) return authResult;
-    const { userId: authUserId } = authResult;
 
     const { id } = await params;
-    const userId = authUserId;
-
     if (!id) {
-      return NextResponse.json(
-        { error: 'معرف الطلب مطلوب' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'معرف الطلب مطلوب' }, { status: 400 });
     }
 
-    // Parse optional reason from body
     let reason = '';
     try {
       const body = await request.json();
-      reason = (body.reason as string) || '';
+      if (typeof body.reason === 'string') reason = body.reason.trim().slice(0, 500);
     } catch {
-      // body is optional / may be empty
+      // Optional request body.
     }
 
-    // Fetch the order with items
-    const order = await db.order.findUnique({
-      where: { id },
-      include: { items: true },
+    const cancelled = await cancelCustomerOrder({
+      orderId: id,
+      userId: authResult.userId,
+      reason,
     });
-
-    if (!order) {
-      return NextResponse.json(
-        { error: 'الطلب غير موجود' },
-        { status: 404 }
-      );
-    }
-
-    // Verify the user owns the order
-    if (order.userId !== userId) {
-      return NextResponse.json(
-        { error: 'غير مصرح — لا يمكنك إلغاء طلب لا يخصك' },
-        { status: 403 }
-      );
-    }
-
-    // Only pending or confirmed orders can be cancelled by the customer
-    if (order.status !== 'pending' && order.status !== 'confirmed') {
-      return NextResponse.json(
-        { error: 'لا يمكن إلغاء الطلب في حالته الحالية — فقط الطلبات المعلقة أو المؤكدة قابلة للإلغاء' },
-        { status: 400 }
-      );
-    }
-
-    const now = new Date();
-    const statusLogNote = reason
-      ? `تم إلغاء الطلب: ${reason}`
-      : 'تم إلغاء الطلب بواسطة العميل';
-
-    // ─── Find loyalty points earned for this order ──────────────
-    const loyaltyTx = await db.loyaltyTransaction.findFirst({
-      where: { orderId: id, type: 'earn' },
-    });
-    const pointsToRefund = loyaltyTx ? loyaltyTx.points : 0;
-
-    // ─── Execute all cancellation operations in a transaction ────
-    await db.$transaction(async (tx) => {
-      // 1. Update order status
-      await tx.order.update({
-        where: { id },
-        data: {
-          status: 'cancelled',
-          cancelledAt: now,
-        },
-      });
-
-      // 2. Create status log
-      await tx.orderStatusLog.create({
-        data: {
-          orderId: id,
-          status: 'cancelled',
-          note: statusLogNote,
-        },
-      });
-
-      // 3. Restore stock — decrement reservedStock for each order item
-      for (const item of order.items) {
-        const prod = await tx.product.findUnique({
-          where: { id: item.productId },
-          select: { reservedStock: true },
-        });
-        await tx.product.update({
-          where: { id: item.productId },
-          data: { reservedStock: Math.max(0, (prod?.reservedStock || 0) - item.quantity) },
-        });
-
-        // Create inventory movement for the release
-        await tx.inventoryMovement.create({
-          data: {
-            productId: item.productId,
-            type: 'release',
-            quantity: item.quantity,
-            reference: order.orderNumber,
-            note: 'Stock released due to order cancellation',
-          },
-        });
-      }
-
-      // 4. If coupon was used, decrement coupon usage count
-      if (order.couponId) {
-        await tx.coupon.update({
-          where: { id: order.couponId },
-          data: { usageCount: { decrement: 1 } },
-        });
-      }
-
-      // 5. Refund loyalty points if any were earned
-      if (pointsToRefund > 0) {
-        await tx.user.update({
-          where: { id: order.userId },
-          data: { loyaltyPoints: { decrement: pointsToRefund } },
-        });
-        await tx.loyaltyTransaction.create({
-          data: {
-            userId: order.userId,
-            type: 'expire',
-            points: pointsToRefund,
-            orderId: id,
-            description: `Points reversed due to cancellation of order #${order.orderNumber}`,
-          },
-        });
-      }
-    });
-
-    // 6. Create notification (non-critical, wrap in try/catch)
-    try {
-      await db.notification.create({
-        data: {
-          userId: order.userId,
-          titleAr: 'تم إلغاء طلبك',
-          titleEn: 'Order Cancelled',
-          bodyAr: `طلبك رقم ${order.orderNumber} تم إلغاؤه بنجاح${reason ? `: ${reason}` : ''}`,
-          bodyEn: `Your order #${order.orderNumber} has been cancelled${reason ? `: ${reason}` : ''}`,
-          type: 'order',
-        },
-      });
-    } catch {
-      // Non-critical — don't fail the cancellation
-    }
 
     return NextResponse.json({
       success: true,
       message: 'تم إلغاء الطلب بنجاح',
-      order: {
-        id: order.id,
-        orderNumber: order.orderNumber,
-        status: 'cancelled',
-        cancelledAt: now,
-      },
-      refundedPoints: pointsToRefund,
+      order: cancelled,
+      refundedPoints: cancelled.refundedPoints,
     });
   } catch (error) {
+    if (error instanceof CustomerCancellationError) {
+      const responses: Record<CustomerCancellationErrorCode, { status: number; message: string }> = {
+        ORDER_NOT_FOUND: { status: 404, message: 'الطلب غير موجود' },
+        ORDER_FORBIDDEN: { status: 403, message: 'غير مصرح — لا يمكنك إلغاء طلب لا يخصك' },
+        ORDER_NOT_CANCELLABLE: { status: 409, message: 'الطلب لم يعد قابلاً للإلغاء' },
+        ORDER_STOCK_RESERVATION_INCONSISTENT: { status: 409, message: 'تعذر إلغاء الطلب بسبب عدم اتساق حجز المخزون؛ لم تُنفذ أي تغييرات' },
+        ORDER_COUPON_USAGE_INCONSISTENT: { status: 409, message: 'تعذر إلغاء الطلب بسبب عدم اتساق استخدام الكوبون؛ لم تُنفذ أي تغييرات' },
+        ORDER_LOYALTY_BALANCE_INCONSISTENT: { status: 409, message: 'تعذر إلغاء الطلب بسبب عدم اتساق نقاط الولاء؛ لم تُنفذ أي تغييرات' },
+      };
+      const response = responses[error.code];
+      return NextResponse.json({ error: response.message, code: error.code }, { status: response.status });
+    }
     console.error('[ORDER_CANCEL_PATCH]', error);
-    return NextResponse.json(
-      { error: 'فشل في إلغاء الطلب' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'فشل في إلغاء الطلب' }, { status: 500 });
   }
 }
 
