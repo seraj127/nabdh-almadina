@@ -24,13 +24,19 @@ export async function POST(request: NextRequest) {
     const validTypes = [
       'deposit',
       'withdrawal',
-      'refund',
       'cashback',
       'adjustment',
     ];
     if (!validTypes.includes(type)) {
       return NextResponse.json(
-        { error: 'Invalid transaction type' },
+        { error: 'Invalid transaction type. Refunds must use the payment refund workflow.' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      return NextResponse.json(
+        { error: 'Amount must be a positive finite number' },
         { status: 400 }
       );
     }
@@ -52,33 +58,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create wallet transaction and update balance in a transaction
-    const [transaction, updatedUser] = await db.$transaction([
-      db.walletTransaction.create({
+    // Compare-and-set the balance snapshot and create its ledger movement
+    // in one transaction. The early balance read is not a concurrency guard.
+    const result = await db.$transaction(async (tx) => {
+      const balanceChange = await tx.user.updateMany({
+        where: { id: userId, walletBalance: user.walletBalance },
+        data: {
+          walletBalance: type === 'withdrawal'
+            ? { decrement: amount }
+            : { increment: amount },
+        },
+      });
+
+      if (balanceChange.count !== 1) {
+        throw new Error('WALLET_BALANCE_CONFLICT');
+      }
+
+      const updatedUser = await tx.user.findUnique({ where: { id: userId } });
+      if (!updatedUser) throw new Error('WALLET_USER_NOT_FOUND');
+
+      const transaction = await tx.walletTransaction.create({
         data: {
           userId,
           type,
           amount: type === 'withdrawal' ? -amount : amount,
+          currency: 'LYD',
           description: description || `Admin ${type}`,
           status: 'completed',
         },
-      }),
-      db.user.update({
-        where: { id: userId },
-        data: {
-          walletBalance:
-            type === 'withdrawal'
-              ? { decrement: amount }
-              : { increment: amount },
-        },
-      }),
-    ]);
+      });
+
+      return { transaction, updatedUser };
+    });
 
     return NextResponse.json({
-      transaction: serializeDecimal(transaction),
-      newBalance: Number(updatedUser.walletBalance),
+      transaction: serializeDecimal(result.transaction),
+      newBalance: Number(result.updatedUser.walletBalance),
     });
   } catch (error) {
+    if (error instanceof Error && error.message === 'WALLET_BALANCE_CONFLICT') {
+      return NextResponse.json(
+        { error: 'تغير رصيد المحفظة أثناء العملية؛ حدّث البيانات وحاول مجدداً.', code: 'WALLET_BALANCE_CONFLICT' },
+        { status: 409 }
+      );
+    }
     console.error('Error adjusting wallet:', error);
     return NextResponse.json(
       { error: 'Failed to adjust wallet' },
