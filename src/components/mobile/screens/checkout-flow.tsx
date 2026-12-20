@@ -524,6 +524,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const clearCart = useCartStore((s) => s.clearCart);
   const { currentUser } = useUIStore();
   const user = useMobileStore((s) => s.user);
+  const isAuthenticated = Boolean(currentUser?.id || (user?.id && !user.id.startsWith('local-')));
 
   // Step state
   const [currentStep, setCurrentStep] = useState<CheckoutStep>(0);
@@ -641,8 +642,8 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const displayTotal = currentStep === 3 ? savedTotal : totalAmount;
 
   const isAddressValid = useMemo(() => {
-    return !!(address.fullName && address.phone && address.city && address.streetAddress && currentDeliveryInfo.price > 0);
-  }, [address, currentDeliveryInfo.price]);
+    return !!(isAuthenticated && address.fullName && address.phone && address.city && address.streetAddress && currentDeliveryInfo.price > 0);
+  }, [isAuthenticated, address, currentDeliveryInfo.price]);
 
   // Validate address
   const validateAddress = useCallback((): boolean => {
@@ -756,7 +757,6 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: user?.id || currentUser?.id || 'guest',
           items: cartItems.map((item) => ({
             productId: item.productId,
             name: isRTL ? item.nameAr : item.nameEn,
@@ -764,6 +764,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             price: item.price,
           })),
           paymentMethod,
+          notes: address.notes || undefined,
           address: {
             fullName: address.fullName,
             phone: address.phone,
@@ -935,6 +936,11 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             </p>
           </div>
         </motion.div>
+        {!isAuthenticated && (
+          <p role="alert" className="text-xs font-semibold text-red-500 mb-3">
+            {isRTL ? 'سجّل الدخول أولاً حتى نتمكن من تسجيل طلبك.' : 'Please sign in before placing an order.'}
+          </p>
+        )}
 
         <FormInput
           label={t('checkout.fullName')}
