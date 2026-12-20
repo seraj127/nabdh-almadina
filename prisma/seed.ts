@@ -2,6 +2,23 @@ import { db } from '../src/lib/db'
 import bcrypt from 'bcryptjs'
 
 async function main() {
+  // This script deletes nearly every business table before reseeding. Require
+  // an explicit non-production opt-in and an exact isolated SQLite URL.
+  const seedUrl = process.env.DATABASE_URL || ''
+  const allowlistedSeedUrl = process.env.SEED_DATABASE_URL || ''
+  if (
+    process.env.NODE_ENV === 'production'
+    || process.env.ALLOW_DESTRUCTIVE_SEED !== 'true'
+    || process.env.SUPABASE_DATABASE_URL
+    || !seedUrl.startsWith('file:')
+    || allowlistedSeedUrl !== seedUrl
+    || /(?:custom\.db|dev\.db|production)/i.test(seedUrl)
+  ) {
+    throw new Error(
+      'Refusing destructive seed: use an isolated SQLite DATABASE_URL, set SEED_DATABASE_URL to the exact same URL, and explicitly set ALLOW_DESTRUCTIVE_SEED=true outside production.'
+    )
+  }
+
   console.log('🗑️  Cleaning existing data...')
 
   // Delete in order to respect foreign keys
