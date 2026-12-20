@@ -1391,13 +1391,14 @@ export function CheckoutPage() {
                                               <button
                                                 key={zone.id}
                                                 onClick={() => {
-                                                  setEditingAddressId(addr.id);
+                                                  if (!selectedAddress) return;
+                                                  setEditingAddressId(selectedAddress.id);
                                                   setEditAddress({
-                                                    label: addr.label,
-                                                    address: addr.address,
+                                                    label: selectedAddress.label,
+                                                    address: selectedAddress.address,
                                                     city: region.nameAr,
                                                     area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
-                                                    notes: addr.notes || '',
+                                                    notes: selectedAddress.notes || '',
                                                     zoneId: zone.id,
                                                   });
                                                   setSelectedZone(zone);
