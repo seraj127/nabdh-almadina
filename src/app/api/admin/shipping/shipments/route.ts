@@ -267,6 +267,9 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'codCollected must be a boolean' }, { status: 400 });
     }
     if (codCollected === true) {
+      if (shipment.codCollected) {
+        return NextResponse.json({ error: 'COD has already been recorded as collected' }, { status: 409 });
+      }
       if (status !== 'delivered' || Number(shipment.codAmount) <= 0) {
         return NextResponse.json({ error: 'COD can only be marked collected for a delivered shipment with a positive COD amount' }, { status: 400 });
       }
