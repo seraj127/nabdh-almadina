@@ -58,8 +58,17 @@ describe('refundPayment', () => {
     );
     expect(mockTx.order.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'order-1', paymentStatus: { not: 'refunded' } },
-        data: { paymentStatus: 'refunded' },
+        where: {
+          id: 'order-1',
+          paymentStatus: { not: 'refunded' },
+          status: { not: 'refunded' },
+        },
+        data: expect.objectContaining({
+          status: 'refunded',
+          paymentStatus: 'refunded',
+          refundAmount: 45,
+          refundReason: 'Customer return',
+        }),
       })
     );
     expect(mockTx.user.update).toHaveBeenCalledWith(
