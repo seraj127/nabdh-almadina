@@ -172,7 +172,6 @@ export function CartTab() {
   const clearCart = useCartStore((s) => s.clearCart);
   const fetchFromServer = useCartStore((s) => s.fetchFromServer);
   const getSubtotal = useCartStore((s) => s.getSubtotal);
-  const getDeliveryFee = useCartStore((s) => s.getDeliveryFee);
   const getTotal = useCartStore((s) => s.getTotal);
   const getTotalItems = useCartStore((s) => s.getTotalItems);
   const isLoggedIn = useUIStore((s) => s.isLoggedIn);
