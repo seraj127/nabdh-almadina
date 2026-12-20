@@ -471,20 +471,47 @@ export async function POST(request: NextRequest) {
       // transaction rolls back and the coupon is NEVER consumed without a
       // matching order.
       if (appliedCouponId) {
-        // Guard: only consume if still active and (if limited) still under
-        // the global limit. We re-read to catch a limit that changed since
-        // the outer pre-check ran.
+        // Revalidate the coupon in the transaction, then claim its exact
+        // usageCount snapshot. The compare-and-set serializes competing
+        // checkouts against this coupon row and prevents limit over-issuance.
         const fresh = await tx.coupon.findUnique({ where: { id: appliedCouponId } })
-        const stillValid = fresh && fresh.isActive && (!fresh.usageLimit || fresh.usageCount < fresh.usageLimit)
+        const now = new Date()
+        const stillValid = fresh
+          && fresh.isActive
+          && (!fresh.startsAt || now >= fresh.startsAt)
+          && (!fresh.expiresAt || now <= fresh.expiresAt)
+          && (!fresh.usageLimit || fresh.usageCount < fresh.usageLimit)
         if (!stillValid) {
-          // Rolling back here changes nothing — the outside order code will
-          // surface this as a hard failure (see catch below → COUPON_CLAIM_FAILED).
           throw new Error('COUPON_CLAIM_FAILED')
         }
-        await tx.coupon.update({
-          where: { id: appliedCouponId },
+
+        const claim = await tx.coupon.updateMany({
+          where: {
+            id: appliedCouponId,
+            isActive: true,
+            usageCount: fresh.usageCount,
+          },
           data: { usageCount: { increment: 1 } },
         })
+        if (claim.count !== 1) {
+          throw new Error('COUPON_CLAIM_FAILED')
+        }
+
+        // Recheck the per-user limit after acquiring the coupon-row claim.
+        // This closes the window where an earlier request's precheck ran
+        // before another order committed.
+        if (fresh.perUserLimit > 0) {
+          const userUsageCount = await tx.order.count({
+            where: {
+              userId,
+              couponId: appliedCouponId,
+              status: { notIn: ['cancelled'] },
+            },
+          })
+          if (userUsageCount >= fresh.perUserLimit) {
+            throw new Error('COUPON_USER_LIMIT')
+          }
+        }
       }
 
       if (!savedAddressId && address && address.streetAddress && address.city) {
@@ -668,6 +695,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: 'تغير المخزون أثناء إنشاء الطلب. حدّث السلة وحاول مرة أخرى.', code: 'ORDER_STOCK_CLAIM_FAILED' },
         { status: 409 }
+      )
+    }
+    if (error instanceof Error && error.message === 'COUPON_USER_LIMIT') {
+      return NextResponse.json(
+        { error: 'لقد استخدمت هذا الكوبون الحد الأقصى المسموح لك', couponError: 'COUPON_USER_LIMIT' },
+        { status: 400 }
       )
     }
     console.error('Error creating order:', error)
