@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const category = searchParams.get('category');
 
-    const where: Record<string, string> = {};
+    const where: { status?: string; category?: string } = {};
     if (status) where.status = status;
     if (category) where.category = category;
 
