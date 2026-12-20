@@ -184,6 +184,16 @@ export async function PATCH(
       );
     }
 
+    // A refund status is a financial assertion, not an order-status edit.
+    // Keep this endpoint fail-closed until the shared refund service is wired
+    // into this path; never mark money as refunded without moving the funds.
+    if (isRefundStatus) {
+      return NextResponse.json(
+        { error: 'Refund processing is not available through this status endpoint', code: 'REFUND_SERVICE_REQUIRED' },
+        { status: 409 }
+      );
+    }
+
     // Build update data
     const updateData: Record<string, unknown> = { status };
 
@@ -236,23 +246,19 @@ export async function PATCH(
     const isCancellation = status === 'cancelled';
     const wasAlreadyCancelled = existing.status === 'cancelled';
 
-    // Find loyalty points before the transaction
     let pointsToRefund = 0;
-    if (isCancellation && !wasAlreadyCancelled) {
-      const loyaltyTx = await db.loyaltyTransaction.findFirst({
-        where: { orderId: id, type: 'earn' },
-      });
-      pointsToRefund = loyaltyTx ? loyaltyTx.points : 0;
-    }
 
     // Update order, create logs, and apply cancellation side-effects in a transaction
     const updatedOrder = await db.$transaction(async (tx) => {
-      // 1. Update order status
-      const order = await tx.order.update({
-        where: { id },
+      // 1. Compare-and-set the order state. A competing admin/customer
+      // transition must win or lose before any side effects are applied.
+      const statusClaim = await tx.order.updateMany({
+        where: { id, status: existing.status },
         data: updateData,
-        select: ORDER_SELECT,
       });
+      if (statusClaim.count !== 1) {
+        throw new Error('ORDER_STATUS_CONFLICT');
+      }
 
       // 2. Create status log
       await tx.orderStatusLog.create({
@@ -277,16 +283,19 @@ export async function PATCH(
 
       // 4. Cancellation side-effects
       if (isCancellation && !wasAlreadyCancelled) {
-        // Restore stock — decrement reservedStock for each order item
+        // Restore stock only when the current reservation covers the
+        // full release quantity. Never clamp inconsistent balances to zero.
         for (const item of existing.items) {
-          const prod = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { reservedStock: true },
+          const released = await tx.product.updateMany({
+            where: {
+              id: item.productId,
+              reservedStock: { gte: item.quantity },
+            },
+            data: { reservedStock: { decrement: item.quantity } },
           });
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { reservedStock: Math.max(0, (prod?.reservedStock || 0) - item.quantity) },
-          });
+          if (released.count !== 1) {
+            throw new Error('ORDER_STOCK_RESERVATION_INCONSISTENT');
+          }
           // Inventory movement for the release
           await tx.inventoryMovement.create({
             data: {
@@ -301,18 +310,29 @@ export async function PATCH(
 
         // If coupon was used, decrement coupon usage count
         if (existing.couponId) {
-          await tx.coupon.update({
-            where: { id: existing.couponId },
+          const couponRelease = await tx.coupon.updateMany({
+            where: { id: existing.couponId, usageCount: { gte: 1 } },
             data: { usageCount: { decrement: 1 } },
           });
+          if (couponRelease.count !== 1) {
+            throw new Error('ORDER_COUPON_USAGE_INCONSISTENT');
+          }
         }
 
-        // Refund loyalty points if any were earned
+        const earned = await tx.loyaltyTransaction.findFirst({
+          where: { orderId: id, type: 'earn' },
+        });
+        pointsToRefund = earned?.points ?? 0;
+
+        // Reverse earned points only if the current balance can cover it.
         if (pointsToRefund > 0) {
-          await tx.user.update({
-            where: { id: existing.userId },
+          const loyaltyReversal = await tx.user.updateMany({
+            where: { id: existing.userId, loyaltyPoints: { gte: pointsToRefund } },
             data: { loyaltyPoints: { decrement: pointsToRefund } },
           });
+          if (loyaltyReversal.count !== 1) {
+            throw new Error('ORDER_LOYALTY_BALANCE_INCONSISTENT');
+          }
           await tx.loyaltyTransaction.create({
             data: {
               userId: existing.userId,
@@ -328,18 +348,20 @@ export async function PATCH(
       // 5. Delivery side-effects — deduct stock permanently and release reservation
       if (status === 'delivered' && existing.status !== 'delivered') {
         for (const item of existing.items) {
-          const prod = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { stock: true, reservedStock: true },
-          });
-          if (!prod) continue;
-          await tx.product.update({
-            where: { id: item.productId },
+          const deducted = await tx.product.updateMany({
+            where: {
+              id: item.productId,
+              stock: { gte: item.quantity },
+              reservedStock: { gte: item.quantity },
+            },
             data: {
-              stock: Math.max(0, Number(prod.stock) - item.quantity),
-              reservedStock: Math.max(0, (prod.reservedStock || 0) - item.quantity),
+              stock: { decrement: item.quantity },
+              reservedStock: { decrement: item.quantity },
             },
           });
+          if (deducted.count !== 1) {
+            throw new Error('ORDER_DELIVERY_STOCK_INCONSISTENT');
+          }
           // Inventory movement for the sale
           await tx.inventoryMovement.create({
             data: {
@@ -354,7 +376,12 @@ export async function PATCH(
         }
       }
 
-      return order;
+      const refreshedOrder = await tx.order.findUnique({
+        where: { id },
+        select: ORDER_SELECT,
+      });
+      if (!refreshedOrder) throw new Error('ORDER_NOT_FOUND_AFTER_UPDATE');
+      return refreshedOrder;
     });
 
     // Send notification to user for all status changes (non-critical)
@@ -464,6 +491,21 @@ export async function PATCH(
           : 'Order status updated successfully',
     });
   } catch (error) {
+    if (error instanceof Error) {
+      const conflicts: Record<string, string> = {
+        ORDER_STATUS_CONFLICT: 'تغيرت حالة الطلب بواسطة عملية أخرى. أعد تحميل الطلب.',
+        ORDER_STOCK_RESERVATION_INCONSISTENT: 'تعذر إلغاء الطلب بسبب عدم اتساق حجز المخزون؛ لم تُنفذ أي تغييرات.',
+        ORDER_COUPON_USAGE_INCONSISTENT: 'تعذر إلغاء الطلب بسبب عدم اتساق استخدام الكوبون؛ لم تُنفذ أي تغييرات.',
+        ORDER_LOYALTY_BALANCE_INCONSISTENT: 'تعذر إلغاء الطلب بسبب عدم اتساق نقاط الولاء؛ لم تُنفذ أي تغييرات.',
+        ORDER_DELIVERY_STOCK_INCONSISTENT: 'تعذر إتمام التسليم بسبب عدم اتساق المخزون؛ لم تُنفذ أي تغييرات.',
+      };
+      if (conflicts[error.message]) {
+        return NextResponse.json(
+          { error: conflicts[error.message], code: error.message },
+          { status: 409 }
+        );
+      }
+    }
     console.error('[ADMIN_ORDER_PATCH]', error);
     return NextResponse.json(
       { error: 'Failed to update order' },
