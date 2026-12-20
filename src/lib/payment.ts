@@ -228,8 +228,8 @@ async function processCardPayment(params: InitiatePaymentParams): Promise<Paymen
     });
 
     if (!response.ok) {
-      await db.paymentTransaction.update({
-        where: { id: txn.id },
+      await db.paymentTransaction.updateMany({
+        where: { id: txn.id, status: 'pending' },
         data: { status: 'failed' },
       });
       return { success: false, transactionId: txn.id, status: 'failed', error: 'Payment gateway error' };
@@ -259,8 +259,8 @@ async function processCardPayment(params: InitiatePaymentParams): Promise<Paymen
       gatewayTxnId,
     };
   } catch (error) {
-    await db.paymentTransaction.update({
-      where: { id: txn.id },
+    await db.paymentTransaction.updateMany({
+      where: { id: txn.id, status: 'pending' },
       data: { status: 'failed' },
     });
     return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
