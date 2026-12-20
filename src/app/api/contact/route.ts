@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getSessionUser, requireAdmin } from '@/lib/auth-utils';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +57,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
     }
 
+    const sessionUser = await getSessionUser(request);
+
     await db.contactMessage.create({
       data: {
         name: cleanName,
@@ -66,7 +68,7 @@ export async function POST(request: NextRequest) {
         subject: cleanSubject || null,
         message: cleanMessage,
         // Never trust a userId supplied by an unauthenticated contact form.
-        userId: null,
+        userId: sessionUser?.userId || null,
       },
     });
 
