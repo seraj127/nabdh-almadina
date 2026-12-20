@@ -325,47 +325,19 @@ async function processBankTransfer(params: InitiatePaymentParams): Promise<Payme
 }
 
 // ─── Verify Payment ────────────────────────────────────────
-export async function verifyPayment(
-  transactionId: string,
-  gatewayData?: { gatewayTxnId?: string; status?: string; cardLast4?: string; cardBrand?: string }
-): Promise<PaymentResult> {
+export async function verifyPayment(transactionId: string): Promise<PaymentResult> {
   const txn = await db.paymentTransaction.findUnique({ where: { id: transactionId } });
   if (!txn) {
     return { success: false, transactionId: '', status: 'failed', error: 'Transaction not found' };
   }
 
-  if (txn.status === 'completed') {
-    return { success: true, transactionId: txn.id, status: 'completed' };
-  }
-
-  // Update from gateway data
-  const updateData: Record<string, string | boolean | Date | null> = {};
-  if (gatewayData?.gatewayTxnId) updateData.gatewayTxnId = gatewayData.gatewayTxnId;
-  if (gatewayData?.cardLast4) updateData.cardLast4 = gatewayData.cardLast4;
-  if (gatewayData?.cardBrand) updateData.cardBrand = gatewayData.cardBrand;
-
-  const isSuccessful = gatewayData?.status === 'completed' || gatewayData?.status === 'paid';
-
-  updateData.status = isSuccessful ? 'completed' : 'failed';
-  if (isSuccessful) updateData.paidAt = new Date();
-
-  await db.paymentTransaction.update({
-    where: { id: transactionId },
-    data: updateData,
-  });
-
-  // If payment completed, update order payment status
-  if (isSuccessful && txn.orderId) {
-    await db.order.update({
-      where: { id: txn.orderId },
-      data: { paymentStatus: 'paid' },
-    }).catch(() => {});
-  }
-
+  // Verification is read-only. Browser-supplied status values are not proof
+  // of settlement; only the authenticated provider webhook may mutate state.
   return {
-    success: isSuccessful,
+    success: txn.status === 'completed',
     transactionId: txn.id,
-    status: updateData.status,
+    status: txn.status,
+    ...(txn.status === 'completed' ? {} : { error: 'Payment has not been confirmed by the provider' }),
   };
 }
 
