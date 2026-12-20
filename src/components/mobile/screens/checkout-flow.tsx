@@ -651,7 +651,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const displayTotal = currentStep === 3 ? savedTotal : totalAmount;
 
   const isAddressValid = useMemo(() => {
-    return !!(address.fullName && address.phone && address.city && address.area && address.streetAddress);
+    return !!(address.fullName && address.phone && address.city && address.streetAddress);
   }, [address]);
 
   // Validate address
@@ -667,9 +667,6 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
     }
     if (!address.city) {
       errors.city = t('common.cityRequired');
-    }
-    if (!address.area.trim()) {
-      errors.area = t('common.areaRequired');
     }
     if (!address.streetAddress.trim()) {
       errors.streetAddress = t('common.addressRequired');
@@ -1041,8 +1038,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
         {/* Area / Neighborhood Select with Search */}
         <motion.div className="mb-4" variants={staggerItem}>
           <label className="block text-sm font-semibold mb-2" style={{ color: COLORS.primary }}>
-            {selectedRegionId === 'tripoli' ? (isRTL ? 'الحي' : 'Neighborhood') : (isRTL ? 'المدينة' : 'City')}
-            <span className="text-red-500 mr-1">*</span>
+            {selectedRegionId === 'tripoli' ? (isRTL ? 'الحي (اختياري)' : 'Neighborhood (optional)') : (isRTL ? 'المدينة' : 'City')}
           </label>
           {/* Area search input */}
           <div
