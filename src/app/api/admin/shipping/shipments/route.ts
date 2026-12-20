@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       orderId, carrierId, trackingNumber, waybillNumber,
-      weight, shippingCost, codAmount, notes,
+      weight, shippingCost, notes,
     } = body;
 
     if (!orderId || !carrierId) {
@@ -377,7 +377,6 @@ export async function PATCH(request: NextRequest) {
       if (newOrderStatus && newOrderStatus !== shipment.order.status) {
         orderUpdateData.status = newOrderStatus;
         if (newOrderStatus === 'delivered') orderUpdateData.deliveredAt = new Date();
-        if (newOrderStatus === 'returned') orderUpdateData.cancelledAt = new Date();
       }
       if (codCollected === true) orderUpdateData.paymentStatus = 'paid';
 
