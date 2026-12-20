@@ -524,7 +524,10 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const clearCart = useCartStore((s) => s.clearCart);
   const { currentUser } = useUIStore();
   const user = useMobileStore((s) => s.user);
-  const isAuthenticated = Boolean(currentUser?.id || (user?.id && !user.id.startsWith('local-')));
+  const isAuthenticated = Boolean(
+    (currentUser?.id && !currentUser.id.startsWith('local-'))
+    || (user?.id && !user.id.startsWith('local-'))
+  );
 
   // Step state
   const [currentStep, setCurrentStep] = useState<CheckoutStep>(0);
