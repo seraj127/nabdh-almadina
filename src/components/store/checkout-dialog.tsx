@@ -352,12 +352,13 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
         body: JSON.stringify({
           items: orderItems,
           paymentMethod: 'cod',
+          notes: shipping.notes || undefined,
           address: {
             fullName: shipping.fullName,
             phone: shipping.phone,
             streetAddress: shipping.address,
             city: shipping.city,
-            area: shipping.area || null,
+            area: shipping.area || undefined,
             notes: shipping.notes || undefined,
           },
           couponCode: appliedCoupon?.code || undefined,
