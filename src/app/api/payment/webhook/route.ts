@@ -81,7 +81,11 @@ export async function POST(request: NextRequest) {
 
       if (isSuccessful && txn.orderId) {
         const orderClaim = await tx.order.updateMany({
-          where: { id: txn.orderId, paymentStatus: { not: 'refunded' } },
+          where: {
+            id: txn.orderId,
+            paymentStatus: { not: 'refunded' },
+            status: { not: 'refunded' },
+          },
           data: { paymentStatus: 'paid' },
         });
         if (orderClaim.count !== 1) throw new Error('PAYMENT_ORDER_STATE_CONFLICT');
