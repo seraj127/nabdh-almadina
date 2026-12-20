@@ -557,6 +557,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   // Order state
   const [isPlacing, setIsPlacing] = useState(false);
   const [orderNumber, setOrderNumber] = useState('');
+  const [orderError, setOrderError] = useState('');
 
   // Saved totals for confirmation step (captured before clearCart)
   const [savedSubtotal, setSavedSubtotal] = useState(0);
@@ -761,6 +762,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   const handlePlaceOrder = useCallback(async () => {
     if (isPlacing) return;
     setIsPlacing(true);
+    setOrderError('');
 
     try {
       const res = await fetch('/api/orders', {
@@ -790,12 +792,12 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
       });
 
       const data = await res.json();
-      // Save totals BEFORE clearing cart
-      setSavedSubtotal(subtotal);
-      setSavedDeliveryFee(deliveryFee);
-      setSavedDiscount(discountAmount);
-      setSavedTotal(totalAmount);
       if (res.ok && data.order) {
+        // Persist the confirmed totals only after the server created the order.
+        setSavedSubtotal(subtotal);
+        setSavedDeliveryFee(deliveryFee);
+        setSavedDiscount(discountAmount);
+        setSavedTotal(totalAmount);
         setOrderNumber(data.order.orderNumber || data.order.id);
         // Save this shipping address to the account so it's prefilled next time
         if (user && !user.id.startsWith('local-') && address.streetAddress.trim()) {
@@ -821,23 +823,16 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
         clearCart();
         goToStep(3);
       } else {
-        // Fallback: generate a local order number
-        const fallbackNumber = `NM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-        setOrderNumber(fallbackNumber);
-        clearCart();
-        goToStep(3);
+        setOrderError(
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error
+            : (isRTL ? 'تعذر تسجيل الطلب. لم يتم إرسال الطلب، ويمكنك المحاولة مجدداً.' : 'The order could not be placed. It was not submitted; please try again.')
+        );
       }
     } catch {
-      // Save totals BEFORE clearing cart
-      setSavedSubtotal(subtotal);
-      setSavedDeliveryFee(deliveryFee);
-      setSavedDiscount(discountAmount);
-      setSavedTotal(totalAmount);
-      // Offline fallback
-      const fallbackNumber = `NM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      setOrderNumber(fallbackNumber);
-      clearCart();
-      goToStep(3);
+      setOrderError(
+        isRTL ? 'تعذر الاتصال بالخادم. لم يتم تأكيد الطلب؛ تحقق من الاتصال ثم حاول مجدداً.' : 'Could not reach the server. The order is not confirmed; check your connection and try again.'
+      );
     } finally {
       setIsPlacing(false);
     }
@@ -1908,6 +1903,11 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             WebkitBackdropFilter: 'blur(12px)',
           }}
         >
+          {orderError && (
+            <p role="alert" className="mb-3 text-sm font-medium text-red-600 dark:text-red-400">
+              {orderError}
+            </p>
+          )}
           <div className="flex gap-3">
             {/* Back button */}
             {currentStep > 0 && (
