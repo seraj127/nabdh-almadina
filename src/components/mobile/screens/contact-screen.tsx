@@ -55,6 +55,7 @@ export function ContactScreen() {
 
   // Form state
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
@@ -70,19 +71,41 @@ export function ContactScreen() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) {
+    if (!name.trim() || !phone.trim() || !email.trim() || !message.trim()) {
       setFormError(t('mobile.contact.fillFields'));
       return;
     }
     setFormError('');
     setSending(true);
-    // Simulate send
-    await new Promise((r) => setTimeout(r, 1500));
-    setSending(false);
-    setSent(true);
-    setName('');
-    setEmail('');
-    setMessage('');
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+          category: 'contact.categoryGeneral',
+          subject: language === 'ar' ? 'رسالة من تطبيق الهاتف' : 'Mobile app message',
+          message: message.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.success !== true) {
+        throw new Error(typeof result.error === 'string' ? result.error : 'CONTACT_SUBMISSION_FAILED');
+      }
+      setSent(true);
+      setName('');
+      setPhone('');
+      setEmail('');
+      setMessage('');
+    } catch {
+      setFormError(language === 'ar'
+        ? 'تعذر إرسال الرسالة. تحقق من الاتصال وحاول مرة أخرى.'
+        : 'Could not send your message. Check your connection and try again.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -473,6 +496,22 @@ export function ContactScreen() {
                     placeholder={t('mobile.contact.namePlaceholder')}
                     className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-[#00897B]/30 bg-gray-50 dark:bg-[#151D2E] text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-[#1E2A42] focus:border-[#00897B]"
                     dir={direction}
+                  />
+                </div>
+
+                {/* Phone field */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">
+                    {language === 'ar' ? 'رقم الهاتف' : 'Phone number'}
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => { setPhone(e.target.value); setFormError(''); }}
+                    placeholder="09xxxxxxxx"
+                    className="w-full px-4 py-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-[#00897B]/30 bg-gray-50 dark:bg-[#151D2E] text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-[#1E2A42] focus:border-[#00897B]"
+                    dir="ltr"
                   />
                 </div>
 
