@@ -509,7 +509,7 @@ export function CartPage() {
             {/* Quick Stats */}
             <div className="grid grid-cols-3 gap-4 sm:gap-8 mt-12">
               {[
-                { icon: Truck, label: isAr ? 'توصيل سريع' : 'Fast Delivery', color: 'text-nabdh-accent' },
+                { icon: Truck, label: isAr ? 'رسوم توصيل واضحة' : 'Clear Delivery Fees', color: 'text-nabdh-accent' },
                 { icon: ShieldCheck, label: isAr ? 'منتجات أصلية' : 'Authentic Products', color: 'text-emerald-500' },
                 { icon: RotateCcw, label: isAr ? 'إرجاع سهل' : 'Easy Returns', color: 'text-amber-500' },
               ].map((item, i) => {
@@ -783,7 +783,7 @@ export function CartPage() {
             >
               {[
                 { icon: ShieldCheck, label: isAr ? 'منتجات أصلية' : 'Authentic', color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-                { icon: Truck, label: isAr ? 'توصيل سريع' : 'Fast Delivery', color: 'text-nabdh-accent', bg: 'bg-nabdh-accent/10' },
+                { icon: Truck, label: isAr ? 'رسوم توصيل واضحة' : 'Clear Delivery Fees', color: 'text-nabdh-accent', bg: 'bg-nabdh-accent/10' },
                 { icon: RotateCcw, label: isAr ? 'إرجاع سهل' : 'Easy Returns', color: 'text-amber-500', bg: 'bg-amber-500/10' },
                 { icon: HeadphonesIcon, label: isAr ? 'دعم 24/7' : '24/7 Support', color: 'text-nabdh-primary', bg: 'bg-nabdh-primary/10' },
               ].map((item, i) => {
