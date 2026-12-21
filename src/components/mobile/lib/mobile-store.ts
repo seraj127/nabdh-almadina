@@ -163,7 +163,7 @@ interface MobileAppState {
   loading: boolean;
   isReturningUser: boolean;
   login: (phone: string, password: string) => Promise<boolean>;
-  register: (name: string, phone: string, password: string, email?: string) => Promise<boolean>;
+  register: (name: string, phone: string, password: string, code: string, email?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   updateUser: (data: Partial<MobileUser>) => void;
   avatar: string | null;
@@ -379,13 +379,13 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
     set({ loading: false });
     return false;
   },
-  register: async (name, phone, password, email) => {
+  register: async (name, phone, password, code, email) => {
     set({ loading: true });
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, password, email }),
+        body: JSON.stringify({ action: 'complete', name, phone, password, code, email }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.user) {
