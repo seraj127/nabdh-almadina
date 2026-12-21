@@ -1,6 +1,6 @@
 import { db } from '@/lib/db';
 
-const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'confirmed'] as const;
+const CUSTOMER_CANCELLABLE_STATUSES = ['pending'] as const;
 
 export type CustomerCancellationErrorCode =
   | 'ORDER_NOT_FOUND'
@@ -18,7 +18,7 @@ export class CustomerCancellationError extends Error {
 }
 
 /**
- * Cancel a customer's pending/confirmed order exactly once.
+ * Cancel a customer's pending order exactly once; accepted carrier orders require carrier cancellation.
  * All financial/stock side effects are committed in the same transaction
  * as the conditional order-state transition.
  */
