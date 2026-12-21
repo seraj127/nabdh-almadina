@@ -466,7 +466,7 @@ export function AuthLoginPage() {
                   </Label>
                   <button
                     type="button"
-                    onClick={() => { setShowForgotPassword(true); setForgotPhone(form.phone); setForgotError(''); setForgotStep('phone'); setForgotOtp(''); setForgotNewPassword(''); setForgotConfirmPassword(''); setDemoCode(''); }}
+                    onClick={() => { setShowForgotPassword(true); setForgotPhone(form.phone); setForgotError(''); setForgotStep('phone'); setForgotOtp(''); setForgotNewPassword(''); setForgotConfirmPassword(''); }}
                     className="text-xs text-nabdh-primary hover:underline font-medium"
                   >
                     {t('auth.forgotPassword')}
