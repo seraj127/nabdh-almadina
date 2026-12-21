@@ -1058,7 +1058,7 @@ function LoginScreen() {
             {/* Login button with gradient + shimmer overlay */}
             <motion.button
               type="submit"
-              disabled={loading || otpSending}
+              disabled={loading}
               whileHover={{ scale: 1.02, boxShadow: '0 12px 35px rgba(0,75,99,0.35)' }}
               whileTap={{ scale: 0.98 }}
               variants={itemVariants}
