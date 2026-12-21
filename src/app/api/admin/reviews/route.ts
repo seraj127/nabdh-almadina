@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -134,40 +134,66 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const review = await db.review.update({
-      where: { id },
-      data: updateData,
-      include: {
-        product: {
-          select: {
-            id: true,
-            nameAr: true,
-            nameEn: true,
-            mainImage: true,
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No supported review fields were provided', code: 'EMPTY_REVIEW_UPDATE' }, { status: 400 });
+    }
+    if (updateData.isVerified !== undefined && typeof updateData.isVerified !== 'boolean') {
+      return NextResponse.json({ error: 'isVerified must be a boolean', code: 'INVALID_REVIEW_STATUS' }, { status: 400 });
+    }
+    if (updateData.isActive !== undefined && typeof updateData.isActive !== 'boolean') {
+      return NextResponse.json({ error: 'isActive must be a boolean', code: 'INVALID_REVIEW_STATUS' }, { status: 400 });
+    }
+    if (updateData.rating !== undefined && (!Number.isInteger(Number(updateData.rating)) || Number(updateData.rating) < 1 || Number(updateData.rating) > 5)) {
+      return NextResponse.json({ error: 'Rating must be an integer from 1 to 5', code: 'INVALID_REVIEW_RATING' }, { status: 400 });
+    }
+    if (updateData.title !== undefined && updateData.title !== null && typeof updateData.title !== 'string') {
+      return NextResponse.json({ error: 'Review title must be a string', code: 'INVALID_REVIEW_TITLE' }, { status: 400 });
+    }
+    if (updateData.comment !== undefined && updateData.comment !== null && typeof updateData.comment !== 'string') {
+      return NextResponse.json({ error: 'Review comment must be a string', code: 'INVALID_REVIEW_COMMENT' }, { status: 400 });
+    }
+
+    const actorId = await getAdminActorId(request);
+    const review = await db.$transaction(async (tx) => {
+      const updated = await tx.review.update({
+        where: { id },
+        data: updateData,
+        include: {
+          product: {
+            select: { id: true, nameAr: true, nameEn: true, mainImage: true },
           },
         },
-      },
-    });
-
-    // Recalculate product average rating whenever rating OR isActive changes
-    if (fields.rating !== undefined || fields.isActive !== undefined) {
-      const productReviews = await db.review.findMany({
-        where: { productId: existing.productId, isActive: true },
-        select: { rating: true },
       });
 
-      const avgRating = productReviews.length > 0
-        ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
-        : 0;
+      // Keep aggregate product ratings consistent with the review mutation.
+      if (fields.rating !== undefined || fields.isActive !== undefined) {
+        const productReviews = await tx.review.findMany({
+          where: { productId: existing.productId, isActive: true },
+          select: { rating: true },
+        });
+        const avgRating = productReviews.length > 0
+          ? productReviews.reduce((sum, item) => sum + item.rating, 0) / productReviews.length
+          : 0;
+        await tx.product.update({
+          where: { id: existing.productId },
+          data: {
+            rating: Math.round(avgRating * 10) / 10,
+            reviewCount: productReviews.length,
+          },
+        });
+      }
 
-      await db.product.update({
-        where: { id: existing.productId },
+      await tx.auditLog.create({
         data: {
-          rating: Math.round(avgRating * 10) / 10,
-          reviewCount: productReviews.length,
+          userId: actorId,
+          action: 'UPDATE_REVIEW',
+          entity: 'Review',
+          entityId: id,
+          details: `Updated review fields: ${Object.keys(updateData).join(', ')}`,
         },
       });
-    }
+      return updated;
+    });
 
     return NextResponse.json(serializeDecimal(review));
   } catch (error) {
