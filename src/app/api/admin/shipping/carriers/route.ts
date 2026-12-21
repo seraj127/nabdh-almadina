@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
-      carriers: serializeDecimal(carriers),
+      carriers: serializeDecimal(carriers.map(({ apiKey: _apiKey, apiSecret: _apiSecret, ...carrier }) => carrier)),
       summary: {
         totalCarriers,
         activeCarriers,
@@ -81,35 +81,53 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const carrier = await db.shippingCarrier.create({
-      data: {
-        nameAr,
-        nameEn,
-        code,
-        type: type || 'national',
-        phone: phone || null,
-        email: email || null,
-        website: website || null,
-        logo: logo || null,
-        apiEndpoint: apiEndpoint || null,
-        apiKey: apiKey || null,
-        apiSecret: apiSecret || null,
-        webhookUrl: webhookUrl || null,
-        trackingUrl: trackingUrl || null,
-        coverageAreas: coverageAreas ? (coverageAreas as any) : undefined,
-        maxWeight: maxWeight ?? 30,
-        pricePerKg: pricePerKg ?? 1.5,
-        basePrice: basePrice ?? 5,
-        codFee: codFee ?? 0,
-        codFixedFee: codFixedFee ?? 0,
-        estimatedDays: estimatedDays ?? 3,
-        isIntegrated: isIntegrated ?? false,
-        integrationType: integrationType || 'manual',
-        notes: notes || null,
-      },
+    const numericFields = { maxWeight: maxWeight ?? 30, pricePerKg: pricePerKg ?? 1.5, basePrice: basePrice ?? 5, codFee: codFee ?? 0, codFixedFee: codFixedFee ?? 0 };
+    if (Object.values(numericFields).some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      return NextResponse.json({ error: 'Carrier pricing and weight values must be finite and non-negative', code: 'INVALID_CARRIER_VALUES' }, { status: 400 });
+    }
+    const actorId = await getAdminActorId(request);
+    const carrier = await db.$transaction(async (tx) => {
+      const created = await tx.shippingCarrier.create({
+        data: {
+          nameAr,
+          nameEn,
+          code,
+          type: type || 'national',
+          phone: phone || null,
+          email: email || null,
+          website: website || null,
+          logo: logo || null,
+          apiEndpoint: apiEndpoint || null,
+          apiKey: apiKey || null,
+          apiSecret: apiSecret || null,
+          webhookUrl: webhookUrl || null,
+          trackingUrl: trackingUrl || null,
+          coverageAreas: coverageAreas ? (coverageAreas as any) : undefined,
+          maxWeight: Number(numericFields.maxWeight),
+          pricePerKg: Number(numericFields.pricePerKg),
+          basePrice: Number(numericFields.basePrice),
+          codFee: Number(numericFields.codFee),
+          codFixedFee: Number(numericFields.codFixedFee),
+          estimatedDays: estimatedDays ?? 3,
+          isIntegrated: isIntegrated ?? false,
+          integrationType: integrationType || 'manual',
+          notes: notes || null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'CREATE_SHIPPING_CARRIER',
+          entity: 'ShippingCarrier',
+          entityId: created.id,
+          details: `Created shipping carrier: ${created.code}`,
+        },
+      });
+      return created;
     });
 
-    return NextResponse.json(serializeDecimal(carrier), { status: 201 });
+    const { apiKey: _apiKey, apiSecret: _apiSecret, ...safeCarrier } = carrier;
+    return NextResponse.json(serializeDecimal(safeCarrier), { status: 201 });
   } catch (error) {
     console.error('[CARRIERS_POST]', error);
     return NextResponse.json({ error: 'Failed to create carrier' }, { status: 500 });
@@ -134,18 +152,46 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Carrier not found' }, { status: 404 });
     }
 
-    // Serialize coverageAreas if provided
-    const data: Record<string, unknown> = { ...updates };
-    if (updates.coverageAreas && Array.isArray(updates.coverageAreas)) {
-      data.coverageAreas = JSON.stringify(updates.coverageAreas);
+    const allowedFields = [
+      'nameAr', 'nameEn', 'code', 'type', 'phone', 'email', 'website', 'logo',
+      'apiEndpoint', 'apiKey', 'apiSecret', 'webhookUrl', 'trackingUrl',
+      'coverageAreas', 'maxWeight', 'pricePerKg', 'basePrice', 'codFee',
+      'codFixedFee', 'estimatedDays', 'isIntegrated', 'integrationType', 'notes',
+    ];
+    const data: Record<string, unknown> = {};
+    for (const field of allowedFields) {
+      if (updates[field] !== undefined) data[field] = updates[field];
+    }
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: 'No supported carrier fields were provided', code: 'EMPTY_CARRIER_UPDATE' }, { status: 400 });
+    }
+    if (data.coverageAreas && Array.isArray(data.coverageAreas)) {
+      data.coverageAreas = JSON.stringify(data.coverageAreas);
+    }
+    for (const field of ['maxWeight', 'pricePerKg', 'basePrice', 'codFee', 'codFixedFee'] as const) {
+      if (data[field] !== undefined && (!Number.isFinite(Number(data[field])) || Number(data[field]) < 0)) {
+        return NextResponse.json({ error: `${field} must be finite and non-negative`, code: 'INVALID_CARRIER_VALUES' }, { status: 400 });
+      }
+      if (data[field] !== undefined) data[field] = Number(data[field]);
     }
 
-    const carrier = await db.shippingCarrier.update({
-      where: { id },
-      data,
+    const actorId = await getAdminActorId(request);
+    const carrier = await db.$transaction(async (tx) => {
+      const updated = await tx.shippingCarrier.update({ where: { id }, data });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_SHIPPING_CARRIER',
+          entity: 'ShippingCarrier',
+          entityId: id,
+          details: `Updated carrier fields: ${Object.keys(data).filter((field) => !['apiKey', 'apiSecret'].includes(field)).join(', ')}`,
+        },
+      });
+      return updated;
     });
 
-    return NextResponse.json(serializeDecimal(carrier));
+    const { apiKey: _apiKey, apiSecret: _apiSecret, ...safeCarrier } = carrier;
+    return NextResponse.json(serializeDecimal(safeCarrier));
   } catch (error) {
     console.error('[CARRIERS_PATCH]', error);
     return NextResponse.json({ error: 'Failed to update carrier' }, { status: 500 });
@@ -165,23 +211,34 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Carrier ID is required' }, { status: 400 });
     }
 
-    // Check if carrier has active shipments
+    const existing = await db.shippingCarrier.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: 'Carrier not found' }, { status: 404 });
+    }
     const activeShipments = await db.shipment.count({
       where: {
         carrierId: id,
         status: { in: ['created', 'picked_up', 'in_transit', 'out_for_delivery'] },
       },
     });
-
     if (activeShipments > 0) {
-      return NextResponse.json(
-        { error: 'Cannot delete carrier with active shipments' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Cannot deactivate carrier with active shipments', code: 'CARRIER_HAS_ACTIVE_SHIPMENTS' }, { status: 409 });
     }
 
-    await db.shippingCarrier.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    const actorId = await getAdminActorId(request);
+    await db.$transaction(async (tx) => {
+      await tx.shippingCarrier.update({ where: { id }, data: { isActive: false } });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_SHIPPING_CARRIER',
+          entity: 'ShippingCarrier',
+          entityId: id,
+          details: `Deactivated shipping carrier: ${existing.code}`,
+        },
+      });
+    });
+    return NextResponse.json({ success: true, deactivated: true });
   } catch (error) {
     console.error('[CARRIERS_DELETE]', error);
     return NextResponse.json({ error: 'Failed to delete carrier' }, { status: 500 });
