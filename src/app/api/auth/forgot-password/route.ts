@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: 'Verification code sent successfully',
+        message: 'If an account exists for this number, a verification code will be sent.',
       })
     }
 
