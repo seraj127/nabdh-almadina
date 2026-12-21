@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
     const cancelled = await cancelShipmentWithCarrier(shipmentId, reason);
 
     if (!cancelled) {
-      return NextResponse.json({ error: 'Failed to cancel shipment with carrier' }, { status: 400 });
+      return NextResponse.json({ error: 'Carrier cancellation is unavailable until a real carrier API is configured', code: 'CARRIER_CANCELLATION_UNAVAILABLE' }, { status: 503 });
     }
 
     return NextResponse.json({ success: true, message: 'Shipment cancelled' });

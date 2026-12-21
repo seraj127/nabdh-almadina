@@ -22,7 +22,10 @@ export async function POST(request: NextRequest) {
     const result = await createShipmentForOrder(orderId, carrierId);
 
     if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json(
+        { error: result.error, code: result.error },
+        { status: 503 }
+      );
     }
 
     return NextResponse.json({

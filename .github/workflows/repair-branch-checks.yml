@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Typecheck and delivery pricing tests
+    name: Typecheck and delivery/contact/shipping safeguards
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,7 +36,7 @@ jobs:
         run: npx prisma generate --schema prisma/schema.postgresql.prisma
 
       - name: Run delivery pricing regression tests
-        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts src/app/api/contact/__tests__/route.test.ts
+        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts src/app/api/contact/__tests__/route.test.ts src/lib/__tests__/shipping-integration.test.ts src/app/api/admin/shipping/shipments/route.test.ts src/app/api/shipping/calculate/route.test.ts
 
       - name: TypeScript check
         run: npx tsc --noEmit

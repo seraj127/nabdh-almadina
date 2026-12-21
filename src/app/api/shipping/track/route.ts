@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { syncShipmentTracking, getCarrierAdapter, type TrackingResult } from '@/lib/shipping-integration';
+import { syncShipmentTracking, type TrackingResult } from '@/lib/shipping-integration';
 
 export const dynamic = "force-dynamic";
 
@@ -160,27 +160,9 @@ export async function GET(request: NextRequest) {
     // ─── Live tracking for integrated carriers ──────────────────
     let liveTracking: TrackingResult | null = null;
     if (live && shipment.carrier.isIntegrated && shipment.trackingNumber) {
-      try {
-        // Fetch carrier credentials securely (not exposed in the select above)
-        const carrierCreds = await db.shippingCarrier.findUnique({
-          where: { id: shipment.carrier.id },
-          select: { apiEndpoint: true, apiKey: true, apiSecret: true },
-        });
-        if (!carrierCreds?.apiKey) {
-          console.warn('[SHIPPING_TRACK] Carrier has no API credentials configured');
-        } else {
-          const adapter = getCarrierAdapter(shipment.carrier.code);
-
-          liveTracking = await adapter.trackShipment(shipment.trackingNumber);
-
-          // Sync tracking data to local database (async, don't block response)
-          syncShipmentTracking(shipment.id).catch((err) => {
-            console.error('[SHIPPING_TRACK] Background sync error:', err);
-          });
-        }
-      } catch (error) {
-        console.error('[SHIPPING_TRACK] Live tracking error, falling back to DB:', error);
-      }
+      // No carrier adapter is currently configured; the fail-closed sync helper
+      // returns null rather than inventing live tracking events.
+      liveTracking = await syncShipmentTracking(shipment.id);
     }
 
     // Build response with both local DB data and live tracking data
@@ -190,6 +172,9 @@ export async function GET(request: NextRequest) {
         trackingUrl,
       },
     };
+
+    response.liveTrackingAvailable = !!liveTracking;
+    response.trackingSource = liveTracking ? 'carrier_api' : 'local_record_only';
 
     if (liveTracking) {
       response.liveTracking = {
