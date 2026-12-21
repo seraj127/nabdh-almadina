@@ -66,6 +66,13 @@ describe('admin loyalty point adjustments', () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
+  it('rejects non-finite points before starting a transaction', async () => {
+    const response = await patch({ type: 'earn', points: Infinity });
+
+    expect(response.status).toBe(400);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it('uses a conditional balance update and records the movement and audit atomically', async () => {
     const response = await patch({ type: 'redeem', points: 5 });
 
