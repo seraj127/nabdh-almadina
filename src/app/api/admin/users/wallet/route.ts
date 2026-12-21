@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
 
           await tx.auditLog.create({
             data: {
-              userId: request.headers.get('x-user-id') || undefined,
+              userId: (await getAdminActorId(request)),
               action: action === 'approve' ? 'WALLET_DEPOSIT_APPROVED' : 'WALLET_DEPOSIT_REJECTED',
               entity: 'WalletTransaction',
               entityId: transactionId,
