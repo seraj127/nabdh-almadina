@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
-// ─── GET: List audit log entries with pagination ───
+// ─── GET: List audit log entries with bounded pagination ───
 export async function GET(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
@@ -13,20 +13,22 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const action = searchParams.get('action') || '';
     const entity = searchParams.get('entity') || '';
-    const limit = parseInt(searchParams.get('limit') || '50', 10);
-    const offset = parseInt(searchParams.get('offset') || '0', 10);
+    const rawLimit = searchParams.get('limit') ?? '50';
+    const rawOffset = searchParams.get('offset') ?? '0';
+
+    if (!/^\d+$/.test(rawLimit) || !/^\d+$/.test(rawOffset)) {
+      return NextResponse.json({ error: 'limit and offset must be non-negative integers', code: 'INVALID_PAGINATION' }, { status: 400 });
+    }
+    const parsedLimit = Number(rawLimit);
+    const offset = Number(rawOffset);
+    if (!Number.isSafeInteger(parsedLimit) || !Number.isSafeInteger(offset) || offset > 1_000_000) {
+      return NextResponse.json({ error: 'Pagination values are outside the supported range', code: 'PAGINATION_OUT_OF_RANGE' }, { status: 400 });
+    }
+    const limit = Math.min(100, Math.max(1, parsedLimit));
 
     const where: Record<string, unknown> = {};
-
-    // Filter by action
-    if (action) {
-      where.action = action;
-    }
-
-    // Filter by entity
-    if (entity) {
-      where.entity = entity;
-    }
+    if (action) where.action = action;
+    if (entity) where.entity = entity;
 
     const [logs, total] = await Promise.all([
       db.auditLog.findMany({
@@ -38,15 +40,9 @@ export async function GET(request: NextRequest) {
       db.auditLog.count({ where }),
     ]);
 
-    return NextResponse.json({
-      logs: serializeDecimal(logs),
-      total,
-    });
+    return NextResponse.json({ logs: serializeDecimal(logs), total });
   } catch (error) {
     console.error('[ADMIN_AUDIT_LOG_GET]', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch audit logs' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Failed to fetch audit logs' }, { status: 500 });
   }
 }
