@@ -126,6 +126,14 @@ export async function PATCH(
       );
     }
 
+    // Shipping and delivery are carrier-confirmed events, never manual admin status edits.
+    if (status === 'shipped' || status === 'delivered') {
+      return NextResponse.json(
+        { error: 'لا يمكن تغيير حالة الشحن أو التسليم دون تأكيد موثق من شركة الشحن', code: 'CARRIER_CONFIRMATION_REQUIRED' },
+        { status: 503 }
+      );
+    }
+
     // Validate refund transitions
     const isRefundStatus = status === 'refunded' || status === 'partially_refunded';
     if (isRefundStatus) {
