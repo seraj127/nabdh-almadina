@@ -15,9 +15,18 @@ Set `RESALA_API_KEY` in the deployment environment's secret manager. The value m
 
 ## Password reset
 
-The existing `/api/auth/forgot-password` route supports `send`, `verify`, and `reset` actions. The send action now requests a provider PIN, hashes it before persistence, and responds without the PIN. Verification and reset compare the submitted PIN against the stored hash. Existing plaintext records remain temporarily verifiable until expiry for a safe transition.
+The existing `/api/auth/forgot-password` route supports `send`, `verify`, and `reset` actions. The send action requests a provider PIN, hashes it before persistence, and responds without the PIN. Verification and reset compare the submitted PIN against the stored hash. Existing plaintext records remain temporarily verifiable until expiry for a safe transition.
 
-The current limiter is process-memory based. It is not a distributed rate limiter and must be replaced or supplemented by shared storage before multi-instance production deployment.
+### Verified deployment blockers and reliability gaps
+
+- The send and verify/reset attempt counters are in process memory. They are not shared across instances, can reset on process restart, and are not sufficient as the sole production abuse control in a multi-instance deployment.
+- The send path looks up the account using the canonical `+218` phone string only. Login and registration already account for legacy phone variants, so password recovery may fail to locate older accounts stored as `09...` or bare `9...`.
+- The send path calls Resala before persisting the PIN hash. If provider delivery succeeds but database persistence fails, the customer may receive a PIN that the application cannot verify. The external SMS request and database write cannot be made one atomic transaction; this failure window needs explicit recovery design and monitoring.
+- For an unknown account the route returns the generic success response, while a provider failure for a known account returns `503`. The differing status/body is an account-enumeration side channel under provider-failure conditions; the current generic success wording does not eliminate that risk.
+- Registration currently creates a customer account without verifying control of the submitted phone number. Do not treat a stored phone number as proof of ownership until a registration-verification flow is implemented.
+- The route's current automated test file has stale mocks for the current `findMany` and Resala flow. The latest GitHub Actions run recorded 2 failures in that file; the TypeScript step was skipped. The test file was not changed as part of this documentation update.
+
+These items are release blockers to resolve and verify before enabling password recovery or registration broadly in production. Do not claim production readiness based only on the passing Resala client unit tests.
 
 ## Template messages
 
@@ -29,7 +38,12 @@ The client supports `POST /messages/send-template`, but no order-event templates
 2. Confirm the exact production API base URL with Resala; do not infer it from the development hostname.
 3. Confirm the production sender IDs/names and their activation on each carrier.
 4. Confirm the approved OTP and order-notification template IDs and placeholder definitions.
-5. Run a controlled test to a phone number owned by the account operator and inspect Resala's sent-message history.
-6. Verify delivery and failure behavior before enabling customer-wide sends.
+5. Replace process-local OTP throttles with shared, atomic rate-limit/lockout storage and define abuse monitoring.
+6. Design and test recovery behavior for provider-accepted/database-persistence-failed requests; do not blindly retry timed-out SMS requests.
+7. Remove the account-enumeration difference across provider failure and unknown-account cases without falsely telling a customer that an SMS was delivered.
+8. Add phone ownership verification to registration before treating phone as a verified identity.
+9. Update and run the route tests, then require a successful TypeScript check and CI run.
+10. Run a controlled test to a phone number owned by the account operator and inspect Resala's sent-message history.
+11. Verify delivery and failure behavior before enabling customer-wide sends.
 
 No production secret, sender, template, or live send is configured by this repository change.
