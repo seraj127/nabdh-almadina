@@ -1037,14 +1037,6 @@ async function main() {
     },
     {
       userId: null,
-      titleAr: 'توصيل مجاني للطلبات فوق 150 دينار',
-      titleEn: 'Free Delivery on Orders Over 150 LYD',
-      bodyAr: 'استمتعوا بالتوصيل المجاني على جميع الطلبات التي تتجاوز 150 دينار ليبي! العرض ساري لفترة محدودة.',
-      bodyEn: 'Enjoy free delivery on all orders over 150 LYD! Limited time offer.',
-      type: 'promo',
-    },
-    {
-      userId: null,
       titleAr: 'عروض خاصة على طقم أواني الطبخ',
       titleEn: 'Special Offers on Cookware Sets',
       bodyAr: 'لا تفوتوا عروضنا الخاصة على طقم أواني الطبخ 7 قطع بسعر حصري! وفر أكثر من 70 دينار.',
@@ -1091,21 +1083,6 @@ async function main() {
       perUserLimit: 2,
       startsAt: new Date(),
       expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days
-      isActive: true,
-    },
-    {
-      code: 'FREEDELIVERY',
-      descriptionAr: 'توصيل مجاني بدون حد أدنى',
-      descriptionEn: 'Free delivery with no minimum order',
-      type: 'fixed',
-      value: 10,
-      minOrder: 0,
-      maxDiscount: null,
-      usageLimit: 2000,
-      usageCount: 0,
-      perUserLimit: 3,
-      startsAt: new Date(),
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
       isActive: true,
     },
   ]
