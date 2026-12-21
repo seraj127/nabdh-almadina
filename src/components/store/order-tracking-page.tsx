@@ -409,7 +409,7 @@ function OrderDetailView({ order, t, language, direction, onBack, onOrderCancell
   const statusConfig = getStatusConfig(order.status, t);
   const StatusIcon = statusConfig.icon;
   const currency = isAr ? 'د.ل' : 'LYD';
-  const canCancel = order.status === 'pending' || order.status === 'confirmed';
+  const canCancel = order.status === 'pending';
   const [cancelling, setCancelling] = useState(false);
 
   const handleCancelOrder = async () => {
