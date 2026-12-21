@@ -27,7 +27,7 @@ describe('admin order carrier-confirmation safeguard', () => {
     mocks.findUnique.mockResolvedValue({ id: 'order-1', status: 'processing', items: [] });
   });
 
-  it.each(['shipped', 'delivered'])('rejects manual %s status without carrier confirmation', async (status) => {
+  it.each(['confirmed', 'processing', 'shipped', 'delivered'])('rejects manual %s status without carrier confirmation', async (status) => {
     const response = await PATCH(
       new NextRequest('http://localhost/api/admin/orders/order-1', {
         method: 'PATCH',
