@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
-import { verifySessionToken } from '@/lib/jwt-session';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
 const VALID_VENDOR_TYPES = ['RETAILER', 'BRAND_OFFICIAL', 'LOCAL_ARTISAN', 'SERVICE_PROVIDER'];
-
-/** Extract userId for audit logging — session identity wins over the spoofable header */
-async function getAuthUserId(request: NextRequest): Promise<string | undefined> {
-  const token = request.cookies.get('admin_session')?.value;
-  if (token) {
-    const payload = await verifySessionToken(token);
-    if (payload) return payload.userId;
-  }
-  return request.headers.get('x-user-id') || undefined;
-}
 
 // ─── GET: Get single vendor with full details ───
 export async function GET(
@@ -164,7 +153,7 @@ export async function PATCH(
     const changedFields = Object.keys(updateData).join(', ');
     await db.auditLog.create({
       data: {
-        userId: await getAuthUserId(request),
+        userId: await getAdminActorId(request),
         action: 'UPDATE_VENDOR',
         entity: 'Vendor',
         entityId: id,
