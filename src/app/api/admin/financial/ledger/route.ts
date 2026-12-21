@@ -350,39 +350,26 @@ export async function DELETE(request: NextRequest) {
     }
 
     const userId = await getAdminActorId(request);
-    const result = await db.$transaction(async (tx) => {
-      if (existing._count.entries > 0) {
-        const account = await tx.ledgerAccount.update({
-          where: { id },
-          data: { isActive: false },
-        });
+    const account = await db.$transaction(async (tx) => {
+      const deactivated = await tx.ledgerAccount.update({
+        where: { id },
+        data: { isActive: false },
+      });
 
-        await tx.auditLog.create({
-          data: {
-            userId,
-            action: 'DELETE',
-            entity: 'LedgerAccount',
-            entityId: id,
-            details: `Deactivated ledger account (has entries): ${account.code} - ${account.nameAr}`,
-          },
-        });
-
-        return { account };
-      }
-
-      await tx.ledgerAccount.delete({ where: { id } });
       await tx.auditLog.create({
         data: {
           userId,
-          action: 'DELETE',
+          action: 'DEACTIVATE',
           entity: 'LedgerAccount',
           entityId: id,
-          details: `Deleted ledger account: ${existing.code} - ${existing.nameAr}`,
+          details: `Deactivated ledger account (historical record preserved): ${existing.code} - ${existing.nameAr}`,
         },
       });
 
-      return { account: null };
+      return deactivated;
     });
+
+    return NextResponse.json(serializeDecimal(account));
 
     if (result.account) {
       return NextResponse.json(serializeDecimal(result.account));
