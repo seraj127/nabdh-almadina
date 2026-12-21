@@ -6,26 +6,6 @@ import { normalizePhone, getPhoneVariants } from '@/lib/auth-utils'
 
 export const dynamic = "force-dynamic";
 
-// Simple in-memory rate limiter: max 3 registrations per IP per hour
-const registrationAttempts = new Map<string, { count: number; resetAt: number }>()
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now()
-  const attempt = registrationAttempts.get(ip)
-
-  if (!attempt || now > attempt.resetAt) {
-    registrationAttempts.set(ip, { count: 1, resetAt: now + 60 * 60 * 1000 })
-    return false
-  }
-
-  if (attempt.count >= 3) {
-    return true
-  }
-
-  attempt.count++
-  return false
-}
-
 interface RegisterBody {
   name: string
   phone: string
@@ -38,15 +18,6 @@ export async function POST(request: NextRequest) {
     // Rate limiting (shared)
     const rateLimitError = checkRateLimit(request, { limit: 3, windowMs: 60 * 60 * 1000 });
     if (rateLimitError) return rateLimitError;
-
-    // Rate limiting (per-IP custom)
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown'
-    if (isRateLimited(ip)) {
-      return NextResponse.json(
-        { success: false, error: 'Too many registration attempts. Please try again later.' },
-        { status: 429 }
-      )
-    }
 
     const body: RegisterBody = await request.json()
     const { name, phone, password, email } = body
