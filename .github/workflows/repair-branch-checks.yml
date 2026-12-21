@@ -48,6 +48,9 @@ jobs:
       - name: Update critical transitive package shell-quote
         run: npm update --package-lock-only shell-quote
 
+      - name: Resolve Vite security override
+        run: npm install --package-lock-only
+
       - name: Install and audit targeted lockfile candidate
         run: |
           npm ci
