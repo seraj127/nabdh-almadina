@@ -6,6 +6,8 @@ import { normalizePhone, getPhoneVariants } from '@/lib/phone-utils'
 
 export const dynamic = "force-dynamic";
 
+type UserRecord = NonNullable<Awaited<ReturnType<typeof db.user.findUnique>>>;
+
 // ─── In-memory rate limiter: max 3 sends per phone per minute ──────────
 const sendAttempts = new Map<string, { count: number; resetAt: number }>()
 
@@ -87,7 +89,7 @@ export async function POST(request: NextRequest) {
 
       // Match both canonical and legacy Libyan phone formats, consistent with login.
       const phoneVariants = getPhoneVariants(normalizedPhone)
-      let existingUser = null
+      let existingUser: UserRecord | null = null
       for (const variant of phoneVariants) {
         existingUser = await db.user.findUnique({ where: { phone: variant } })
         if (existingUser) break
@@ -269,7 +271,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Resolve the account using canonical and legacy phone representations.
-      let user = null
+      let user: UserRecord | null = null
       for (const variant of getPhoneVariants(normalizedPhone)) {
         user = await db.user.findUnique({ where: { phone: variant } })
         if (user) break
