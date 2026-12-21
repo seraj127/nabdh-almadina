@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 import { checkRateLimit } from '@/lib/rate-limit'
-import { normalizePhone, getPhoneVariants } from '@/lib/auth-utils'
+import { getPhoneVariants } from '@/lib/auth-utils'
 import { createResalaPin, normalizeLibyanMobile } from '@/lib/resala/client'
 
 export const dynamic = 'force-dynamic'
@@ -22,8 +22,8 @@ const OTP_TTL_MS = 5 * 60 * 1000
 function normalizeRegistrationPhone(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const compact = value.trim().replace(/[\\s-]/g, '')
-  if (!normalizeLibyanMobile(compact)) return null
-  return normalizePhone(compact)
+  const international = normalizeLibyanMobile(compact)
+  return international ? '+' + international : null
 }
 
 function invalidPhone() {
