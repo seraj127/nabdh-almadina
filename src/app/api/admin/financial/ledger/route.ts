@@ -155,28 +155,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const account = await db.ledgerAccount.create({
-      data: {
-        code: body.code.trim(),
-        nameAr: body.nameAr.trim(),
-        nameEn: body.nameEn.trim(),
-        type: body.type,
-        category: body.category.trim(),
-        balance: 0,
-        isActive: body.isActive ?? true,
-      },
-    });
-
-    // Create AuditLog entry
     const userId = await getAdminActorId(request);
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'CREATE',
-        entity: 'LedgerAccount',
-        entityId: account.id,
-        details: `Created ledger account: ${account.code} - ${account.nameAr} (${account.type})`,
-      },
+    const account = await db.$transaction(async (tx) => {
+      const createdAccount = await tx.ledgerAccount.create({
+        data: {
+          code: body.code.trim(),
+          nameAr: body.nameAr.trim(),
+          nameEn: body.nameEn.trim(),
+          type: body.type,
+          category: body.category.trim(),
+          balance: 0,
+          isActive: body.isActive ?? true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'CREATE',
+          entity: 'LedgerAccount',
+          entityId: createdAccount.id,
+          details: `Created ledger account: ${createdAccount.code} - ${createdAccount.nameAr} (${createdAccount.type})`,
+        },
+      });
+
+      return createdAccount;
     });
 
     return NextResponse.json(serializeDecimal(account), { status: 201 });
@@ -279,22 +282,29 @@ export async function PATCH(request: NextRequest) {
     if (updateData.nameEn) updateData.nameEn = (updateData.nameEn as string).trim();
     if (updateData.category) updateData.category = (updateData.category as string).trim();
 
-    const account = await db.ledgerAccount.update({
-      where: { id },
-      data: updateData,
-    });
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
+    }
 
-    // Create AuditLog entry
     const userId = await getAdminActorId(request);
     const changedFields = Object.keys(updateData).join(', ');
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'UPDATE',
-        entity: 'LedgerAccount',
-        entityId: id,
-        details: `Updated ledger account: ${account.code} - ${account.nameAr} — changed: ${changedFields}`,
-      },
+    const account = await db.$transaction(async (tx) => {
+      const updatedAccount = await tx.ledgerAccount.update({
+        where: { id },
+        data: updateData,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'UPDATE',
+          entity: 'LedgerAccount',
+          entityId: id,
+          details: `Updated ledger account: ${updatedAccount.code} - ${updatedAccount.nameAr} — changed: ${changedFields}`,
+        },
+      });
+
+      return updatedAccount;
     });
 
     return NextResponse.json(serializeDecimal(account));
@@ -339,40 +349,44 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // If account has journal entry lines, soft delete (deactivate)
-    if (existing._count.entries > 0) {
-      const account = await db.ledgerAccount.update({
-        where: { id },
-        data: { isActive: false },
-      });
+    const userId = await getAdminActorId(request);
+    const result = await db.$transaction(async (tx) => {
+      if (existing._count.entries > 0) {
+        const account = await tx.ledgerAccount.update({
+          where: { id },
+          data: { isActive: false },
+        });
 
-      const userId = await getAdminActorId(request);
-      await db.auditLog.create({
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'DELETE',
+            entity: 'LedgerAccount',
+            entityId: id,
+            details: `Deactivated ledger account (has entries): ${account.code} - ${account.nameAr}`,
+          },
+        });
+
+        return { account };
+      }
+
+      await tx.ledgerAccount.delete({ where: { id } });
+      await tx.auditLog.create({
         data: {
           userId,
           action: 'DELETE',
           entity: 'LedgerAccount',
           entityId: id,
-          details: `Deactivated ledger account (has entries): ${account.code} - ${account.nameAr}`,
+          details: `Deleted ledger account: ${existing.code} - ${existing.nameAr}`,
         },
       });
 
-      return NextResponse.json(serializeDecimal(account));
-    }
-
-    // No entries — hard delete
-    await db.ledgerAccount.delete({ where: { id } });
-
-    const userId = await getAdminActorId(request);
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'DELETE',
-        entity: 'LedgerAccount',
-        entityId: id,
-        details: `Deleted ledger account: ${existing.code} - ${existing.nameAr}`,
-      },
+      return { account: null };
     });
+
+    if (result.account) {
+      return NextResponse.json(serializeDecimal(result.account));
+    }
 
     return NextResponse.json({ success: true, id });
   } catch (error) {
