@@ -6,31 +6,45 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { code, subtotal } = body
+    const body: unknown = await request.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { valid: false, error: 'بيانات الطلب غير صالحة' },
+        { status: 400 }
+      )
+    }
+    const input = body as Record<string, unknown>
+    const { code, subtotal } = input
 
-    // Validate required fields
-    if (!code || typeof code !== 'string') {
+    // Validate and normalize the coupon code.
+    if (typeof code !== 'string' || !/^[A-Z0-9_-]{3,40}$/i.test(code.trim())) {
       return NextResponse.json(
         { valid: false, error: 'رمز الكوبون مطلوب' },
         { status: 400 }
       )
     }
 
-    const userId = body.userId || null
+    const userId = input.userId
+    if (userId !== undefined && userId !== null &&
+        (typeof userId !== 'string' || userId.trim().length === 0 || userId.length > 128)) {
+      return NextResponse.json(
+        { valid: false, error: 'معرّف المستخدم غير صالح' },
+        { status: 400 }
+      )
+    }
 
-    if (subtotal === undefined || subtotal === null || isNaN(Number(subtotal))) {
+    if (typeof subtotal !== 'number' || !Number.isFinite(subtotal) || subtotal < 0 || subtotal > 1_000_000_000) {
       return NextResponse.json(
         { valid: false, error: 'المبلغ الإجمالي مطلوب' },
         { status: 400 }
       )
     }
 
-    const subtotalNum = Number(subtotal)
+    const subtotalNum = subtotal
 
     // Find the coupon
     const coupon = await db.coupon.findUnique({
-      where: { code: code.toUpperCase().trim() },
+      where: { code: code.trim().toUpperCase() },
     })
 
     if (!coupon) {
@@ -77,10 +91,10 @@ export async function POST(request: NextRequest) {
     // Check per-user limit — ignore cancelled orders so a cancelled purchase
     // (stock reservation released, loyalty refunded) does NOT consume the
     // user's allowance for this coupon and permanently lock them out.
-    if (coupon.perUserLimit && body.userId) {
+    if (coupon.perUserLimit && typeof userId === 'string') {
       const userUsageCount = await db.order.count({
         where: {
-          userId: body.userId,
+          userId: userId.trim(),
           couponId: coupon.id,
           status: { notIn: ['cancelled'] },
         },

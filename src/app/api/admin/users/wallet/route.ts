@@ -11,13 +11,21 @@ export async function POST(request: NextRequest) {
   if (authError) return authError;
 
   try {
-    const body = await request.json();
-    const { userId, amount, type, description, transactionId, action } = body;
+    const body: unknown = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'A valid request object is required' }, { status: 400 });
+    }
+    const input = body as Record<string, unknown>;
+    const { userId, amount, type, description, transactionId, action } = input;
     const actorId = await getAdminActorId(request);
 
-    // Verify a customer-submitted deposit before crediting the wallet.
-    if (transactionId !== undefined) {
-      if (typeof transactionId !== 'string' || !transactionId || !['approve', 'reject'].includes(action)) {
+    // Deposit review is a separate operation; reject mixed or ambiguous payloads.
+    if (transactionId !== undefined || action !== undefined) {
+      const allowedKeys = new Set(['transactionId', 'action']);
+      if (Object.keys(input).some((key) => !allowedKeys.has(key)) ||
+          typeof transactionId !== 'string' || transactionId.trim().length === 0 ||
+          transactionId.length > 128 ||
+          (action !== 'approve' && action !== 'reject')) {
         return NextResponse.json(
           { error: 'transactionId and an approve/reject action are required' },
           { status: 400 }
@@ -84,7 +92,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (!userId || amount === undefined || !type) {
+    const allowedAdjustmentKeys = new Set(['userId', 'amount', 'type', 'description']);
+    if (Object.keys(input).some((key) => !allowedAdjustmentKeys.has(key)) ||
+        typeof userId !== 'string' || userId.trim().length === 0 || userId.length > 128 ||
+        amount === undefined || typeof type !== 'string' ||
+        (description !== undefined && (typeof description !== 'string' || description.length > 500))) {
       return NextResponse.json(
         { error: 'userId, amount, and type are required' },
         { status: 400 }
@@ -104,7 +116,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
       return NextResponse.json(
         { error: 'Amount must be a positive finite number' },
         { status: 400 }
@@ -153,7 +165,9 @@ export async function POST(request: NextRequest) {
           type,
           amount: type === 'withdrawal' ? -amount : amount,
           currency: 'LYD',
-          description: description || `Admin ${type}`,
+          description: typeof description === 'string' && description.trim()
+            ? description.trim()
+            : `Admin ${type}`,
           status: 'completed',
         },
       });
