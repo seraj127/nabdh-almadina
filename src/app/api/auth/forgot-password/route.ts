@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     // ─── Action: Send OTP ──────────────────────────────────────────────
     if (action === 'send') {
-      if (!phone || phone.trim().length === 0) {
+      if (typeof phone !== 'string' || phone.trim().length === 0) {
         return NextResponse.json(
           { success: false, error: 'Phone number is required' },
           { status: 400 }
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
 
     // ─── Action: Verify OTP ────────────────────────────────────────────
     if (action === 'verify') {
-      if (!phone || !code) {
+      if (typeof phone !== 'string' || typeof code !== 'string' || !phone.trim() || !code) {
         return NextResponse.json(
           { success: false, error: 'Phone and code are required' },
           { status: 400 }
@@ -205,7 +205,7 @@ export async function POST(request: NextRequest) {
 
     // ─── Action: Reset Password ────────────────────────────────────────
     if (action === 'reset') {
-      if (!phone || !code || !newPassword) {
+      if (typeof phone !== 'string' || typeof code !== 'string' || typeof newPassword !== 'string' || !phone.trim() || !code || !newPassword) {
         return NextResponse.json(
           { success: false, error: 'Phone, code, and new password are required' },
           { status: 400 }
