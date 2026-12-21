@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const tx = {
     user: {
       updateMany: vi.fn(),
+      update: vi.fn(),
       findUnique: vi.fn(),
     },
     loyaltyTransaction: { create: vi.fn() },
@@ -35,6 +36,17 @@ vi.mock('@/lib/serialize', () => ({
 
 import { PATCH } from './route';
 
+function patchProfile(profile: Record<string, unknown>) {
+  return PATCH(
+    new NextRequest('http://localhost/api/admin/users/user-1', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+    }),
+    { params: Promise.resolve({ id: 'user-1' }) },
+  );
+}
+
 function patch(loyaltyAdjustment: Record<string, unknown>) {
   return PATCH(
     new NextRequest('http://localhost/api/admin/users/user-1', {
@@ -54,6 +66,7 @@ describe('admin loyalty point adjustments', () => {
     mocks.findUser.mockResolvedValue({ id: 'user-1', loyaltyPoints: 50 });
     mocks.transaction.mockImplementation(async (callback: (tx: typeof mocks.tx) => Promise<unknown>) => callback(mocks.tx));
     mocks.tx.user.updateMany.mockResolvedValue({ count: 1 });
+    mocks.tx.user.update.mockResolvedValue({ id: 'user-1', email: 'user@example.com' });
     mocks.tx.user.findUnique.mockResolvedValue({ id: 'user-1', loyaltyPoints: 45 });
     mocks.tx.loyaltyTransaction.create.mockResolvedValue({ id: 'loyalty-1' });
     mocks.tx.auditLog.create.mockResolvedValue({ id: 'audit-1' });
@@ -112,4 +125,37 @@ describe('admin loyalty point adjustments', () => {
     expect(mocks.tx.loyaltyTransaction.create).not.toHaveBeenCalled();
     expect(mocks.tx.auditLog.create).not.toHaveBeenCalled();
   });
+  it('rejects malformed profile email before starting a transaction', async () => {
+    const response = await patchProfile({ email: 'not-an-email' });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'INVALID_USER_EMAIL' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-string profile names before starting a transaction', async () => {
+    const response = await patchProfile({ name: 123 });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'INVALID_USER_NAME' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it('normalizes profile email and audits only changed field names', async () => {
+    const response = await patchProfile({ email: ' USER@EXAMPLE.COM ' });
+    expect(response.status).toBe(200);
+    expect(mocks.tx.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-1' },
+      data: { email: 'user@example.com' },
+    });
+    expect(mocks.tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ details: JSON.stringify({ changes: ['email'] }) }),
+    }));
+  });
+
+  it('rejects mixed profile and balance operations', async () => {
+    const response = await patchProfile({ email: 'user@example.com', loyaltyAdjustment: { type: 'earn', points: 1 } });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'AMBIGUOUS_USER_UPDATE' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
 });
