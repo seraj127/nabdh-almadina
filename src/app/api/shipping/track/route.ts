@@ -72,7 +72,6 @@ export async function GET(request: NextRequest) {
               nameEn: true,
               code: true,
               type: true,
-              phone: true,
               trackingUrl: true,
               logo: true,
               isIntegrated: true,
@@ -129,8 +128,7 @@ export async function GET(request: NextRequest) {
                 nameEn: true,
                 code: true,
                 type: true,
-                phone: true,
-                trackingUrl: true,
+                  trackingUrl: true,
                 logo: true,
                 isIntegrated: true,
                 // NOTE: apiKey and apiSecret are EXCLUDED from public response for security
@@ -182,7 +180,6 @@ export async function GET(request: NextRequest) {
           nameAr: shipment.carrier.nameAr,
           nameEn: shipment.carrier.nameEn,
           code: shipment.carrier.code,
-          phone: shipment.carrier.phone,
           logo: shipment.carrier.logo,
         },
         logs: (shipment.logs || []).map((log) => ({
@@ -209,8 +206,6 @@ export async function GET(request: NextRequest) {
         location: liveTracking.location,
         descriptionAr: liveTracking.descriptionAr,
         descriptionEn: liveTracking.descriptionEn,
-        latitude: liveTracking.latitude,
-        longitude: liveTracking.longitude,
         timestamp: liveTracking.timestamp,
         history: liveTracking.history.map((h) => ({
           status: h.status,
