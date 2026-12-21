@@ -51,7 +51,7 @@ function post(body: Record<string, unknown>) {
 
 describe('admin inventory movement safeguards', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.requireAdmin.mockResolvedValue(null);
     mocks.getAdminActorId.mockResolvedValue('admin-1');
     mocks.transaction.mockImplementation(async (callback: (tx: typeof mocks.tx) => Promise<unknown>) => callback(mocks.tx));
