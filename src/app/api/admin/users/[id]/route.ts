@@ -120,11 +120,27 @@ export async function PATCH(
       );
     }
 
-    const body = await request.json();
-    const adminId = (await getAdminActorId(request));
+    const body: unknown = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be an object', code: 'INVALID_BODY' }, { status: 400 });
+    }
+    const payload = body as Record<string, unknown>;
+    const hasWalletAdjustment = Object.prototype.hasOwnProperty.call(payload, 'walletAdjustment');
+    const hasLoyaltyAdjustment = Object.prototype.hasOwnProperty.call(payload, 'loyaltyAdjustment');
+    const hasProfileFields = ['name', 'email', 'role', 'loyaltyTier', 'isActive'].some((key) => Object.prototype.hasOwnProperty.call(payload, key));
+    if (Number(hasWalletAdjustment) + Number(hasLoyaltyAdjustment) + Number(hasProfileFields) !== 1) {
+      return NextResponse.json({ error: 'Provide exactly one user update operation', code: 'AMBIGUOUS_USER_UPDATE' }, { status: 400 });
+    }
+    if (hasWalletAdjustment && (!payload.walletAdjustment || typeof payload.walletAdjustment !== 'object' || Array.isArray(payload.walletAdjustment))) {
+      return NextResponse.json({ error: 'walletAdjustment must be an object', code: 'INVALID_WALLET_ADJUSTMENT' }, { status: 400 });
+    }
+    if (hasLoyaltyAdjustment && (!payload.loyaltyAdjustment || typeof payload.loyaltyAdjustment !== 'object' || Array.isArray(payload.loyaltyAdjustment))) {
+      return NextResponse.json({ error: 'loyaltyAdjustment must be an object', code: 'INVALID_LOYALTY_ADJUSTMENT' }, { status: 400 });
+    }
+    const adminId = await getAdminActorId(request);
 
     // ── Wallet Adjustment ──
-    if (body.walletAdjustment) {
+    if (hasWalletAdjustment) {
       const { type, amount, description } = body.walletAdjustment;
 
       if (!type || !VALID_WALLET_TYPES.includes(type)) {
@@ -206,7 +222,7 @@ export async function PATCH(
     }
 
     // ── Loyalty Points Adjustment ──
-    if (body.loyaltyAdjustment) {
+    if (hasLoyaltyAdjustment) {
       const { type, points, description } = body.loyaltyAdjustment;
 
       if (!type || !VALID_LOYALTY_TYPES.includes(type)) {
@@ -294,15 +310,21 @@ export async function PATCH(
     const changes: string[] = [];
 
     if (name !== undefined) {
-      updateData.name = name;
-      changes.push(`name: ${name}`);
+      if (name !== null && (typeof name !== 'string' || !name.trim() || name.length > 200)) {
+        return NextResponse.json({ error: 'name must be null or a non-empty string of at most 200 characters', code: 'INVALID_USER_NAME' }, { status: 400 });
+      }
+      updateData.name = name === null ? null : name.trim();
+      changes.push('name');
     }
     if (email !== undefined) {
-      updateData.email = email;
-      changes.push(`email: ${email}`);
+      if (email !== null && (typeof email !== 'string' || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim()))) {
+        return NextResponse.json({ error: 'email must be null or a valid email address', code: 'INVALID_USER_EMAIL' }, { status: 400 });
+      }
+      updateData.email = email === null ? null : email.trim().toLowerCase();
+      changes.push('email');
     }
     if (role !== undefined) {
-      if (!VALID_ROLES.includes(role)) {
+      if (typeof role !== 'string' || !VALID_ROLES.includes(role as typeof VALID_ROLES[number])) {
         return NextResponse.json(
           { error: `Invalid role. Must be one of: ${VALID_ROLES.join(', ')}` },
           { status: 400 }
@@ -312,7 +334,7 @@ export async function PATCH(
       changes.push(`role: ${role}`);
     }
     if (loyaltyTier !== undefined) {
-      if (!VALID_LOYALTY_TIERS.includes(loyaltyTier)) {
+      if (typeof loyaltyTier !== 'string' || !VALID_LOYALTY_TIERS.includes(loyaltyTier as typeof VALID_LOYALTY_TIERS[number])) {
         return NextResponse.json(
           { error: `Invalid loyalty tier. Must be one of: ${VALID_LOYALTY_TIERS.join(', ')}` },
           { status: 400 }
