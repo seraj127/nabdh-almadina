@@ -48,7 +48,7 @@ describe('Resala client', () => {
   });
 
   it('sends PIN requests with canonical phone and bearer authorization', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ pin: '123456' }), { status: 201 }));
+    fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => JSON.stringify({ pin: '123456' }) });
     await createResalaPin('0911234567', { serviceName: 'nabdh-password-reset' });
 
     const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
@@ -59,7 +59,7 @@ describe('Resala client', () => {
   });
 
   it('preserves invalid template rows for Resala reporting and canonicalizes valid rows', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({ succeeded: 1 }), { status: 201 }));
+    fetchMock.mockResolvedValue({ ok: true, status: 201, text: async () => JSON.stringify({ succeeded: 1 }) });
     await sendResalaTemplate({
       smsTemplateId: 'template-1',
       records: [
@@ -86,10 +86,10 @@ describe('Resala client', () => {
   });
 
   it('preserves provider error type and status without retrying', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+    fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => JSON.stringify({
       type: 'InsufficientCredit',
       message: 'localized provider message',
-    }), { status: 400 }));
+    }) });
 
     let caught: unknown;
     try { await createResalaPin('0911234567'); } catch (error) { caught = error; }
