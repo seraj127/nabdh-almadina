@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
         const hashedPin = await bcrypt.hash(sent.pin, 10)
         const expiresAt = new Date(Date.now() + OTP_TTL_MS)
 
-        await db.oTPVerification.create({
+        const newOtp = await db.oTPVerification.create({
           data: {
             phone: normalizedPhone,
             code: OTP_PREFIX + hashedPin,
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
             phone: { in: phoneVariants },
             code: { startsWith: OTP_PREFIX },
             verified: false,
-            expiresAt: { gt: new Date() },
+            id: { not: newOtp.id },
           },
         }).catch((error: unknown) => {
           // The newly issued OTP remains usable even if stale-record cleanup fails.
