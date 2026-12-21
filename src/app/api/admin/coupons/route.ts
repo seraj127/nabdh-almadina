@@ -260,9 +260,15 @@ export async function PATCH(request: NextRequest) {
       updateData.expiresAt = date;
     }
 
-    // Uppercase code if provided
-    if (updateData.code) {
-      updateData.code = (updateData.code as string).toUpperCase();
+    // Validate and normalize coupon codes when changed.
+    if (updateData.code !== undefined) {
+      if (typeof updateData.code !== 'string' || !/^[A-Z0-9_-]{3,40}$/i.test(updateData.code.trim())) {
+        return NextResponse.json(
+          { error: 'Coupon code must contain 3-40 letters, numbers, underscores, or hyphens', code: 'INVALID_COUPON_CODE' },
+          { status: 400 }
+        );
+      }
+      updateData.code = updateData.code.trim().toUpperCase();
     }
 
     if (Object.keys(updateData).length === 0) {
