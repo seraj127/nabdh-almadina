@@ -1194,7 +1194,7 @@ function RegisterScreen() {
       return;
     }
 
-    if (!/^\\d{4,10}$/.test(otpCode.trim())) {
+    if (!/^\d{4,10}$/.test(otpCode.trim())) {
       setError(language === 'ar' ? 'أدخل رمز التحقق المرسل عبر SMS' : 'Enter the SMS verification code');
       return;
     }
@@ -1465,7 +1465,7 @@ function RegisterScreen() {
                 autoComplete="one-time-code"
                 dir="ltr"
                 value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\\D/g, '').slice(0, 10))}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder={language === 'ar' ? 'رمز التحقق' : 'Verification code'}
                 className="w-full px-4 py-3 rounded-2xl border-2 border-[#CBD5E1] dark:border-[#1E2A42] dark:bg-[#0B1120]/80 dark:text-gray-100 text-center tracking-[0.3em] outline-none focus:border-[#00A8CC]"
               />
