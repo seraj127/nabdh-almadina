@@ -67,7 +67,14 @@ describe('admin loyalty point adjustments', () => {
   });
 
   it('rejects non-finite points before starting a transaction', async () => {
-    const response = await patch({ type: 'earn', points: Infinity });
+    const response = await PATCH(
+      new NextRequest('http://localhost/api/admin/users/user-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"loyaltyAdjustment":{"type":"earn","points":1e999}}',
+      }),
+      { params: Promise.resolve({ id: 'user-1' }) },
+    );
 
     expect(response.status).toBe(400);
     expect(mocks.transaction).not.toHaveBeenCalled();
