@@ -43,12 +43,16 @@ export function checkRateLimit(
   const forwarded = request.headers.get('x-forwarded-for');
   const ip = forwarded?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
 
+  // Scope counters by route and policy so unrelated endpoints sharing an IP
+  // cannot consume each other's allowance.
+  const key = `${request.nextUrl.pathname}:${ip}:${options.limit}:${options.windowMs}`;
+
   const now = Date.now();
-  const entry = store.get(ip);
+  const entry = store.get(key);
 
   if (!entry || now > entry.resetTime) {
     // New window
-    store.set(ip, { count: 1, resetTime: now + options.windowMs });
+    store.set(key, { count: 1, resetTime: now + options.windowMs });
     return null;
   }
 
