@@ -234,6 +234,15 @@ export async function POST(request: NextRequest) {
     if (authResult instanceof NextResponse) return authResult;
     const { userId: authUserId } = authResult;
 
+    // Production checkout must not accept an order against a local stock copy
+    // while the carrier warehouse reservation API is unavailable.
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'لا يمكن استلام طلب جديد قبل التحقق من المخزون وحجزه لدى شركة الشحن', code: 'CARRIER_RESERVATION_UNAVAILABLE' },
+        { status: 503 }
+      )
+    }
+
     const body: CreateOrderBody = await request.json()
     const { items: requestedItems, addressId, address, paymentMethod, notes, couponCode } = body
 
