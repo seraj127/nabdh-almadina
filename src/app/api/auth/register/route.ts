@@ -62,10 +62,12 @@ export async function POST(request: NextRequest) {
       for (const variant of phoneVariants) {
         const existing = await db.user.findUnique({ where: { phone: variant }, select: { id: true } })
         if (existing) {
-          return NextResponse.json(
-            { success: false, error: 'Phone number is already registered.' },
-            { status: 409 }
-          )
+          // Keep registration responses indistinguishable so this endpoint cannot
+          // be used to enumerate customer phone numbers.
+          return NextResponse.json({
+            success: true,
+            message: 'A verification code has been sent if the number can receive SMS.',
+          })
         }
       }
 
