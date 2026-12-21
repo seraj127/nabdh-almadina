@@ -21,7 +21,7 @@ const OTP_TTL_MS = 5 * 60 * 1000
 
 function normalizeRegistrationPhone(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const compact = value.trim().replace(/[\\s-]/g, '')
+  const compact = value.trim().replace(/[\s-]/g, '')
   const international = normalizeLibyanMobile(compact)
   return international ? '+' + international : null
 }
@@ -122,11 +122,11 @@ export async function POST(request: NextRequest) {
     }
     if (body.email !== undefined && body.email !== null && (
       typeof body.email !== 'string' ||
-      (body.email.trim() !== '' && !/^[^\\s@]+@[^\\s@]+$/.test(body.email.trim()))
+      (body.email.trim() !== '' && !/^[^\s@]+@[^\s@]+$/.test(body.email.trim()))
     )) {
       return NextResponse.json({ success: false, error: 'Invalid email address.' }, { status: 400 })
     }
-    if (typeof body.code !== 'string' || !/^\\d{4,10}$/.test(body.code)) {
+    if (typeof body.code !== 'string' || !/^\d{4,10}$/.test(body.code)) {
       return NextResponse.json({ success: false, error: 'A valid SMS verification code is required.' }, { status: 400 })
     }
 
