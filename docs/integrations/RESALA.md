@@ -6,6 +6,7 @@
 - Password-reset and customer-registration OTP delivery call Resala's `POST /pins` endpoint.
 - PIN values are never returned to the browser and are stored as bcrypt hashes in the existing `OTPVerification.code` field. Registration hashes use a `register:` purpose prefix so they cannot be accepted by the password-reset flow.
 - Customer self-registration now requires a valid registration OTP before account creation. The code expires after five minutes and is consumed atomically with account creation; the existing database schema is reused without a migration.
+- Registration OTP requests return the same generic response for existing and eligible new phone numbers; an already-registered number is not sent an OTP, and the endpoint does not disclose account existence.
 - New Google OAuth identities cannot create customer accounts directly. Customers must first register with a mobile number and complete SMS verification; Google can be linked after an account exists.
 - Provider calls are not automatically retried because a timeout can occur after delivery.
 - The configured API base URL currently targets Resala's development host: `https://dev.resala.ly/api/v1`.
