@@ -11,7 +11,8 @@ export async function POST(request: NextRequest) {
     if (rateLimitError) return rateLimitError;
 
     // Keep the client address for authentication audit/session metadata.
-    const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown'
+    const forwardedFor = request.headers.get('x-forwarded-for');
+    const ip = forwardedFor?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown'
 
     const body = await request.json()
     const { phone, password, platform = 'web', deviceInfo } = body
