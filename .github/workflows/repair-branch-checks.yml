@@ -37,7 +37,7 @@ jobs:
  
       - name: Prepare targeted security lockfile candidate
         run: |
-          npm update --package-lock-only next @capacitor/android engine.io-client sharp vitest @vitest/coverage-v8 @xmldom/xmldom brace-expansion compression cross-spawn image-size js-yaml node-forge parse5 shell-quote source-map-js tar undici vite ws zod
+          npm update --package-lock-only next @capacitor/android engine.io-client sharp vitest @vitest/coverage-v8 cross-spawn shell-quote vite
           npm ci
           npm audit --json > "$RUNNER_TEMP/npm-audit-after.json" || true
           node -e 'const fs=require("node:fs"); const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-after.json","utf8")); console.log("Post-update audit totals:", JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) if (v.severity==="critical" || v.severity==="high") console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable}));'
