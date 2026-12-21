@@ -132,10 +132,14 @@ describe('POST /api/auth/register mandatory SMS verification', () => {
     expect(mockCreateResalaPin).not.toHaveBeenCalled();
   });
 
-  it('does not send a code to an already registered phone', async () => {
+  it('does not reveal whether a phone is already registered', async () => {
     mockDb.user.findUnique.mockResolvedValue({ id: 'existing-user' });
     const response = await POST(request({ action: 'send-otp', phone: '0911234567' }));
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      message: 'A verification code has been sent if the number can receive SMS.',
+    });
     expect(mockCreateResalaPin).not.toHaveBeenCalled();
   });
 });
