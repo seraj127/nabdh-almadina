@@ -63,7 +63,7 @@ export async function authenticate(input: AuthenticateInput): Promise<LoginResul
     await safeAudit({
       action: 'login_failed',
       entity: 'User',
-      details: `Failed login attempt for phone: ${phone}`,
+      details: 'Failed login attempt for an unrecognized phone number',
       ip,
     });
     return { ok: false, status: 401, message: 'Invalid phone number or password' };
