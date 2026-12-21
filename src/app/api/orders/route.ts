@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { sendEmailToUser } from '@/lib/email'
 import { requireAuth } from '@/lib/auth-utils'
 import { resolveDeliveryPricing } from '@/lib/delivery-pricing'
+import { isOrderNumberUniqueConflict } from '@/lib/order-number'
 
 export const dynamic = "force-dynamic";
 
@@ -504,14 +505,22 @@ export async function POST(request: NextRequest) {
     const total = Math.max(0, subtotal + deliveryFee - discount)
 
     // Generate order number
-    const orderNumber = await generateOrderNumber()
+    let orderNumber = ''
 
     // Save the new address inside the order transaction to avoid orphan
     // addresses when order creation, coupon claiming, or stock reservation fails.
     let savedAddressId = addressId || null
 
     // Create order with items and initial status log, reserving stock atomically
-    const order = await db.$transaction(async (tx) => {
+    let order: any = null
+    for (let attempt = 0; attempt < 3; attempt++) {
+      orderNumber = await generateOrderNumber()
+      // A failed unique-number claim rolls the entire transaction back. Reset
+      // the address ID before retrying because an address created in the
+      // rolled-back attempt no longer exists.
+      savedAddressId = addressId || null
+      try {
+        order = await db.$transaction(async (tx) => {
       // F1 — Coupon usage is claimed inside the same transaction as order
       // creation. If order creation fails (stock, DB error), the whole
       // transaction rolls back and the coupon is NEVER consumed without a
@@ -647,8 +656,14 @@ export async function POST(request: NextRequest) {
         })
       }
 
-      return createdOrder
-    })
+          return createdOrder
+        })
+        break
+      } catch (error) {
+        if (!isOrderNumberUniqueConflict(error) || attempt === 2) throw error
+      }
+    }
+    if (!order) throw new Error('ORDER_CREATION_FAILED')
 
     // ─── Create notification for the user ──────────────────────────────
     try {
