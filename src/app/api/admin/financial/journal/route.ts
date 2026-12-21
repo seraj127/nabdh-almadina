@@ -36,6 +36,12 @@ async function generateEntryNumber(): Promise<string> {
 }
 
 /** Only retry the unique constraint for the generated journal entry number. */
+function isValidJournalAmount(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  return typeof value === 'string' && value.trim().length > 0 && Number.isFinite(Number(value));
+}
+
 function isJournalEntryNumberConflict(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const candidate = error as { code?: unknown; message?: unknown; meta?: { target?: unknown } };
@@ -171,15 +177,29 @@ export async function POST(request: NextRequest) {
     // Validate each line
     for (let i = 0; i < body.lines.length; i++) {
       const line = body.lines[i];
-      if (!line.accountId || typeof line.accountId !== 'string') {
+      if (!line || typeof line !== 'object' || Array.isArray(line)) {
+        return NextResponse.json(
+          { error: `Line ${i + 1}: line must be an object` },
+          { status: 400 }
+        );
+      }
+
+      if (!line.accountId || typeof line.accountId !== 'string' || !line.accountId.trim()) {
         return NextResponse.json(
           { error: `Line ${i + 1}: accountId is required` },
           { status: 400 }
         );
       }
 
-      const debit = Number(line.debit) || 0;
-      const credit = Number(line.credit) || 0;
+      if (!isValidJournalAmount(line.debit) || !isValidJournalAmount(line.credit)) {
+        return NextResponse.json(
+          { error: `Line ${i + 1}: debit and credit must be finite numeric amounts` },
+          { status: 400 }
+        );
+      }
+
+      const debit = Number(line.debit ?? 0);
+      const credit = Number(line.credit ?? 0);
 
       if (debit < 0 || credit < 0) {
         return NextResponse.json(
