@@ -127,7 +127,7 @@ export function AuthRegisterPage() {
           return;
         }
         setOtpSent(true);
-        setErrors({ general: isAr ? 'أرسلنا رمز التحقق إلى هاتفك. أدخله لإكمال إنشاء الحساب.' : 'We sent a verification code to your phone. Enter it to finish registration.' });
+        setErrors({});
         return;
       }
       if (!/^\d{4,10}$/.test(otpCode.trim())) {
@@ -198,7 +198,7 @@ export function AuthRegisterPage() {
         setErrors({ general: data.error || (isAr ? 'تعذر إعادة إرسال الرمز' : 'Could not resend code') });
       } else {
         setOtpCode('');
-        setErrors({ general: isAr ? 'تم إرسال رمز جديد. الرمز السابق لم يعد صالحاً.' : 'A new code was sent. The previous code is no longer valid.' });
+        setErrors({});
       }
     } catch {
       setErrors({ general: isAr ? 'خطأ في الاتصال بالخادم' : 'Server connection error' });
@@ -367,6 +367,9 @@ export function AuthRegisterPage() {
                   <Label htmlFor="reg-otp" className="text-sm font-medium">
                     {isAr ? 'رمز التحقق عبر SMS' : 'SMS verification code'} <span className="text-destructive">*</span>
                   </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {isAr ? 'أدخل الرمز الذي وصلك برسالة نصية. صلاحية الرمز خمس دقائق.' : 'Enter the code sent by SMS. It expires in five minutes.'}
+                  </p>
                   <Input
                     id="reg-otp"
                     type="text"
