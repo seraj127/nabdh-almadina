@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 import { sendPushNotification } from '@/lib/push-notifications';
 import { notificationTypeToEmailTemplate, sendEmailToUser } from '@/lib/email';
 
@@ -292,7 +292,7 @@ export async function PATCH(
       // 3. Create audit log entry
       await tx.auditLog.create({
         data: {
-          userId: request.headers.get('x-user-id') || undefined,
+          userId: (await getAdminActorId(request)),
           action: isRefundStatus ? 'REFUND_ORDER' : (isCancellation ? 'CANCEL_ORDER' : 'UPDATE_ORDER_STATUS'),
           entity: 'Order',
           entityId: id,
@@ -390,7 +390,7 @@ export async function PATCH(
               quantity: item.quantity,
               reference: existing.orderNumber,
               note: 'Stock deducted on order delivery',
-              createdBy: request.headers.get('x-user-id') || undefined,
+              createdBy: (await getAdminActorId(request)),
             },
           });
         }
