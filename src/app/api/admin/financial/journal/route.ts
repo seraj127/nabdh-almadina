@@ -557,25 +557,34 @@ export async function PATCH(request: NextRequest) {
     const userId = await getAdminActorId(request);
     const changedFields = Object.keys(updateData).join(', ');
     const entry = await db.$transaction(async (tx) => {
-      const updatedEntry = await tx.journalEntry.update({
-        where: { id },
+      const claim = await tx.journalEntry.updateMany({
+        where: { id, status: existing.status },
         data: updateData,
+      });
+      if (claim.count !== 1) {
+        throw new Error('JOURNAL_ENTRY_STATE_CONFLICT');
+      }
+
+      const updatedEntry = await tx.journalEntry.findUnique({
+        where: { id },
         include: {
-        lines: {
-          include: {
-            account: {
-              select: {
-                id: true,
-                code: true,
-                nameAr: true,
-                nameEn: true,
-                type: true,
+          lines: {
+            include: {
+              account: {
+                select: {
+                  id: true,
+                  code: true,
+                  nameAr: true,
+                  nameEn: true,
+                  type: true,
+                },
               },
             },
           },
         },
-      },
       });
+      if (!updatedEntry) throw new Error('JOURNAL_ENTRY_NOT_FOUND');
+
       await tx.auditLog.create({
         data: {
           userId,
@@ -644,7 +653,13 @@ export async function DELETE(request: NextRequest) {
     // Delete entry and record the audit event atomically.
     const userId = await getAdminActorId(request);
     await db.$transaction(async (tx) => {
-      await tx.journalEntry.delete({ where: { id, status: 'draft' } });
+      const deletion = await tx.journalEntry.deleteMany({
+        where: { id, status: 'draft' },
+      });
+      if (deletion.count !== 1) {
+        throw new Error('JOURNAL_ENTRY_STATE_CONFLICT');
+      }
+
       await tx.auditLog.create({
         data: {
           userId,
@@ -658,6 +673,12 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true, id });
   } catch (error) {
+    if (error instanceof Error && error.message === 'JOURNAL_ENTRY_STATE_CONFLICT') {
+      return NextResponse.json(
+        { error: 'تغيرت حالة القيد بواسطة عملية أخرى؛ لم يُحذف القيد.', code: 'JOURNAL_ENTRY_STATE_CONFLICT' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_JOURNAL_DELETE]', error);
     return NextResponse.json(
       { error: 'Failed to delete journal entry' },
