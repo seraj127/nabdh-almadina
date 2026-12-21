@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -138,25 +138,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const category = await db.category.create({
-      data: {
-        nameAr,
-        nameEn,
-        slug,
-        description: description || null,
-        icon: icon || null,
-        image: image || null,
-        sortOrder: sortOrder ?? 0,
-        phase: phase || 'ACTIVE_MVP',
-        attributes: attributes || null,
-        isActive: isActive ?? true,
-        parentId: parentId || null,
-      },
-      include: {
-        parent: {
-          select: { id: true, nameAr: true, nameEn: true, slug: true, icon: true },
+    if (typeof nameAr !== 'string' || !nameAr.trim() ||
+        typeof nameEn !== 'string' || !nameEn.trim() ||
+        typeof slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return NextResponse.json({ error: 'Category names and a valid slug are required', code: 'INVALID_CATEGORY' }, { status: 400 });
+    }
+    if (sortOrder !== undefined && (!Number.isSafeInteger(sortOrder) || sortOrder < 0)) {
+      return NextResponse.json({ error: 'sortOrder must be a non-negative integer', code: 'INVALID_SORT_ORDER' }, { status: 400 });
+    }
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      return NextResponse.json({ error: 'isActive must be a boolean', code: 'INVALID_IS_ACTIVE' }, { status: 400 });
+    }
+
+    const actorId = await getAdminActorId(request);
+    const category = await db.$transaction(async (tx) => {
+      const created = await tx.category.create({
+        data: {
+          nameAr: nameAr.trim(),
+          nameEn: nameEn.trim(),
+          slug,
+          description: description || null,
+          icon: icon || null,
+          image: image || null,
+          sortOrder: sortOrder ?? 0,
+          phase: phase || 'ACTIVE_MVP',
+          attributes: attributes || null,
+          isActive: isActive ?? true,
+          parentId: parentId || null,
         },
-      },
+        include: {
+          parent: {
+            select: { id: true, nameAr: true, nameEn: true, slug: true, icon: true },
+          },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'CREATE_CATEGORY',
+          entity: 'Category',
+          entityId: created.id,
+          details: `Created category: ${created.slug}`,
+        },
+      });
+      return created;
     });
 
     return NextResponse.json(
@@ -223,14 +248,60 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const category = await db.category.update({
-      where: { id },
-      data,
-      include: {
-        parent: {
-          select: { id: true, nameAr: true, nameEn: true, slug: true, icon: true },
+    const allowedFields = ['nameAr', 'nameEn', 'slug', 'description', 'icon', 'image', 'sortOrder', 'phase', 'attributes', 'isActive', 'parentId'];
+    const updateData: Record<string, unknown> = {};
+    for (const field of allowedFields) {
+      if (data[field] !== undefined) updateData[field] = data[field];
+    }
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No supported category fields were provided', code: 'EMPTY_CATEGORY_UPDATE' }, { status: 400 });
+    }
+    if (updateData.nameAr !== undefined && (typeof updateData.nameAr !== 'string' || !updateData.nameAr.trim())) {
+      return NextResponse.json({ error: 'nameAr must be a non-empty string', code: 'INVALID_CATEGORY_NAME' }, { status: 400 });
+    }
+    if (updateData.nameEn !== undefined && (typeof updateData.nameEn !== 'string' || !updateData.nameEn.trim())) {
+      return NextResponse.json({ error: 'nameEn must be a non-empty string', code: 'INVALID_CATEGORY_NAME' }, { status: 400 });
+    }
+    if (updateData.slug !== undefined && (typeof updateData.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(updateData.slug))) {
+      return NextResponse.json({ error: 'Invalid category slug', code: 'INVALID_CATEGORY_SLUG' }, { status: 400 });
+    }
+    if (updateData.sortOrder !== undefined && (!Number.isSafeInteger(updateData.sortOrder) || Number(updateData.sortOrder) < 0)) {
+      return NextResponse.json({ error: 'sortOrder must be a non-negative integer', code: 'INVALID_SORT_ORDER' }, { status: 400 });
+    }
+    if (updateData.isActive !== undefined && typeof updateData.isActive !== 'boolean') {
+      return NextResponse.json({ error: 'isActive must be a boolean', code: 'INVALID_IS_ACTIVE' }, { status: 400 });
+    }
+    if (updateData.parentId !== undefined && updateData.parentId !== null) {
+      if (typeof updateData.parentId !== 'string' || updateData.parentId === id) {
+        return NextResponse.json({ error: 'Invalid parent category', code: 'INVALID_CATEGORY_PARENT' }, { status: 400 });
+      }
+      const parent = await db.category.findUnique({ where: { id: updateData.parentId } });
+      if (!parent || await checkCircularRef(id, updateData.parentId)) {
+        return NextResponse.json({ error: 'Invalid or circular parent category', code: 'INVALID_CATEGORY_PARENT' }, { status: 400 });
+      }
+    }
+
+    const actorId = await getAdminActorId(request);
+    const category = await db.$transaction(async (tx) => {
+      const updated = await tx.category.update({
+        where: { id },
+        data: updateData,
+        include: {
+          parent: {
+            select: { id: true, nameAr: true, nameEn: true, slug: true, icon: true },
+          },
         },
-      },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_CATEGORY',
+          entity: 'Category',
+          entityId: id,
+          details: `Updated category fields: ${Object.keys(updateData).join(', ')}`,
+        },
+      });
+      return updated;
     });
 
     return NextResponse.json({ category: serializeDecimal(category) });
@@ -263,62 +334,47 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Check if category has subcategories
-    const childrenCount = await db.category.count({
-      where: { parentId: id },
-    });
-
-    if (childrenCount > 0) {
-      // Reassign children to grandparent or make them root categories
-      await db.category.updateMany({
-        where: { parentId: id },
-        data: { parentId: null },
-      });
+    if (reassignTo === id) {
+      return NextResponse.json({ error: 'A category cannot be reassigned to itself' }, { status: 400 });
     }
-
-    // Check if category has products
-    const productCount = await db.product.count({
-      where: { categoryId: id },
-    });
-
-    if (productCount > 0) {
-      if (reassignTo) {
-        // Validate reassign target exists
-        const targetExists = await db.category.findUnique({ where: { id: reassignTo } });
-        if (!targetExists) {
-          return NextResponse.json(
-            { error: 'Reassignment target category not found' },
-            { status: 400 }
-          );
-        }
-        // Reassign products to the target category
-        await db.product.updateMany({
-          where: { categoryId: id },
-          data: { categoryId: reassignTo },
-        });
-        // Now safe to delete
-        await db.category.delete({ where: { id } });
-        return NextResponse.json({
-          success: true,
-          reassignedProducts: productCount,
-          reassignedTo: reassignTo,
-        });
-      } else {
-        // Soft delete — just deactivate
-        const category = await db.category.update({
-          where: { id },
-          data: { isActive: false },
-        });
-        return NextResponse.json({
-          category: serializeDecimal(category),
-          softDeleted: true,
-          message: `Category has ${productCount} products. Deactivated instead of deleting.`,
-        });
+    if (reassignTo) {
+      const targetExists = await db.category.findUnique({ where: { id: reassignTo } });
+      if (!targetExists) {
+        return NextResponse.json({ error: 'Reassignment target category not found' }, { status: 400 });
       }
     }
 
-    await db.category.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    const actorId = await getAdminActorId(request);
+    const result = await db.$transaction(async (tx) => {
+      const children = await tx.category.updateMany({
+        where: { parentId: id },
+        data: { parentId: null },
+      });
+      const products = reassignTo
+        ? await tx.product.updateMany({ where: { categoryId: id }, data: { categoryId: reassignTo } })
+        : { count: 0 };
+      const category = await tx.category.update({
+        where: { id },
+        data: { isActive: false },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_CATEGORY',
+          entity: 'Category',
+          entityId: id,
+          details: `Deactivated category; reassigned products: ${products.count}; detached children: ${children.count}`,
+        },
+      });
+      return { category, reassignedProducts: products.count, detachedChildren: children.count };
+    });
+
+    return NextResponse.json({
+      category: serializeDecimal(result.category),
+      softDeleted: true,
+      reassignedProducts: result.reassignedProducts,
+      detachedChildren: result.detachedChildren,
+    });
   } catch (error) {
     console.error('Error deleting category:', error);
     return NextResponse.json(
