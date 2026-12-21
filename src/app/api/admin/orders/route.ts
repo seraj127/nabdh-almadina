@@ -72,112 +72,16 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ─── PATCH: Update order status ───
+// ─── PATCH: Disabled legacy status writer ───
+// The old collection-level writer bypassed cancellation side-effects,
+// carrier confirmation, refund safeguards, and transition validation.
+// Read-only listing remains available; use the per-order guarded endpoint.
 export async function PATCH(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
-  try {
-    const body = await request.json();
-    const { id, status, note } = body;
 
-    if (!id || !status) {
-      return NextResponse.json(
-        { error: 'Order ID and status are required' },
-        { status: 400 }
-      );
-    }
-
-    // Check order exists
-    const existing = await db.order.findUnique({ where: { id } });
-    if (!existing) {
-      return NextResponse.json(
-        { error: 'Order not found' },
-        { status: 404 }
-      );
-    }
-
-    // Update order and create status log in a transaction
-    const [updatedOrder] = await db.$transaction([
-      db.order.update({
-        where: { id },
-        data: {
-          status,
-          ...(status === 'delivered' ? { deliveredAt: new Date() } : {}),
-          ...(status === 'cancelled' ? { cancelledAt: new Date() } : {}),
-        },
-        include: {
-          user: {
-            select: { id: true, name: true, phone: true, email: true },
-          },
-          items: true,
-        },
-      }),
-      db.orderStatusLog.create({
-        data: {
-          orderId: id,
-          status,
-          note: note || `Status changed to ${status}`,
-        },
-      }),
-    ]);
-
-    // ─── Auto-notification for customer ─────────────────────────────────
-    try {
-      const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
-        confirmed: {
-          titleAr: 'تم تأكيد طلبك',
-          titleEn: 'Order Confirmed',
-          bodyAr: `طلبك رقم ${existing.orderNumber} تم تأكيده وسيتم تحضيره قريباً`,
-          bodyEn: `Your order #${existing.orderNumber} has been confirmed and will be prepared soon`,
-        },
-        processing: {
-          titleAr: 'جاري تحضير طلبك',
-          titleEn: 'Order Processing',
-          bodyAr: `طلبك رقم ${existing.orderNumber} يتم تحضيره الآن`,
-          bodyEn: `Your order #${existing.orderNumber} is being prepared`,
-        },
-        shipped: {
-          titleAr: 'تم شحن طلبك',
-          titleEn: 'Order Shipped',
-          bodyAr: `طلبك رقم ${existing.orderNumber} تم شحنه وهو في الطريق إليك`,
-          bodyEn: `Your order #${existing.orderNumber} has been shipped and is on its way`,
-        },
-        delivered: {
-          titleAr: 'تم تسليم طلبك',
-          titleEn: 'Order Delivered',
-          bodyAr: `طلبك رقم ${existing.orderNumber} تم تسليمه بنجاح. شكراً لتسوقك معنا!`,
-          bodyEn: `Your order #${existing.orderNumber} has been delivered. Thank you for shopping with us!`,
-        },
-        cancelled: {
-          titleAr: 'تم إلغاء طلبك',
-          titleEn: 'Order Cancelled',
-          bodyAr: `طلبك رقم ${existing.orderNumber} تم إلغاؤه`,
-          bodyEn: `Your order #${existing.orderNumber} has been cancelled`,
-        },
-      };
-      const msg = statusMessages[status];
-      if (msg) {
-        await db.notification.create({
-          data: {
-            userId: existing.userId,
-            titleAr: msg.titleAr,
-            titleEn: msg.titleEn,
-            bodyAr: msg.bodyAr,
-            bodyEn: msg.bodyEn,
-            type: status === 'cancelled' ? 'system' : 'order',
-          },
-        });
-      }
-    } catch {
-      // Non-critical - don't fail the status update
-    }
-
-    return NextResponse.json(serializeDecimal(updatedOrder));
-  } catch (error) {
-    console.error('[ADMIN_ORDERS_PATCH]', error);
-    return NextResponse.json(
-      { error: 'Failed to update order' },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: 'استخدم مسار تعديل الطلب الفردي؛ مسار التعديل القديم متوقف', code: 'ORDER_STATUS_ENDPOINT_DISABLED' },
+    { status: 409 }
+  );
 }
