@@ -1058,7 +1058,7 @@ function LoginScreen() {
             {/* Login button with gradient + shimmer overlay */}
             <motion.button
               type="submit"
-              disabled={loading}
+              disabled={loading || otpSending}
               whileHover={{ scale: 1.02, boxShadow: '0 12px 35px rgba(0,75,99,0.35)' }}
               whileTap={{ scale: 0.98 }}
               variants={itemVariants}
@@ -1157,6 +1157,9 @@ function RegisterScreen() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [error, setError] = useState('');
   const [registerSuccess, setRegisterSuccess] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const passwordsMatch = password && confirmPass && password === confirmPass;
@@ -1168,11 +1171,61 @@ function RegisterScreen() {
     if (!name.trim() || !phone.trim() || !password.trim()) { setError(t('mobile.register.errorFillFields')); return; }
     if (password !== confirmPass) { setError(t('mobile.register.errorPasswordMismatch')); return; }
     if (!agreeTerms) { setError(t('mobile.register.errorAgreeTerms')); return; }
-    const success = await register(name.trim(), phone.trim(), password, email.trim() || undefined);
+
+    if (!otpSent) {
+      setOtpSending(true);
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'send-otp', phone: phone.trim() }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(data.error || (language === 'ar' ? 'تعذر إرسال رمز التحقق' : 'Could not send verification code'));
+          return;
+        }
+        setOtpSent(true);
+      } catch {
+        setError(language === 'ar' ? 'تعذر الاتصال بخدمة الرسائل' : 'Could not connect to SMS service');
+      } finally {
+        setOtpSending(false);
+      }
+      return;
+    }
+
+    if (!/^\\d{4,10}$/.test(otpCode.trim())) {
+      setError(language === 'ar' ? 'أدخل رمز التحقق المرسل عبر SMS' : 'Enter the SMS verification code');
+      return;
+    }
+    const success = await register(name.trim(), phone.trim(), password, otpCode.trim(), email.trim() || undefined);
     if (success) {
       setRegisterSuccess(true);
     } else {
-      setError(t('mobile.register.errorRegistration'));
+      setError(language === 'ar' ? 'رمز التحقق غير صحيح أو منتهي الصلاحية، أو تعذر إنشاء الحساب' : 'The code is invalid or expired, or registration failed');
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (otpSending || loading) return;
+    setError('');
+    setOtpSending(true);
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send-otp', phone: phone.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data.error || (language === 'ar' ? 'تعذر إعادة إرسال الرمز' : 'Could not resend code'));
+      } else {
+        setOtpCode('');
+      }
+    } catch {
+      setError(language === 'ar' ? 'تعذر الاتصال بخدمة الرسائل' : 'Could not connect to SMS service');
+    } finally {
+      setOtpSending(false);
     }
   };
 
@@ -1397,6 +1450,31 @@ function RegisterScreen() {
             </div>
           </motion.div>
 
+          {otpSent && (
+            <motion.div variants={itemVariants} className="space-y-2">
+              <label htmlFor="mobile-register-otp" className="block text-sm font-bold text-gray-700 dark:text-gray-300">
+                {language === 'ar' ? 'رمز التحقق عبر SMS' : 'SMS verification code'}
+              </label>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {language === 'ar' ? 'أدخل الرمز المرسل إلى هاتفك. تنتهي صلاحيته خلال خمس دقائق.' : 'Enter the code sent to your phone. It expires in five minutes.'}
+              </p>
+              <input
+                id="mobile-register-otp"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                dir="ltr"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\\D/g, '').slice(0, 10))}
+                placeholder={language === 'ar' ? 'رمز التحقق' : 'Verification code'}
+                className="w-full px-4 py-3 rounded-2xl border-2 border-[#CBD5E1] dark:border-[#1E2A42] dark:bg-[#0B1120]/80 dark:text-gray-100 text-center tracking-[0.3em] outline-none focus:border-[#00A8CC]"
+              />
+              <button type="button" onClick={handleResendOtp} disabled={otpSending || loading} className="text-xs font-semibold text-[#006B8A] dark:text-[#00A8CC] disabled:opacity-50">
+                {otpSending ? (language === 'ar' ? 'جارٍ الإرسال...' : 'Sending...') : (language === 'ar' ? 'إعادة إرسال الرمز' : 'Resend code')}
+              </button>
+            </motion.div>
+          )}
+
           {/* Email — Mail icon badge, optional label */}
           <motion.div variants={itemVariants}>
             <label className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
@@ -1591,7 +1669,7 @@ function RegisterScreen() {
                 </>
               ) : (
                 <>
-                  {t('mobile.register.createButton')}
+                  {otpSent ? (language === 'ar' ? 'تحقق وأنشئ الحساب' : 'Verify & Create Account') : (otpSending ? (language === 'ar' ? 'جارٍ إرسال الرمز...' : 'Sending code...') : (language === 'ar' ? 'إرسال رمز التحقق' : 'Send verification code'))}
                   {direction === 'rtl' ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
                 </>
               )}
