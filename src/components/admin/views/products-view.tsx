@@ -455,7 +455,6 @@ export function ProductFormDialog({
         price: String(product.price || ''),
         comparePrice: String(product.comparePrice || ''),
         costPrice: '',
-        stock: String(product.stock || ''),
         weight: '',
         isActive: product.isActive,
         isFeatured: product.isFeatured || false,
@@ -469,7 +468,7 @@ export function ProductFormDialog({
     return {
       nameAr: '', nameEn: '', descriptionAr: '', descriptionEn: '',
       categoryId: '', sku: '', price: '', comparePrice: '', costPrice: '',
-      stock: '', weight: '', isActive: true, isFeatured: false,
+      weight: '', isActive: true, isFeatured: false,
       badges: [] as string[],
       images: [] as string[],
       mainImage: '',
@@ -757,18 +756,6 @@ export function ProductFormDialog({
                   onChange={(e) => setForm({ ...form, comparePrice: e.target.value })}
                   style={inputStyle}
                   placeholder="0.00"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium" style={labelStyle}>
-                  {t('admin.stockLabel')}
-                </label>
-                <Input
-                  type="number"
-                  value={form.stock}
-                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                  style={inputStyle}
-                  placeholder="0"
                 />
               </div>
               <div className="flex items-center gap-4 sm:col-span-2 pt-2">
@@ -1134,7 +1121,7 @@ export function ProductFormDialog({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={isPending || !form.nameAr || !form.nameEn || !form.sku || !form.price || !form.stock}
+            disabled={isPending || !form.nameAr || !form.nameEn || !form.sku || !form.price}
             style={{ backgroundColor: COLORS.active, color: '#fff' }}
           >
             {isPending ? t('common.loading') : isEdit ? t('common.save') : t('common.submit')}
