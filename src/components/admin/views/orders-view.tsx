@@ -139,12 +139,7 @@ export function OrdersView() {
   };
 
   // Status transition map
-  const statusTransitions: Record<string, { next: string; labelAr: string; labelEn: string; color: string; isShip?: boolean }[]> = {
-    pending: [{ next: 'confirmed', labelAr: 'تأكيد', labelEn: 'Confirm', color: COLORS.active }],
-    confirmed: [{ next: 'processing', labelAr: 'معالجة', labelEn: 'Process', color: COLORS.purple }],
-    processing: [{ next: 'shipped', labelAr: 'شحن', labelEn: 'Ship', color: '#A855F7', isShip: true }],
-    shipped: [{ next: 'delivered', labelAr: 'توصيل', labelEn: 'Deliver', color: COLORS.success }],
-  };
+  const statusTransitions: Record<string, { next: string; labelAr: string; labelEn: string; color: string; isShip?: boolean }[]> = {};
 
   return (
     <div className="space-y-4">
@@ -449,7 +444,7 @@ export function OrdersView() {
                             )}
 
                             {/* Status Action Buttons */}
-                            {order.status !== 'delivered' && order.status !== 'cancelled' && (
+                            {order.status === 'pending' && (
                               <div className="mt-3 flex items-center gap-2 flex-wrap">
                                 <span className="text-xs ms-2" style={{ color: COLORS.muted }}>
                                   {t('admin.updateStatusLabel')}:
