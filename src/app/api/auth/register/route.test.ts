@@ -21,9 +21,9 @@ vi.mock('@/lib/auth-utils', () => ({
 vi.mock('@/lib/resala/client', () => ({
   createResalaPin: mockCreateResalaPin,
   normalizeLibyanMobile: (phone: string) => {
-    const value = phone.replace(/[\\s()-]/g, '').replace(/^\\+/, '');
-    if (/^09[1-4]\\d{7}$/.test(value)) return '218' + value.slice(1);
-    if (/^2189[1-4]\\d{7}$/.test(value)) return value;
+    const value = phone.replace(/[\s()-]/g, '').replace(/^\+/, '');
+    if (/^09[1-4]\d{7}$/.test(value)) return '218' + value.slice(1);
+    if (/^2189[1-4]\d{7}$/.test(value)) return value;
     return null;
   },
 }));
