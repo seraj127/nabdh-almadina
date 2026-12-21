@@ -136,7 +136,7 @@ export function OrderTrackingDialog() {
 
   const currency = t('product.currency');
 
-  const canCancel = order?.status === 'pending' || order?.status === 'confirmed';
+  const canCancel = order?.status === 'pending';
 
   const handleCancelOrder = async () => {
     if (!order) return;
