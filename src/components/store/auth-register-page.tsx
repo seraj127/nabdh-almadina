@@ -349,7 +349,12 @@ export function AuthRegisterPage() {
                     type="tel"
                     value={form.phone}
                     onChange={(e) => {
-                      setForm({ ...form, phone: e.target.value });
+                      const nextPhone = e.target.value;
+                      if (nextPhone !== form.phone && otpSent) {
+                        setOtpSent(false);
+                        setOtpCode('');
+                      }
+                      setForm({ ...form, phone: nextPhone });
                       if (errors.phone) setErrors({ ...errors, phone: undefined });
                     }}
                     placeholder="09XX XXX XXX"
