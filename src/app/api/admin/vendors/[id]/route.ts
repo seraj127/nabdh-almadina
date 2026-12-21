@@ -112,7 +112,7 @@ export async function PATCH(
         return NextResponse.json({ error: `${field} must be a non-empty string of at most ${maxLength} characters`, code: 'INVALID_VENDOR_FIELD' }, { status: 400 });
       }
     }
-    if (email !== undefined && email !== null && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email as string)) {
+    if (email !== undefined && email !== null && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email as string)) {
       return NextResponse.json({ error: 'Invalid email address', code: 'INVALID_VENDOR_EMAIL' }, { status: 400 });
     }
     if (isActive !== undefined && typeof isActive !== 'boolean') {
