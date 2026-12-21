@@ -262,10 +262,10 @@ export async function PATCH(request: NextRequest) {
     if (updateData.nameEn !== undefined && (typeof updateData.nameEn !== 'string' || !updateData.nameEn.trim())) {
       return NextResponse.json({ error: 'nameEn must be a non-empty string', code: 'INVALID_CATEGORY_NAME' }, { status: 400 });
     }
-    if (updateData.slug !== undefined && (typeof updateData.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(updateData.slug))) {
+    if (updateData.slug !== undefined && (typeof updateData.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(updateData.slug)))) {
       return NextResponse.json({ error: 'Invalid category slug', code: 'INVALID_CATEGORY_SLUG' }, { status: 400 });
     }
-    if (updateData.sortOrder !== undefined && (!Number.isSafeInteger(updateData.sortOrder) || Number(updateData.sortOrder) < 0)) {
+    if (updateData.sortOrder !== undefined && (!Number.isSafeInteger(Number(updateData.sortOrder)) || Number(updateData.sortOrder) < 0)) {
       return NextResponse.json({ error: 'sortOrder must be a non-negative integer', code: 'INVALID_SORT_ORDER' }, { status: 400 });
     }
     if (updateData.isActive !== undefined && typeof updateData.isActive !== 'boolean') {
