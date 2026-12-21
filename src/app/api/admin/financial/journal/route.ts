@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -231,7 +231,7 @@ export async function POST(request: NextRequest) {
     const entryNumber = await generateEntryNumber();
 
     // Get admin user ID from header if available
-    const createdBy = request.headers.get('x-user-id') || null;
+    const createdBy = (await getAdminActorId(request)) || null;
 
     // Create the journal entry with all lines in a transaction
     const entry = await db.journalEntry.create({
@@ -438,7 +438,7 @@ export async function PATCH(request: NextRequest) {
       });
 
       // Create AuditLog entry
-      const userId = request.headers.get('x-user-id');
+      const userId = await getAdminActorId(request);
       await db.auditLog.create({
         data: {
           userId,
@@ -513,7 +513,7 @@ export async function PATCH(request: NextRequest) {
       });
 
       // Create AuditLog entry
-      const userId = request.headers.get('x-user-id');
+      const userId = await getAdminActorId(request);
       await db.auditLog.create({
         data: {
           userId,
@@ -556,7 +556,7 @@ export async function PATCH(request: NextRequest) {
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    const userId = await getAdminActorId(request);
     const changedFields = Object.keys(updateData).join(', ');
     await db.auditLog.create({
       data: {
@@ -624,7 +624,7 @@ export async function DELETE(request: NextRequest) {
     // Delete entry (lines will cascade)
     await db.journalEntry.delete({ where: { id } });
 
-    const userId = request.headers.get('x-user-id');
+    const userId = await getAdminActorId(request);
     await db.auditLog.create({
       data: {
         userId,
