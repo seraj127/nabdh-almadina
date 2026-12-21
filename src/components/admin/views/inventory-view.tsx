@@ -425,10 +425,11 @@ export function InventoryView() {
                   {CREATE_MOVEMENT_TYPES.map((key) => {
                     const val = MOVEMENT_TYPE_CONFIG[key];
                     return (
-                    <SelectItem key={key} value={key} style={{ color: COLORS.text }}>
-                      {t(val.labelKey)}
-                    </SelectItem>
-                  ))}
+                      <SelectItem key={key} value={key} style={{ color: COLORS.text }}>
+                        {t(val.labelKey)}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
