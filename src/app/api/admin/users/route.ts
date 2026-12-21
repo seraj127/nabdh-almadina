@@ -149,7 +149,7 @@ export async function PATCH(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (email !== undefined && email !== null && (typeof email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+    if (email !== undefined && email !== null && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
       return NextResponse.json(
         { error: 'A valid email address is required', code: 'INVALID_EMAIL' },
         { status: 400 }
