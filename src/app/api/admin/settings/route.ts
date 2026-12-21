@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireAdmin } from '@/lib/auth-utils';
-import { verifySessionToken } from '@/lib/jwt-session';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -49,42 +48,33 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Extract userId from JWT token for audit logging
-    const token = request.cookies.get('admin_session')?.value;
-    let userId: string | undefined;
-    if (token) {
-      const payload = await verifySessionToken(token);
-      if (payload) {
-        userId = payload.userId;
-      }
-    }
-
     const keys = Object.keys(settings);
+    const userId = await getAdminActorId(request);
 
-    // Upsert each key-value pair
-    const operations = keys.map((key) =>
-      db.storeSetting.upsert({
-        where: { key },
-        create: {
-          key,
-          value: JSON.stringify(settings[key]),
+    // Apply every setting and its audit event atomically. A partial upsert
+    // must never be reported as a completed settings change.
+    await db.$transaction(async (tx) => {
+      await Promise.all(keys.map((key) =>
+        tx.storeSetting.upsert({
+          where: { key },
+          create: {
+            key,
+            value: JSON.stringify(settings[key]),
+          },
+          update: {
+            value: JSON.stringify(settings[key]),
+          },
+        })
+      ));
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'UPDATE_SETTINGS',
+          entity: 'StoreSetting',
+          details: `Updated store settings: ${keys.join(', ')}`,
         },
-        update: {
-          value: JSON.stringify(settings[key]),
-        },
-      })
-    );
-
-    await Promise.all(operations);
-
-    // Create AuditLog entry
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'UPDATE_SETTINGS',
-        entity: 'StoreSetting',
-        details: `Updated store settings: ${keys.join(', ')}`,
-      },
+      });
     });
 
     // Return the updated settings map
