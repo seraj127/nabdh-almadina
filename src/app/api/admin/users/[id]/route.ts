@@ -143,7 +143,7 @@ export async function PATCH(
     if (hasWalletAdjustment) {
       const { type, amount, description } = payload.walletAdjustment as Record<string, unknown>;
 
-      if (!type || !VALID_WALLET_TYPES.includes(type)) {
+      if (typeof type !== 'string' || !VALID_WALLET_TYPES.includes(type as typeof VALID_WALLET_TYPES[number])) {
         return NextResponse.json(
           { error: `Invalid wallet adjustment type. Must be one of: ${VALID_WALLET_TYPES.join(', ')}` },
           { status: 400 }
@@ -157,11 +157,16 @@ export async function PATCH(
         );
       }
 
+      const walletType = type as typeof VALID_WALLET_TYPES[number];
+      if (description !== undefined && (typeof description !== 'string' || description.length > 500)) {
+        return NextResponse.json({ error: 'description must be a string of at most 500 characters' }, { status: 400 });
+      }
+
       // Calculate new balance
       let newBalance = Number(existingUser.walletBalance);
-      if (type === 'deposit' || type === 'adjustment') {
+      if (walletType === 'deposit' || walletType === 'adjustment') {
         newBalance += amount;
-      } else if (type === 'withdrawal') {
+      } else if (walletType === 'withdrawal') {
         if (newBalance < amount) {
           return NextResponse.json(
             { error: 'Insufficient wallet balance for withdrawal' },
@@ -177,7 +182,7 @@ export async function PATCH(
         const balanceChange = await tx.user.updateMany({
           where: { id, walletBalance: existingUser.walletBalance },
           data: {
-            walletBalance: type === 'withdrawal'
+            walletBalance: walletType === 'withdrawal'
               ? { decrement: amount }
               : { increment: amount },
           },
@@ -192,10 +197,10 @@ export async function PATCH(
         await tx.walletTransaction.create({
           data: {
             userId: id,
-            type,
-            amount: type === 'withdrawal' ? -amount : amount,
+            type: walletType,
+            amount: walletType === 'withdrawal' ? -amount : amount,
             currency: 'LYD',
-            description: description || `Admin ${type} of ${amount} LYD`,
+            description: typeof description === 'string' && description.trim() ? description.trim() : `Admin ${walletType} of ${amount} LYD`,
             status: 'completed',
           },
         });
@@ -206,7 +211,7 @@ export async function PATCH(
             action: 'WALLET_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, amount, description, newBalance: Number(user.walletBalance) }),
+            details: JSON.stringify({ type: walletType, amount, description, newBalance: Number(user.walletBalance) }),
           },
         });
 
@@ -225,7 +230,7 @@ export async function PATCH(
     if (hasLoyaltyAdjustment) {
       const { type, points, description } = payload.loyaltyAdjustment as Record<string, unknown>;
 
-      if (!type || !VALID_LOYALTY_TYPES.includes(type)) {
+      if (typeof type !== 'string' || !VALID_LOYALTY_TYPES.includes(type as typeof VALID_LOYALTY_TYPES[number])) {
         return NextResponse.json(
           { error: `Invalid loyalty adjustment type. Must be one of: ${VALID_LOYALTY_TYPES.join(', ')}` },
           { status: 400 }
@@ -239,7 +244,11 @@ export async function PATCH(
         );
       }
 
-      const isDeduction = type === 'redeem' || type === 'expire';
+      const loyaltyType = type as typeof VALID_LOYALTY_TYPES[number];
+      if (description !== undefined && (typeof description !== 'string' || description.length > 500)) {
+        return NextResponse.json({ error: 'description must be a string of at most 500 characters' }, { status: 400 });
+      }
+      const isDeduction = loyaltyType === 'redeem' || loyaltyType === 'expire';
       if (!isDeduction && existingUser.loyaltyPoints > 2_147_483_647 - points) {
         return NextResponse.json(
           { error: 'The resulting loyalty point balance exceeds the supported limit' },
@@ -277,9 +286,9 @@ export async function PATCH(
         await tx.loyaltyTransaction.create({
           data: {
             userId: id,
-            type,
+            type: loyaltyType,
             points: isDeduction ? -points : points,
-            description: description || `Admin ${type} of ${points} points`,
+            description: typeof description === 'string' && description.trim() ? description.trim() : `Admin ${loyaltyType} of ${points} points`,
           },
         });
 
@@ -289,7 +298,7 @@ export async function PATCH(
             action: 'LOYALTY_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, points, description, newPoints: user.loyaltyPoints }),
+            details: JSON.stringify({ type: loyaltyType, points, description, newPoints: user.loyaltyPoints }),
           },
         });
 
@@ -313,14 +322,14 @@ export async function PATCH(
       if (name !== null && (typeof name !== 'string' || !name.trim() || name.length > 200)) {
         return NextResponse.json({ error: 'name must be null or a non-empty string of at most 200 characters', code: 'INVALID_USER_NAME' }, { status: 400 });
       }
-      updateData.name = name === null ? null : name.trim();
+      updateData.name = name === null ? null : (name as string).trim();
       changes.push('name');
     }
     if (email !== undefined) {
       if (email !== null && (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
         return NextResponse.json({ error: 'email must be null or a valid email address', code: 'INVALID_USER_EMAIL' }, { status: 400 });
       }
-      updateData.email = email === null ? null : email.trim().toLowerCase();
+      updateData.email = email === null ? null : (email as string).trim().toLowerCase();
       changes.push('email');
     }
     if (role !== undefined) {
@@ -330,7 +339,7 @@ export async function PATCH(
           { status: 400 }
         );
       }
-      updateData.role = role;
+      updateData.role = role as typeof VALID_ROLES[number];
       changes.push(`role: ${role}`);
     }
     if (loyaltyTier !== undefined) {
@@ -340,7 +349,7 @@ export async function PATCH(
           { status: 400 }
         );
       }
-      updateData.loyaltyTier = loyaltyTier;
+      updateData.loyaltyTier = loyaltyTier as typeof VALID_LOYALTY_TIERS[number];
       changes.push(`loyaltyTier: ${loyaltyTier}`);
     }
     if (isActive !== undefined) {
