@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
-import { randomInt } from 'crypto'
+import { createResalaPin } from '@/lib/resala/client'
 
 export const dynamic = "force-dynamic";
 
@@ -44,11 +44,6 @@ function clearVerifyAttempts(phone: string) {
   verifyAttempts.delete(phone)
 }
 
-// ─── Generate a 6-digit OTP code ────────────────────────────────────────
-function generateOTP(): string {
-  return String(randomInt(100000, 1_000_000))
-}
-
 // ═══════════════════════════════════════════════════════════════════════
 // POST /api/auth/forgot-password
 //
@@ -65,15 +60,6 @@ export async function POST(request: NextRequest) {
 
     // ─── Action: Send OTP ──────────────────────────────────────────────
     if (action === 'send') {
-      // No SMS provider is configured in this repository. Never claim that
-      // a production OTP was sent when it was only written to the database.
-      if (process.env.NODE_ENV !== 'development') {
-        return NextResponse.json(
-          { success: false, error: 'خدمة إرسال رمز التحقق غير متاحة حالياً', code: 'OTP_DELIVERY_UNAVAILABLE' },
-          { status: 503 }
-        )
-      }
-
       if (!phone || phone.trim().length === 0) {
         return NextResponse.json(
           { success: false, error: 'Phone number is required' },
@@ -104,37 +90,40 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // Delete any existing unverified OTPs for this phone
+      // Ask Resala to create and send the PIN first. Never return the PIN to the client.
+      // Persist only a bcrypt hash after the provider confirms acceptance.
+      let providerPin: string;
+      try {
+        const sent = await createResalaPin(normalizedPhone, { serviceName: 'nabdh-password-reset' });
+        providerPin = sent.pin;
+      } catch (error) {
+        // A provider timeout may mean the SMS was delivered. Do not retry automatically.
+        console.error('[OTP] Resala delivery failed; automatic retry suppressed');
+        return NextResponse.json(
+          { success: false, error: 'تعذر تأكيد إرسال رمز التحقق. يرجى المحاولة لاحقاً', code: 'OTP_DELIVERY_FAILED' },
+          { status: 503 }
+        );
+      }
+
+      const hashedPin = await bcrypt.hash(providerPin, 10);
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
       await db.oTPVerification.deleteMany({
         where: { phone: normalizedPhone, verified: false },
-      })
-
-      // Generate new OTP
-      const otpCode = generateOTP()
-      const expiresAt = new Date(Date.now() + 5 * 60 * 1000) // 5 minutes
-
+      });
       await db.oTPVerification.create({
         data: {
           phone: normalizedPhone,
-          code: otpCode,
+          code: hashedPin,
           verified: false,
           expiresAt,
         },
-      })
+      });
 
-      // In production: send OTP via SMS gateway here
-      // For demo: return the code so the frontend can display it
-      const isDev = process.env.NODE_ENV === 'development'
-      const response: Record<string, unknown> = {
+      return NextResponse.json({
         success: true,
         message: 'Verification code sent successfully',
-      }
-      // Only include code in development mode for testing
-      if (isDev) {
-        response.demoCode = otpCode
-      }
-
-      return NextResponse.json(response)
+      })
     }
 
     // ─── Action: Verify OTP ────────────────────────────────────────────
@@ -157,29 +146,33 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // First: try unverified OTP (normal flow)
-      let otpRecord = await db.oTPVerification.findFirst({
+      if (typeof code !== 'string' || !/^\\d{4,10}$/.test(code)) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid or expired verification code' },
+          { status: 401 }
+        )
+      }
+
+      const candidates = await db.oTPVerification.findMany({
         where: {
           phone: normalizedPhone,
-          code,
-          verified: false,
           expiresAt: { gt: new Date() },
+          OR: [
+            { verified: false },
+            { verified: true, createdAt: { gt: new Date(Date.now() - 10 * 60 * 1000) } },
+          ],
         },
         orderBy: { createdAt: 'desc' },
+        take: 10,
       })
-
-      // If not found, also accept already-verified OTP within 10 min
-      // (handles double-submit / page refresh gracefully)
-      if (!otpRecord) {
-        otpRecord = await db.oTPVerification.findFirst({
-          where: {
-            phone: normalizedPhone,
-            code,
-            verified: true,
-            createdAt: { gt: new Date(Date.now() - 10 * 60 * 1000) },
-          },
-          orderBy: { createdAt: 'desc' },
-        })
+      let otpRecord = null;
+      for (const candidate of candidates) {
+        // bcrypt hashes are used for all newly issued PINs. The equality branch
+        // permits short-lived legacy records created before this deployment.
+        const matches = candidate.code.startsWith('$2')
+          ? await bcrypt.compare(code, candidate.code)
+          : code === candidate.code;
+        if (matches) { otpRecord = candidate; break; }
       }
 
       if (!otpRecord) {
@@ -231,16 +224,31 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // Check if OTP was verified
-      const otpRecord = await db.oTPVerification.findFirst({
+      if (typeof code !== 'string' || !/^\\d{4,10}$/.test(code)) {
+        return NextResponse.json(
+          { success: false, error: 'Verification required. Please verify your code first.' },
+          { status: 401 }
+        )
+      }
+
+      // Check the submitted PIN against recent verified hashes; do not query by
+      // plaintext PIN because newly stored OTP values are bcrypt hashes.
+      const resetCandidates = await db.oTPVerification.findMany({
         where: {
           phone: normalizedPhone,
-          code,
           verified: true,
-          expiresAt: { gt: new Date() }, // The original OTP expiry is never extended by verification
+          expiresAt: { gt: new Date() },
         },
         orderBy: { createdAt: 'desc' },
+        take: 10,
       })
+      let otpRecord = null;
+      for (const candidate of resetCandidates) {
+        const matches = candidate.code.startsWith('$2')
+          ? await bcrypt.compare(code, candidate.code)
+          : code === candidate.code;
+        if (matches) { otpRecord = candidate; break; }
+      }
 
       if (!otpRecord) {
         return NextResponse.json(
@@ -269,7 +277,7 @@ export async function POST(request: NextRequest) {
           where: {
             id: otpRecord.id,
             phone: normalizedPhone,
-            code,
+            code: otpRecord.code,
             verified: true,
             expiresAt: { gt: new Date() },
           },
