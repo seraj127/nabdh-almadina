@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -107,7 +107,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const { id, name, email, isActive, role, loyaltyTier } = body;
 
-    if (!id) {
+    if (typeof id !== 'string' || !id.trim()) {
       return NextResponse.json(
         { error: 'User ID is required' },
         { status: 400 }
@@ -123,29 +123,84 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Build update data — only include fields that are provided
-    const data: any = {};
+    const validRoles = ['customer', 'admin', 'vendor', 'driver'];
+    const validLoyaltyTiers = ['bronze', 'silver', 'gold', 'platinum'];
+    if (role !== undefined && (typeof role !== 'string' || !validRoles.includes(role))) {
+      return NextResponse.json(
+        { error: 'Invalid user role', code: 'INVALID_USER_ROLE' },
+        { status: 400 }
+      );
+    }
+    if (loyaltyTier !== undefined && (typeof loyaltyTier !== 'string' || !validLoyaltyTiers.includes(loyaltyTier))) {
+      return NextResponse.json(
+        { error: 'Invalid loyalty tier', code: 'INVALID_LOYALTY_TIER' },
+        { status: 400 }
+      );
+    }
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      return NextResponse.json(
+        { error: 'isActive must be a boolean', code: 'INVALID_IS_ACTIVE' },
+        { status: 400 }
+      );
+    }
+    if (name !== undefined && name !== null && typeof name !== 'string') {
+      return NextResponse.json(
+        { error: 'Name must be a string or null', code: 'INVALID_NAME' },
+        { status: 400 }
+      );
+    }
+    if (email !== undefined && email !== null && (typeof email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) {
+      return NextResponse.json(
+        { error: 'A valid email address is required', code: 'INVALID_EMAIL' },
+        { status: 400 }
+      );
+    }
+
+    // Build update data — only include fields that are provided.
+    const data: Record<string, unknown> = {};
     if (name !== undefined) data.name = name;
     if (email !== undefined) data.email = email;
     if (isActive !== undefined) data.isActive = isActive;
     if (role !== undefined) data.role = role;
     if (loyaltyTier !== undefined) data.loyaltyTier = loyaltyTier;
 
-    const user = await db.user.update({
-      where: { id },
-      data,
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        email: true,
-        role: true,
-        loyaltyTier: true,
-        loyaltyPoints: true,
-        walletBalance: true,
-        isActive: true,
-        createdAt: true,
-      },
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json(
+        { error: 'No supported user fields were provided', code: 'EMPTY_USER_UPDATE' },
+        { status: 400 }
+      );
+    }
+
+    const actorId = await getAdminActorId(request);
+    const user = await db.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          role: true,
+          loyaltyTier: true,
+          loyaltyPoints: true,
+          walletBalance: true,
+          isActive: true,
+          createdAt: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_USER',
+          entity: 'User',
+          entityId: id,
+          details: `Updated user fields: ${Object.keys(data).join(', ')}`,
+        },
+      });
+
+      return updatedUser;
     });
 
     return NextResponse.json({ user: serializeDecimal(user) });
