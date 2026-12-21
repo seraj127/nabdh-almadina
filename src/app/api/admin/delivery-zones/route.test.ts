@@ -6,12 +6,20 @@ vi.mock('@/lib/auth-utils', () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock('@/lib/db', () => ({ db: {} }));
 vi.mock('@/lib/serialize', () => ({ serializeDecimal: (value: unknown) => value }));
 
-import { POST, PATCH, DELETE } from './route';
+import { GET, POST, PATCH, DELETE } from './route';
 
 describe('admin delivery-zone policy lock', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.requireAdmin.mockResolvedValue(null);
+  });
+
+  it('lists only the three approved delivery options, not legacy database rows', async () => {
+    const response = await GET(new NextRequest('http://localhost/api/admin/delivery-zones'));
+    const payload = await response.json();
+    expect(response.status).toBe(200);
+    expect(payload.zones).toHaveLength(3);
+    expect(payload.zones.map((zone: { area: string }) => zone.area).sort()).toEqual(['', 'جنزور', 'تاجوراء']);
   });
 
   it.each(['POST', 'PATCH', 'DELETE'])('rejects %s mutation while policy is fixed', async (method) => {
