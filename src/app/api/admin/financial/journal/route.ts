@@ -247,7 +247,7 @@ export async function POST(request: NextRequest) {
     const accountIds = body.lines.map((line: { accountId: string }) => line.accountId);
     const accounts = await db.ledgerAccount.findMany({
       where: { id: { in: accountIds } },
-      select: { id: true },
+      select: { id: true, isActive: true },
     });
 
     const foundIds = new Set(accounts.map((a) => a.id));
@@ -256,6 +256,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: `Account(s) not found: ${missingIds.join(', ')}` },
         { status: 400 }
+      );
+    }
+
+    const inactiveIds = [...new Set(accountIds.filter((id: string) =>
+      accounts.some((account) => account.id === id && !account.isActive)
+    ))];
+    if (inactiveIds.length > 0) {
+      return NextResponse.json(
+        { error: `Inactive ledger account(s) cannot be used: ${inactiveIds.join(', ')}`, code: 'JOURNAL_ACCOUNT_INACTIVE' },
+        { status: 409 }
       );
     }
 
@@ -440,6 +450,7 @@ export async function PATCH(request: NextRequest) {
                     nameAr: true,
                     nameEn: true,
                     type: true,
+                    isActive: true,
                   },
                 },
               },
@@ -448,15 +459,13 @@ export async function PATCH(request: NextRequest) {
         });
         if (!entry) throw new Error('JOURNAL_ENTRY_NOT_FOUND');
 
-        // Update each account's balance
-        // Debit increases asset/expense accounts, decreases liability/equity/revenue
-        // Credit decreases asset/expense accounts, increases liability/equity/revenue
-        for (const line of existing.lines) {
-          const account = await tx.ledgerAccount.findUnique({
-            where: { id: line.accountId },
-          });
-
-          if (!account) continue;
+        // Update balances from the transaction's own snapshot. Inactive accounts
+        // cannot be posted to, even if they were deactivated after draft creation.
+        for (const line of entry.lines) {
+          const account = line.account;
+          if (!account || !account.isActive) {
+            throw new Error('JOURNAL_ACCOUNT_INACTIVE');
+          }
 
           const debitAmount = Number(line.debit);
           const creditAmount = Number(line.credit);
@@ -471,10 +480,13 @@ export async function PATCH(request: NextRequest) {
             balanceChange = creditAmount - debitAmount;
           }
 
-          await tx.ledgerAccount.update({
-            where: { id: line.accountId },
+          const balanceUpdate = await tx.ledgerAccount.updateMany({
+            where: { id: line.accountId, isActive: true },
             data: { balance: { increment: balanceChange } },
           });
+          if (balanceUpdate.count !== 1) {
+            throw new Error('JOURNAL_ACCOUNT_INACTIVE');
+          }
         }
 
         await tx.auditLog.create({
@@ -526,13 +538,10 @@ export async function PATCH(request: NextRequest) {
         });
         if (!entry) throw new Error('JOURNAL_ENTRY_NOT_FOUND');
 
-        // Reverse each account's balance (opposite of posting)
-        for (const line of existing.lines) {
-          const account = await tx.ledgerAccount.findUnique({
-            where: { id: line.accountId },
-          });
-
-          if (!account) continue;
+        // Reverse the exact account balances used by the posted entry.
+        for (const line of entry.lines) {
+          const account = line.account;
+          if (!account) throw new Error('JOURNAL_ACCOUNT_NOT_FOUND');
 
           const debitAmount = Number(line.debit);
           const creditAmount = Number(line.credit);
@@ -619,6 +628,12 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(entry));
   } catch (error) {
+    if (error instanceof Error && error.message === 'JOURNAL_ACCOUNT_INACTIVE') {
+      return NextResponse.json(
+        { error: 'لا يمكن ترحيل القيد لوجود حساب محاسبي غير نشط.', code: 'JOURNAL_ACCOUNT_INACTIVE' },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === 'JOURNAL_ENTRY_STATE_CONFLICT') {
       return NextResponse.json(
         { error: 'تغيرت حالة القيد بواسطة عملية أخرى؛ لم تُكرر حركة الأرصدة.', code: 'JOURNAL_ENTRY_STATE_CONFLICT' },
