@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +71,24 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
+    // New products start with zero available stock. Initial stock must be
+    // recorded through inventory movements after physical receipt.
+    for (const field of ['stock', 'reservedStock'] as const) {
+      if (body[field] !== undefined && body[field] !== 0) {
+        return NextResponse.json(
+          { error: 'Initial stock must be zero; use inventory management after receiving goods', code: 'INVENTORY_RECEIPT_REQUIRED' },
+          { status: 400 }
+        );
+      }
+    }
+    const price = Number(body.price);
+    if (!Number.isFinite(price) || price < 0) {
+      return NextResponse.json(
+        { error: 'Price must be a finite non-negative number', code: 'INVALID_PRODUCT_PRICE' },
+        { status: 400 }
+      );
+    }
+
     // Generate SKU if not provided
     if (!body.sku) {
       const randomNum = Math.floor(10000 + Math.random() * 90000);
@@ -84,43 +102,51 @@ export async function POST(request: NextRequest) {
       body.sku = `PRD-${randomNum}`;
     }
 
-    // Parse images to JSON string if array provided
-    if (Array.isArray(body.images)) {
-      body.images = JSON.stringify(body.images);
-    }
+    if (Array.isArray(body.images)) body.images = JSON.stringify(body.images);
+    if (Array.isArray(body.badges)) body.badges = JSON.stringify(body.badges);
 
-    // Parse badges to JSON string if array provided
-    if (Array.isArray(body.badges)) {
-      body.badges = JSON.stringify(body.badges);
-    }
+    const actorId = await getAdminActorId(request);
+    const product = await db.$transaction(async (tx) => {
+      const createdProduct = await tx.product.create({
+        data: {
+          categoryId: body.categoryId,
+          vendorId: body.vendorId || null,
+          nameAr: body.nameAr,
+          nameEn: body.nameEn,
+          descriptionAr: body.descriptionAr || null,
+          descriptionEn: body.descriptionEn || null,
+          sku: body.sku,
+          price,
+          comparePrice: body.comparePrice || null,
+          costPrice: body.costPrice || null,
+          images: body.images || '[]',
+          mainImage: body.mainImage || null,
+          video: body.video || null,
+          stock: 0,
+          reservedStock: 0,
+          weight: body.weight || null,
+          dimensions: body.dimensions || null,
+          attributes: body.attributes || null,
+          badges: body.badges || null,
+          rating: body.rating ?? 0,
+          reviewCount: body.reviewCount ?? 0,
+          isActive: body.isActive ?? true,
+          isFeatured: body.isFeatured ?? false,
+        },
+        include: { category: true },
+      });
 
-    const product = await db.product.create({
-      data: {
-        categoryId: body.categoryId,
-        vendorId: body.vendorId || null,
-        nameAr: body.nameAr,
-        nameEn: body.nameEn,
-        descriptionAr: body.descriptionAr || null,
-        descriptionEn: body.descriptionEn || null,
-        sku: body.sku,
-        price: body.price,
-        comparePrice: body.comparePrice || null,
-        costPrice: body.costPrice || null,
-        images: body.images || '[]',
-        mainImage: body.mainImage || null,
-        video: body.video || null,
-        stock: body.stock ?? 0,
-        reservedStock: body.reservedStock ?? 0,
-        weight: body.weight || null,
-        dimensions: body.dimensions || null,
-        attributes: body.attributes || null,
-        badges: body.badges || null,
-        rating: body.rating ?? 0,
-        reviewCount: body.reviewCount ?? 0,
-        isActive: body.isActive ?? true,
-        isFeatured: body.isFeatured ?? false,
-      },
-      include: { category: true },
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'CREATE_PRODUCT',
+          entity: 'Product',
+          entityId: createdProduct.id,
+          details: 'Created product with zero initial stock',
+        },
+      });
+
+      return createdProduct;
     });
 
     return NextResponse.json(serializeDecimal(product), { status: 201 });
@@ -157,12 +183,42 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // Stock and reservations are exclusively managed by inventory/order
+    // workflows; direct product updates must never bypass stock CAS/movements.
+    if (fields.stock !== undefined || fields.reservedStock !== undefined) {
+      return NextResponse.json(
+        { error: 'Stock must be changed through inventory management', code: 'INVENTORY_ADJUSTMENT_REQUIRED' },
+        { status: 400 }
+      );
+    }
+
+    if (fields.price !== undefined) {
+      const value = Number(fields.price);
+      if (!Number.isFinite(value) || value < 0) {
+        return NextResponse.json(
+          { error: 'Price must be a finite non-negative number', code: 'INVALID_PRODUCT_PRICE' },
+          { status: 400 }
+        );
+      }
+    }
+    for (const field of ['comparePrice', 'costPrice'] as const) {
+      if (fields[field] !== undefined && fields[field] !== null && fields[field] !== '') {
+        const value = Number(fields[field]);
+        if (!Number.isFinite(value) || value < 0) {
+          return NextResponse.json(
+            { error: `${field} must be a finite non-negative number`, code: 'INVALID_PRODUCT_PRICE' },
+            { status: 400 }
+          );
+        }
+      }
+    }
+
     // Build update data - only update provided fields
     const updateData: Record<string, unknown> = {};
     const allowedFields = [
       'categoryId', 'vendorId', 'nameAr', 'nameEn', 'descriptionAr', 'descriptionEn',
       'sku', 'price', 'comparePrice', 'costPrice', 'mainImage', 'video',
-      'stock', 'reservedStock', 'weight', 'dimensions', 'attributes',
+      'weight', 'dimensions', 'attributes',
       'rating', 'reviewCount', 'isActive', 'isFeatured',
     ];
 
@@ -186,10 +242,32 @@ export async function PATCH(request: NextRequest) {
         : fields.badges;
     }
 
-    const product = await db.product.update({
-      where: { id },
-      data: updateData,
-      include: { category: true },
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json(
+        { error: 'No supported product fields were provided', code: 'EMPTY_PRODUCT_UPDATE' },
+        { status: 400 }
+      );
+    }
+
+    const actorId = await getAdminActorId(request);
+    const product = await db.$transaction(async (tx) => {
+      const updatedProduct = await tx.product.update({
+        where: { id },
+        data: updateData,
+        include: { category: true },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_PRODUCT',
+          entity: 'Product',
+          entityId: id,
+          details: `Updated product fields: ${Object.keys(updateData).join(', ')}`,
+        },
+      });
+
+      return updatedProduct;
     });
 
     return NextResponse.json(serializeDecimal(product));
@@ -226,9 +304,25 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await db.product.delete({ where: { id } });
+    const actorId = await getAdminActorId(request);
+    await db.$transaction(async (tx) => {
+      await tx.product.update({
+        where: { id },
+        data: { isActive: false },
+      });
 
-    return NextResponse.json({ success: true, message: 'Product deleted' });
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_PRODUCT',
+          entity: 'Product',
+          entityId: id,
+          details: `Deactivated product: ${existing.nameEn}`,
+        },
+      });
+    });
+
+    return NextResponse.json({ success: true, message: 'Product deactivated' });
   } catch (error) {
     console.error('[ADMIN_PRODUCTS_DELETE]', error);
     return NextResponse.json(
