@@ -63,21 +63,6 @@ export async function PUT(
     if (expiresAt !== undefined) updateData.expiresAt = new Date(expiresAt)
     if (isActive !== undefined) updateData.isActive = isActive
 
-    // Validate dates if both are being updated or one is being updated with existing
-    const finalStartsAt = updateData.startsAt
-      ? new Date(updateData.startsAt as string | Date)
-      : existing.startsAt
-    const finalExpiresAt = updateData.expiresAt
-      ? new Date(updateData.expiresAt as string | Date)
-      : existing.expiresAt
-
-    if (finalExpiresAt <= finalStartsAt) {
-      return NextResponse.json(
-        { error: 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البدء' },
-        { status: 400 }
-      )
-    }
-
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json({ error: 'No supported coupon fields were provided', code: 'EMPTY_COUPON_UPDATE' }, { status: 400 })
     }
