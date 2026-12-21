@@ -196,7 +196,10 @@ export async function createResalaPin(
 ): Promise<ResalaPinResponse> {
   const normalizedPhone = normalizeLibyanMobile(phone);
   if (!normalizedPhone) {
-    throw new TypeError('Phone must be a valid Libyan mobile (091/092/093/094)');
+    throw new ResalaApiError(422, {
+      type: 'InputValidation',
+      errors: { phone: ['Phone must be a valid Libyan mobile (091/092/093/094)'] },
+    });
   }
 
   return resalaRequest<ResalaPinResponse>('/pins', {
@@ -213,8 +216,8 @@ export async function createResalaPin(
 }
 
 /**
- * Sends a template only to valid Libyan numbers. Invalid rows are skipped locally,
- * so they cannot be charged. An all-invalid request is rejected before calling Resala.
+ * Sends template records to Resala. Valid numbers are canonicalized; invalid rows
+ * are intentionally retained so Resala can skip them and report invalid_numbers.
  */
 export async function sendResalaTemplate(
   options: SendTemplateOptions
@@ -222,14 +225,16 @@ export async function sendResalaTemplate(
   if (!options.smsTemplateId.trim()) throw new TypeError('smsTemplateId is required');
   if (options.records.length === 0) throw new TypeError('At least one template record is required');
 
-  const validRecords: ResalaTemplateRecord[] = [];
-  for (const record of options.records) {
+  const records = options.records.map((record) => {
     const phone = normalizeLibyanMobile(record.phone);
-    if (phone) validRecords.push({ ...record, phone });
-  }
+    return phone ? { ...record, phone } : { ...record };
+  });
 
-  if (validRecords.length === 0) {
-    throw new TypeError('No valid Libyan mobile numbers were supplied');
+  if (!records.some((record) => normalizeLibyanMobile(record.phone) !== null)) {
+    throw new ResalaApiError(400, {
+      type: 'BadRequest',
+      message: 'A template request must contain at least one valid Libyan mobile number',
+    });
   }
 
   return resalaRequest<ResalaTemplateResponse>('/messages/send-template', {
@@ -240,7 +245,7 @@ export async function sendResalaTemplate(
       sender: options.sender,
       scheduled_at: options.scheduledAt,
     },
-    body: { records: validRecords },
+    body: { records },
   });
 }
 
