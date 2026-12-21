@@ -60,7 +60,6 @@ export function AuthLoginPage() {
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
   const [forgotError, setForgotError] = useState('');
   const [forgotLoading, setForgotLoading] = useState(false);
-  const [demoCode, setDemoCode] = useState('');
 
   // Restore remembered phone number
   useEffect(() => {
@@ -150,7 +149,6 @@ export function AuthLoginPage() {
       const data = await res.json();
       if (data.success) {
         setForgotStep('otp');
-        if (data.demoCode) setDemoCode(data.demoCode);
       } else {
         setForgotError(data.error || (isAr ? 'فشل إرسال الكود' : 'Failed to send code'));
       }
@@ -343,13 +341,6 @@ export function AuthLoginPage() {
                         <p className="text-sm text-muted-foreground text-center">
                           {isAr ? `أدخل كود التحقق المرسل إلى ${forgotPhone}` : `Enter the verification code sent to ${forgotPhone}`}
                         </p>
-                        {demoCode && (
-                          <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
-                            <p className="text-xs text-amber-600 font-medium">
-                              {isAr ? `كود التجربة: ${demoCode}` : `Demo code: ${demoCode}`}
-                            </p>
-                          </div>
-                        )}
                         <div className="space-y-2">
                           <Label className="text-sm font-medium">{isAr ? 'كود التحقق' : 'Verification Code'}</Label>
                           <Input
