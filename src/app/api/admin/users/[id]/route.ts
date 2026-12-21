@@ -141,7 +141,7 @@ export async function PATCH(
 
     // ── Wallet Adjustment ──
     if (hasWalletAdjustment) {
-      const { type, amount, description } = body.walletAdjustment;
+      const { type, amount, description } = payload.walletAdjustment as Record<string, unknown>;
 
       if (!type || !VALID_WALLET_TYPES.includes(type)) {
         return NextResponse.json(
@@ -223,7 +223,7 @@ export async function PATCH(
 
     // ── Loyalty Points Adjustment ──
     if (hasLoyaltyAdjustment) {
-      const { type, points, description } = body.loyaltyAdjustment;
+      const { type, points, description } = payload.loyaltyAdjustment as Record<string, unknown>;
 
       if (!type || !VALID_LOYALTY_TYPES.includes(type)) {
         return NextResponse.json(
@@ -305,7 +305,7 @@ export async function PATCH(
     }
 
     // ── Profile Update ──
-    const { name, email, role, loyaltyTier, isActive } = body;
+    const { name, email, role, loyaltyTier, isActive } = payload;
     const updateData: Record<string, unknown> = {};
     const changes: string[] = [];
 
