@@ -126,6 +126,10 @@ export async function PATCH(
       );
     }
 
+    // Keep persisted/requested status values as strings before the fail-closed guard narrows them.
+    const currentStatus: string = String(existing.status);
+    const requestedStatus: string = String(status);
+
     // Order progression is controlled by carrier-confirmed events. Until a
     // real carrier reservation/status contract exists, the only safe manual
     // transition is cancelling an order that is still pending.
@@ -145,7 +149,7 @@ export async function PATCH(
     // Validate refund transitions
     const isRefundStatus = status === 'refunded' || status === 'partially_refunded';
     if (isRefundStatus) {
-      const allowedNextStatuses = REFUND_TRANSITIONS[existing.status];
+      const allowedNextStatuses = REFUND_TRANSITIONS[currentStatus];
       if (!allowedNextStatuses || !allowedNextStatuses.includes(status)) {
         return NextResponse.json(
           {
@@ -183,8 +187,8 @@ export async function PATCH(
 
     // Prevent transitioning away from terminal statuses (refunded, cancelled)
     if (
-      (existing.status === 'refunded' || existing.status === 'partially_refunded') &&
-      status !== existing.status
+      (currentStatus === 'refunded' || currentStatus === 'partially_refunded') &&
+      requestedStatus !== currentStatus
     ) {
       return NextResponse.json(
         { error: `Cannot change status of a ${existing.status} order` },
@@ -193,7 +197,7 @@ export async function PATCH(
     }
 
     // Prevent re-cancelling an already cancelled order
-    if (existing.status === 'cancelled' && status === 'cancelled') {
+    if (currentStatus === 'cancelled' && requestedStatus === 'cancelled') {
       return NextResponse.json(
         { error: 'Order is already cancelled' },
         { status: 400 }
@@ -235,7 +239,7 @@ export async function PATCH(
       }
 
       // For non-delivered refunds, also mark as cancelled
-      if (existing.status !== 'delivered') {
+      if (currentStatus !== 'delivered') {
         updateData.cancelledAt = new Date();
       }
     }
@@ -259,8 +263,8 @@ export async function PATCH(
     }
 
     // ─── Cancellation side-effects (admin can cancel any order) ──────
-    const isCancellation = status === 'cancelled';
-    const wasAlreadyCancelled = existing.status === 'cancelled';
+    const isCancellation = requestedStatus === 'cancelled';
+    const wasAlreadyCancelled = currentStatus === 'cancelled';
 
     let pointsToRefund = 0;
 
