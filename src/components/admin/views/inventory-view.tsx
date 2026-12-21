@@ -408,8 +408,7 @@ export function InventoryView() {
                     <SelectItem key={p.id} value={p.id} style={{ color: COLORS.text }}>
                       {language === 'ar' ? p.nameAr : p.nameEn} ({p.sku}) — {t('admin.stock')}: {p.stock}
                     </SelectItem>
-                    );
-                  })}
+                  ))}
                 </SelectContent>
               </Select>
             </div>
