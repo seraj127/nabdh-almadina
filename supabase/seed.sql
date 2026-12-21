@@ -1,4 +1,13 @@
-﻿-- ============================================================================
+-- SAFETY LOCK: this legacy demo seed deletes and recreates business data and
+-- contains unapproved demo carriers, delivery zones, and sample transactions.
+-- It is intentionally disabled until replaced with an owner-approved, isolated
+-- fixture. This exception is raised before the first DELETE statement.
+DO $$
+BEGIN
+  RAISE EXCEPTION 'SUPABASE_DEMO_SEED_DISABLED: destructive legacy seed is not approved for any database';
+END $$;
+
+-- ============================================================================
 -- نبض المدينة (City Pulse) - Database Seed File
 -- بيانات تجريبية واقعية لليبيا
 -- Supabase PostgreSQL
