@@ -1430,7 +1430,11 @@ function RegisterScreen() {
                 type="tel"
                 dir={direction}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  const nextPhone = e.target.value;
+                  if (nextPhone !== phone && otpSent) { setOtpSent(false); setOtpCode(''); }
+                  setPhone(nextPhone);
+                }}
                 onFocus={() => setFocusedField('phone')}
                 onBlur={() => setFocusedField(null)}
                 placeholder="09XX XXX XXX"
