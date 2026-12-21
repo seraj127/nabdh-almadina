@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
       try {
         const sent = await createResalaPin(normalizedPhone, { serviceName: 'nabdh-password-reset' });
         providerPin = sent.pin;
-      } catch (error) {
+      } catch {
         // A provider timeout may mean the SMS was delivered. Do not retry automatically.
         console.error('[OTP] Resala delivery failed; automatic retry suppressed');
         return NextResponse.json(
@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
         take: 10,
       })
-      let otpRecord = null;
+      let otpRecord: (typeof candidates)[number] | null = null;
       for (const candidate of candidates) {
         // bcrypt hashes are used for all newly issued PINs. The equality branch
         // permits short-lived legacy records created before this deployment.
@@ -242,7 +242,7 @@ export async function POST(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
         take: 10,
       })
-      let otpRecord = null;
+      let otpRecord: (typeof resetCandidates)[number] | null = null;
       for (const candidate of resetCandidates) {
         const matches = candidate.code.startsWith('$2')
           ? await bcrypt.compare(code, candidate.code)
