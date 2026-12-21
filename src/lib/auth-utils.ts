@@ -8,7 +8,7 @@ export { normalizePhone, getPhoneVariants } from '@/lib/phone-utils';
 /**
  * Extracts user info from the session token in the request.
  * Checks both session_token and admin_session cookies.
- * Falls back to x-user-id header for backward compatibility.
+ * Authentication is accepted only from verified JWT session tokens.
  *
  * Returns { userId, role, phone, platform } or null if not authenticated.
  */
