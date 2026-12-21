@@ -246,7 +246,8 @@ export async function POST(request: NextRequest) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const entryNumber = await generateEntryNumber();
       try {
-        entry = await db.journalEntry.create({
+        entry = await db.$transaction(async (tx) => {
+          const createdEntry = await tx.journalEntry.create({
           data: {
             entryNumber,
             descriptionAr: hasArDesc ? body.descriptionAr.trim() : null,
@@ -279,6 +280,17 @@ export async function POST(request: NextRequest) {
               },
             },
           },
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: createdBy,
+              action: 'CREATE',
+              entity: 'JournalEntry',
+              entityId: createdEntry.id,
+              details: `Created journal entry: ${entryNumber} — ${totalDebits.toFixed(2)} LYD (${body.lines.length} lines)`,
+            },
+          });
+          return createdEntry;
         });
         break;
       } catch (error) {
@@ -289,17 +301,6 @@ export async function POST(request: NextRequest) {
     if (!entry) {
       throw new Error('JOURNAL_ENTRY_NUMBER_RETRY_EXHAUSTED');
     }
-
-    // Create AuditLog entry
-    await db.auditLog.create({
-      data: {
-        userId: createdBy,
-        action: 'CREATE',
-        entity: 'JournalEntry',
-        entityId: entry.id,
-        details: `Created journal entry: ${entryNumber} — ${totalDebits.toFixed(2)} LYD (${body.lines.length} lines)`,
-      },
-    });
 
     return NextResponse.json(serializeDecimal(entry), { status: 201 });
   } catch (error) {
