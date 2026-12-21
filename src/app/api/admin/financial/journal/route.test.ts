@@ -58,6 +58,22 @@ describe('admin journal amount validation', () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
+  it('rejects journal lines that reference inactive ledger accounts', async () => {
+    mocks.findManyAccounts.mockResolvedValue([
+      { id: 'account-1', isActive: false },
+      { id: 'account-2', isActive: true },
+    ]);
+
+    const response = await post([
+      { accountId: 'account-1', debit: 10, credit: 0 },
+      { accountId: 'account-2', debit: 0, credit: 10 },
+    ]);
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'JOURNAL_ACCOUNT_INACTIVE' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
   it('rejects null or non-object journal lines with a client error', async () => {
     const response = await post([null]);
 
