@@ -69,8 +69,7 @@ export async function POST(request: NextRequest) {
       }
 
       const normalizedPhone = normalizePhone(phone.trim())
-      const phoneVariants = getPhoneVariants(normalizedPhone)
-      if (!/^\\+2189[1-4]\\d{7}$/.test(normalizedPhone)) {
+      if (/^\+2189[1-4]\d{7}$/.test(normalizedPhone) === false) {
         return NextResponse.json(
           { success: false, error: 'Invalid Libyan mobile number' },
           { status: 400 }
@@ -152,7 +151,7 @@ export async function POST(request: NextRequest) {
 
       if (!consumeVerifyAttempt(normalizedPhone)) {
         // Lockout reached: invalidate all outstanding OTPs for this phone
-        await db.oTPVerification.deleteMany({ where: { phone: normalizedPhone } })
+        await db.oTPVerification.deleteMany({ where: { phone: { in: getPhoneVariants(normalizedPhone) } } })
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please request a new code later.' },
           { status: 429 }
@@ -227,10 +226,10 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const normalizedPhone = phone.trim()
+      const normalizedPhone = normalizePhone(phone.trim())
 
       if (!consumeVerifyAttempt(normalizedPhone)) {
-        await db.oTPVerification.deleteMany({ where: { phone: normalizedPhone } })
+        await db.oTPVerification.deleteMany({ where: { phone: { in: getPhoneVariants(normalizedPhone) } } })
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please request a new code later.' },
           { status: 429 }
@@ -289,7 +288,7 @@ export async function POST(request: NextRequest) {
         const consumed = await tx.oTPVerification.deleteMany({
           where: {
             id: otpRecord.id,
-            phone: normalizedPhone,
+            phone: otpRecord.phone,
             code: otpRecord.code,
             verified: true,
             expiresAt: { gt: new Date() },
