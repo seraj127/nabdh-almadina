@@ -164,11 +164,33 @@ export async function POST(request: NextRequest) {
     const actorId = await getAdminActorId(request);
 
     const result = await db.$transaction(async (tx) => {
-      // The conditional update is atomic: concurrent "out" requests cannot
-      // both consume the same remaining stock.
+      const currentProduct = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, nameAr: true, nameEn: true, sku: true, stock: true, reservedStock: true, price: true },
+      });
+
+      if (!currentProduct) {
+        throw new InventoryOperationError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+      }
+
+      // Stock available to take out excludes quantities already reserved for
+      // customer orders. The snapshot fields make the update a compare-and-set:
+      // if another operation changes either value, this write cannot proceed.
+      if (type === 'out' && currentProduct.stock - currentProduct.reservedStock < quantity) {
+        throw new InventoryOperationError(
+          'Insufficient available stock for this operation',
+          409,
+          'INSUFFICIENT_STOCK'
+        );
+      }
+
       const stockUpdate = await tx.product.updateMany({
         where: type === 'out'
-          ? { id: productId, stock: { gte: quantity } }
+          ? {
+              id: productId,
+              stock: currentProduct.stock,
+              reservedStock: currentProduct.reservedStock,
+            }
           : { id: productId },
         data: {
           stock: type === 'out'
@@ -178,19 +200,10 @@ export async function POST(request: NextRequest) {
       });
 
       if (stockUpdate.count !== 1) {
-        const productExists = await tx.product.findUnique({
-          where: { id: productId },
-          select: { id: true },
-        });
-
-        if (!productExists) {
-          throw new InventoryOperationError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-        }
-
         throw new InventoryOperationError(
-          'Insufficient stock for this operation',
+          'Inventory changed during this operation; refresh and try again',
           409,
-          'INSUFFICIENT_STOCK'
+          'INVENTORY_STOCK_CONFLICT'
         );
       }
 
