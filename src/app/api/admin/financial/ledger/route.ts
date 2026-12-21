@@ -5,6 +5,18 @@ import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
+/** Identify only duplicate ledger-account codes, not unrelated unique conflicts. */
+function isLedgerAccountCodeConflict(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; message?: unknown; meta?: { target?: unknown } };
+  if (candidate.code !== 'P2002') return false;
+  const target = Array.isArray(candidate.meta?.target)
+    ? candidate.meta.target.join(' ')
+    : String(candidate.meta?.target ?? '');
+  const message = typeof candidate.message === 'string' ? candidate.message : '';
+  return /(?:^|[^a-z])code(?:$|[^a-z])/i.test(`${target} ${message}`);
+}
+
 // ─── GET: List ledger accounts with filters ───
 export async function GET(request: NextRequest) {
   const authError = await requireAdmin(request);
@@ -169,6 +181,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(account), { status: 201 });
   } catch (error) {
+    if (isLedgerAccountCodeConflict(error)) {
+      return NextResponse.json({ error: 'Account code already exists', code: 'LEDGER_ACCOUNT_CODE_CONFLICT' }, { status: 409 });
+    }
     console.error('[ADMIN_LEDGER_POST]', error);
     return NextResponse.json(
       { error: 'Failed to create ledger account' },
@@ -284,6 +299,9 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(account));
   } catch (error) {
+    if (isLedgerAccountCodeConflict(error)) {
+      return NextResponse.json({ error: 'Account code already exists', code: 'LEDGER_ACCOUNT_CODE_CONFLICT' }, { status: 409 });
+    }
     console.error('[ADMIN_LEDGER_PATCH]', error);
     return NextResponse.json(
       { error: 'Failed to update ledger account' },
