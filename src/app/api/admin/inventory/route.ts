@@ -5,7 +5,18 @@ import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
-const VALID_TYPES = ['in', 'out', 'reservation', 'release', 'adjustment', 'return'];
+const VALID_TYPES = ['in', 'out', 'adjustment', 'return'] as const;
+
+class InventoryOperationError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code: string
+  ) {
+    super(message);
+    this.name = 'InventoryOperationError';
+  }
+}
 
 // ─── GET: List inventory movements with stats ───
 export async function GET(request: NextRequest) {
@@ -22,12 +33,10 @@ export async function GET(request: NextRequest) {
 
     const where: Record<string, unknown> = {};
 
-    // Filter by movement type
     if (type) {
       where.type = type;
     }
 
-    // Search by product name or SKU
     if (search) {
       where.product = {
         OR: [
@@ -61,7 +70,6 @@ export async function GET(request: NextRequest) {
       db.inventoryMovement.count({ where }),
     ]);
 
-    // Summary stats
     const [
       totalProducts,
       lowStockCount,
@@ -116,7 +124,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// ─── POST: Create inventory movement ───
+// ─── POST: Create an inventory movement ───
 export async function POST(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
@@ -125,48 +133,84 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { productId, type, quantity, reference, note } = body;
 
-    // Validate required fields
-    if (!productId) {
+    if (typeof productId !== 'string' || productId.trim().length === 0) {
       return NextResponse.json(
-        { error: 'Product ID is required' },
+        { error: 'Product ID is required', code: 'PRODUCT_ID_REQUIRED' },
         { status: 400 }
       );
     }
 
-    if (!type || !VALID_TYPES.includes(type)) {
+    if (type === 'reservation' || type === 'release') {
+      return NextResponse.json(
+        { error: 'Manual stock reservations and releases are not supported', code: 'MANUAL_RESERVATION_DISABLED' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof type !== 'string' || !VALID_TYPES.includes(type as (typeof VALID_TYPES)[number])) {
       return NextResponse.json(
         { error: `Invalid type. Must be one of: ${VALID_TYPES.join(', ')}` },
         { status: 400 }
       );
     }
 
-    if (!quantity || typeof quantity !== 'number' || quantity <= 0) {
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
       return NextResponse.json(
-        { error: 'Quantity must be a positive number' },
+        { error: 'Quantity must be a positive integer', code: 'INVALID_QUANTITY' },
         { status: 400 }
       );
     }
 
-    // Verify product exists
-    const product = await db.product.findUnique({ where: { id: productId } });
-    if (!product) {
-      return NextResponse.json(
-        { error: 'Product not found' },
-        { status: 404 }
-      );
-    }
+    const actorId = await getAdminActorId(request);
 
-    // Create movement and update product stock in a transaction
     const result = await db.$transaction(async (tx) => {
-      // Create the movement record
+      // The conditional update is atomic: concurrent "out" requests cannot
+      // both consume the same remaining stock.
+      const stockUpdate = await tx.product.updateMany({
+        where: type === 'out'
+          ? { id: productId, stock: { gte: quantity } }
+          : { id: productId },
+        data: {
+          stock: type === 'out'
+            ? { decrement: quantity }
+            : { increment: quantity },
+        },
+      });
+
+      if (stockUpdate.count !== 1) {
+        const productExists = await tx.product.findUnique({
+          where: { id: productId },
+          select: { id: true },
+        });
+
+        if (!productExists) {
+          throw new InventoryOperationError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+        }
+
+        throw new InventoryOperationError(
+          'Insufficient stock for this operation',
+          409,
+          'INSUFFICIENT_STOCK'
+        );
+      }
+
+      const product = await tx.product.findUnique({
+        where: { id: productId },
+        select: { id: true, nameAr: true, nameEn: true, sku: true, stock: true, price: true },
+      });
+
+      if (!product) {
+        throw new InventoryOperationError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+      }
+
       const movement = await tx.inventoryMovement.create({
         data: {
           productId,
           type,
           quantity,
-          reference: reference || null,
-          note: note || null,
-          createdBy: await getAdminActorId(request),
+          reference: typeof reference === 'string' ? reference : null,
+          note: typeof note === 'string' ? note : null,
+          createdBy: actorId,
         },
         include: {
           product: {
@@ -182,57 +226,28 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // Update product stock based on movement type
-      let stockChange = 0;
-      switch (type) {
-        case 'in':
-        case 'return':
-          stockChange = quantity;
-          break;
-        case 'out':
-          stockChange = -quantity;
-          break;
-        case 'adjustment':
-          // For adjustment, quantity is the absolute change
-          stockChange = quantity; // positive = increase
-          break;
-        case 'reservation':
-        case 'release':
-          // Reservation/release only move reservedStock; stock is unaffected
-          // (available to sell = stock - reservedStock)
-          stockChange = 0;
-          break;
-      }
-
-      const newStock = Math.max(0, product.stock + stockChange);
-      await tx.product.update({
-        where: { id: productId },
+      await tx.auditLog.create({
         data: {
-          stock: newStock,
-          reservedStock: type === 'reservation'
-            ? (product.reservedStock || 0) + quantity
-            : type === 'release'
-              ? Math.max(0, (product.reservedStock || 0) - quantity)
-              : product.reservedStock,
+          userId: actorId,
+          action: 'CREATE',
+          entity: 'InventoryMovement',
+          entityId: movement.id,
+          details: `Inventory ${type}: ${quantity} units for product ${product.nameAr} (${product.sku})`,
         },
       });
 
       return movement;
     });
 
-    // Create audit log
-    await db.auditLog.create({
-      data: {
-        userId: await getAdminActorId(request),
-        action: 'CREATE',
-        entity: 'InventoryMovement',
-        entityId: result.id,
-        details: `Inventory ${type}: ${quantity} units for product ${product.nameAr} (${product.sku})`,
-      },
-    });
-
     return NextResponse.json(serializeDecimal(result), { status: 201 });
   } catch (error) {
+    if (error instanceof InventoryOperationError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
+
     console.error('[ADMIN_INVENTORY_POST]', error);
     return NextResponse.json(
       { error: 'Failed to create inventory movement' },
