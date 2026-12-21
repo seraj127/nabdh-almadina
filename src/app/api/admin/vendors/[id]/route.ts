@@ -89,8 +89,44 @@ export async function PATCH(
 
   try {
     const { id } = await params;
-    const body = await request.json();
-    const { nameAr, nameEn, type, commission, phone, email, logo, descriptionAr, descriptionEn, bankInfo, isActive, isVerified } = body;
+    const body: unknown = await request.json();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Request body must be an object', code: 'INVALID_BODY' }, { status: 400 });
+    }
+    const { nameAr, nameEn, type, commission, phone, email, logo, descriptionAr, descriptionEn, bankInfo, isActive, isVerified } = body as Record<string, unknown>;
+
+    // Validate all supplied values before constructing a database update.
+    const stringFields: Array<[string, unknown, number, boolean]> = [
+      ['nameAr', nameAr, 200, true],
+      ['nameEn', nameEn, 200, true],
+      ['phone', phone, 40, false],
+      ['email', email, 254, false],
+      ['logo', logo, 2048, false],
+      ['descriptionAr', descriptionAr, 2000, false],
+      ['descriptionEn', descriptionEn, 2000, false],
+      ['bankInfo', bankInfo, 5000, false],
+    ];
+    for (const [field, value, maxLength, required] of stringFields) {
+      if (value === undefined || (value === null && !required)) continue;
+      if (typeof value !== 'string' || !value.trim() || value.length > maxLength) {
+        return NextResponse.json({ error: `${field} must be a non-empty string of at most ${maxLength} characters`, code: 'INVALID_VENDOR_FIELD' }, { status: 400 });
+      }
+    }
+    if (email !== undefined && email !== null && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email as string)) {
+      return NextResponse.json({ error: 'Invalid email address', code: 'INVALID_VENDOR_EMAIL' }, { status: 400 });
+    }
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      return NextResponse.json({ error: 'isActive must be a boolean', code: 'INVALID_VENDOR_FIELD' }, { status: 400 });
+    }
+    if (isVerified !== undefined && typeof isVerified !== 'boolean') {
+      return NextResponse.json({ error: 'isVerified must be a boolean', code: 'INVALID_VENDOR_FIELD' }, { status: 400 });
+    }
+    if (commission !== undefined && (typeof commission !== 'number' || !Number.isFinite(commission) || commission < 0 || commission > 100)) {
+      return NextResponse.json({ error: 'Commission must be a finite number between 0 and 100', code: 'INVALID_VENDOR_COMMISSION' }, { status: 400 });
+    }
+    if (type !== undefined && (typeof type !== 'string' || !VALID_VENDOR_TYPES.includes(type))) {
+      return NextResponse.json({ error: `Invalid vendor type. Must be one of: ${VALID_VENDOR_TYPES.join(', ')}`, code: 'INVALID_VENDOR_TYPE' }, { status: 400 });
+    }
 
     // Validate vendor exists
     const existingVendor = await db.vendor.findUnique({ where: { id } });
@@ -104,38 +140,23 @@ export async function PATCH(
     // Build update data
     const updateData: Record<string, unknown> = {};
 
-    if (nameAr !== undefined) updateData.nameAr = String(nameAr).trim();
-    if (nameEn !== undefined) updateData.nameEn = String(nameEn).trim();
-    if (phone !== undefined) updateData.phone = phone || null;
-    if (email !== undefined) updateData.email = email || null;
-    if (logo !== undefined) updateData.logo = logo || null;
-    if (descriptionAr !== undefined) updateData.descriptionAr = descriptionAr || null;
-    if (descriptionEn !== undefined) updateData.descriptionEn = descriptionEn || null;
-    if (bankInfo !== undefined) updateData.bankInfo = bankInfo || null;
-    if (isActive !== undefined) updateData.isActive = Boolean(isActive);
-    if (isVerified !== undefined) updateData.isVerified = Boolean(isVerified);
+    if (nameAr !== undefined) updateData.nameAr = (nameAr as string).trim();
+    if (nameEn !== undefined) updateData.nameEn = (nameEn as string).trim();
+    if (phone !== undefined) updateData.phone = phone === null ? null : (phone as string).trim();
+    if (email !== undefined) updateData.email = email === null ? null : (email as string).trim().toLowerCase();
+    if (logo !== undefined) updateData.logo = logo === null ? null : (logo as string).trim();
+    if (descriptionAr !== undefined) updateData.descriptionAr = descriptionAr === null ? null : (descriptionAr as string).trim();
+    if (descriptionEn !== undefined) updateData.descriptionEn = descriptionEn === null ? null : (descriptionEn as string).trim();
+    if (bankInfo !== undefined) updateData.bankInfo = bankInfo === null ? null : (bankInfo as string).trim();
+    if (isActive !== undefined) updateData.isActive = isActive;
+    if (isVerified !== undefined) updateData.isVerified = isVerified;
 
-    // Validate type if provided
-    if (type !== undefined) {
-      if (!VALID_VENDOR_TYPES.includes(type)) {
-        return NextResponse.json(
-          { error: `Invalid vendor type. Must be one of: ${VALID_VENDOR_TYPES.join(', ')}` },
-          { status: 400 }
-        );
-      }
-      updateData.type = type;
-    }
+    if (type !== undefined) updateData.type = type;
 
-    // Validate commission if provided
-    if (commission !== undefined) {
-      const commValue = Number(commission);
-      if (isNaN(commValue) || commValue < 0 || commValue > 100) {
-        return NextResponse.json(
-          { error: 'Commission must be between 0 and 100' },
-          { status: 400 }
-        );
-      }
-      updateData.commission = commValue;
+    if (commission !== undefined) updateData.commission = commission;
+
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No fields to update', code: 'EMPTY_UPDATE' }, { status: 400 });
     }
 
     // Check if isVerified is being set to true for the first time
