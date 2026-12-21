@@ -216,38 +216,46 @@ export async function PATCH(
         );
       }
 
-      if (typeof points !== 'number' || points <= 0) {
+      if (typeof points !== 'number' || !Number.isSafeInteger(points) || points <= 0) {
         return NextResponse.json(
-          { error: 'Points must be a positive number' },
+          { error: 'Points must be a positive safe integer' },
           { status: 400 }
         );
       }
 
-      // Calculate new points
-      let newPoints = existingUser.loyaltyPoints;
-      if (type === 'earn' || type === 'bonus') {
-        newPoints += points;
-      } else if (type === 'redeem' || type === 'expire') {
-        if (newPoints < points) {
-          return NextResponse.json(
-            { error: 'Insufficient loyalty points' },
-            { status: 400 }
-          );
-        }
-        newPoints -= points;
+      const isDeduction = type === 'redeem' || type === 'expire';
+      if (isDeduction && existingUser.loyaltyPoints < points) {
+        return NextResponse.json(
+          { error: 'Insufficient loyalty points' },
+          { status: 400 }
+        );
       }
 
       const updatedUser = await db.$transaction(async (tx) => {
-        const user = await tx.user.update({
-          where: { id },
-          data: { loyaltyPoints: newPoints },
+        // Compare-and-set the snapshot to prevent concurrent earn/redeem
+        // requests from overwriting each other's loyalty point balances.
+        const balanceChange = await tx.user.updateMany({
+          where: {
+            id,
+            loyaltyPoints: existingUser.loyaltyPoints,
+            ...(isDeduction ? { loyaltyPoints: { equals: existingUser.loyaltyPoints, gte: points } } : {}),
+          },
+          data: {
+            loyaltyPoints: isDeduction ? { decrement: points } : { increment: points },
+          },
         });
+        if (balanceChange.count !== 1) {
+          throw new Error('LOYALTY_POINTS_CONFLICT');
+        }
+
+        const user = await tx.user.findUnique({ where: { id } });
+        if (!user) throw new Error('LOYALTY_USER_NOT_FOUND');
 
         await tx.loyaltyTransaction.create({
           data: {
             userId: id,
             type,
-            points: type === 'redeem' || type === 'expire' ? -points : points,
+            points: isDeduction ? -points : points,
             description: description || `Admin ${type} of ${points} points`,
           },
         });
@@ -258,7 +266,7 @@ export async function PATCH(
             action: 'LOYALTY_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, points, description, newPoints }),
+            details: JSON.stringify({ type, points, description, newPoints: user.loyaltyPoints }),
           },
         });
 
@@ -353,6 +361,12 @@ export async function PATCH(
     if (error instanceof Error && error.message === 'WALLET_BALANCE_CONFLICT') {
       return NextResponse.json(
         { error: 'تغير رصيد المحفظة أثناء العملية؛ أعد المحاولة بعد تحديث البيانات.', code: 'WALLET_BALANCE_CONFLICT' },
+        { status: 409 }
+      );
+    }
+    if (error instanceof Error && error.message === 'LOYALTY_POINTS_CONFLICT') {
+      return NextResponse.json(
+        { error: 'تغير رصيد نقاط الولاء أثناء العملية؛ حدّث البيانات وحاول مجدداً.', code: 'LOYALTY_POINTS_CONFLICT' },
         { status: 409 }
       );
     }
