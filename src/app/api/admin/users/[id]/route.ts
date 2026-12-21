@@ -237,8 +237,9 @@ export async function PATCH(
         const balanceChange = await tx.user.updateMany({
           where: {
             id,
-            loyaltyPoints: existingUser.loyaltyPoints,
-            ...(isDeduction ? { loyaltyPoints: { equals: existingUser.loyaltyPoints, gte: points } } : {}),
+            loyaltyPoints: isDeduction
+              ? { equals: existingUser.loyaltyPoints, gte: points }
+              : existingUser.loyaltyPoints,
           },
           data: {
             loyaltyPoints: isDeduction ? { decrement: points } : { increment: points },
