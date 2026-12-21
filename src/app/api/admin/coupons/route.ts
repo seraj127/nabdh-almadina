@@ -70,13 +70,14 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    // Validate required fields
-    if (!body.code) {
+    // Validate and normalize the coupon code before uniqueness checks.
+    if (typeof body.code !== 'string' || !/^[A-Z0-9_-]{3,40}$/i.test(body.code.trim())) {
       return NextResponse.json(
-        { error: 'Coupon code is required' },
+        { error: 'Coupon code must contain 3-40 letters, numbers, underscores, or hyphens', code: 'INVALID_COUPON_CODE' },
         { status: 400 }
       );
     }
+    body.code = body.code.trim().toUpperCase();
 
     if (body.value === undefined || body.value === null) {
       return NextResponse.json(
@@ -97,8 +98,12 @@ export async function POST(request: NextRequest) {
     const value = Number(body.value);
     const minOrder = Number(body.minOrder ?? 0);
     const perUserLimit = Number(body.perUserLimit ?? 1);
+    const maxDiscount = body.maxDiscount == null ? null : Number(body.maxDiscount);
+    const usageLimit = body.usageLimit == null ? null : Number(body.usageLimit);
     if (!Number.isFinite(value) || value <= 0 ||
         !Number.isFinite(minOrder) || minOrder < 0 ||
+        (maxDiscount !== null && (!Number.isFinite(maxDiscount) || maxDiscount < 0)) ||
+        (usageLimit !== null && (!Number.isSafeInteger(usageLimit) || usageLimit < 1)) ||
         !Number.isSafeInteger(perUserLimit) || perUserLimit < 1) {
       return NextResponse.json(
         { error: 'Coupon value, minimum order, or per-user limit is invalid', code: 'INVALID_COUPON_VALUE' },
@@ -125,8 +130,8 @@ export async function POST(request: NextRequest) {
           type: body.type || 'percentage',
           value,
           minOrder,
-          maxDiscount: body.maxDiscount ?? null,
-          usageLimit: body.usageLimit ?? null,
+          maxDiscount,
+          usageLimit,
           usageCount: 0,
           perUserLimit,
           startsAt,
