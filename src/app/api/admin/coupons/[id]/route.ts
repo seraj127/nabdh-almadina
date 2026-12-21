@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/auth-utils'
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils'
 
 export const dynamic = "force-dynamic";
 
@@ -78,9 +78,48 @@ export async function PUT(
       )
     }
 
-    const coupon = await db.coupon.update({
-      where: { id },
-      data: updateData,
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No supported coupon fields were provided', code: 'EMPTY_COUPON_UPDATE' }, { status: 400 })
+    }
+    if (updateData.value !== undefined && (!Number.isFinite(updateData.value) || Number(updateData.value) <= 0)) {
+      return NextResponse.json({ error: 'Coupon value must be a finite positive number', code: 'INVALID_COUPON_VALUE' }, { status: 400 })
+    }
+    for (const field of ['minOrder', 'maxDiscount'] as const) {
+      const value = updateData[field]
+      if (value !== undefined && value !== null && (!Number.isFinite(value) || Number(value) < 0)) {
+        return NextResponse.json({ error: `${field} must be a finite non-negative number`, code: 'INVALID_COUPON_VALUE' }, { status: 400 })
+      }
+    }
+    for (const field of ['usageLimit', 'perUserLimit'] as const) {
+      const value = updateData[field]
+      if (value !== undefined && value !== null && (!Number.isSafeInteger(value) || Number(value) < 1)) {
+        return NextResponse.json({ error: `${field} must be a positive integer`, code: 'INVALID_COUPON_VALUE' }, { status: 400 })
+      }
+    }
+    if (updateData.code !== undefined &&
+        (typeof updateData.code !== 'string' || !/^[A-Z0-9_-]{3,40}$/i.test(updateData.code.trim()))) {
+      return NextResponse.json({ error: 'Invalid coupon code', code: 'INVALID_COUPON_CODE' }, { status: 400 })
+    }
+    if (updateData.code !== undefined) updateData.code = (updateData.code as string).trim().toUpperCase()
+    const finalStartsAt = (updateData.startsAt as Date | undefined) ?? existing.startsAt
+    const finalExpiresAt = (updateData.expiresAt as Date | undefined) ?? existing.expiresAt
+    if (Number.isNaN(finalStartsAt.getTime()) || Number.isNaN(finalExpiresAt.getTime()) || finalExpiresAt <= finalStartsAt) {
+      return NextResponse.json({ error: 'Invalid coupon date range', code: 'INVALID_COUPON_DATES' }, { status: 400 })
+    }
+
+    const actorId = await getAdminActorId(request)
+    const coupon = await db.$transaction(async (tx) => {
+      const updated = await tx.coupon.update({ where: { id }, data: updateData })
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_COUPON',
+          entity: 'Coupon',
+          entityId: id,
+          details: `Updated coupon fields: ${Object.keys(updateData).join(', ')}`,
+        },
+      })
+      return updated
     })
 
     return NextResponse.json(coupon)
@@ -111,9 +150,19 @@ export async function DELETE(
       )
     }
 
-    const coupon = await db.coupon.update({
-      where: { id },
-      data: { isActive: false },
+    const actorId = await getAdminActorId(request)
+    const coupon = await db.$transaction(async (tx) => {
+      const updated = await tx.coupon.update({ where: { id }, data: { isActive: false } })
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_COUPON',
+          entity: 'Coupon',
+          entityId: id,
+          details: `Deactivated coupon: ${existing.code}`,
+        },
+      })
+      return updated
     })
 
     return NextResponse.json({
