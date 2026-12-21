@@ -83,7 +83,7 @@ describe('admin wallet input safeguards', () => {
   it('rejects unsupported amount precision/range before database reads', async () => {
     const response = await POST(request({
       userId: 'user-1',
-      amount: 1_000_000_001,
+      amount: Number.MAX_SAFE_INTEGER + 1,
       type: 'deposit',
     }));
     expect(response.status).toBe(400);

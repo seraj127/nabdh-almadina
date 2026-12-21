@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > Number.MAX_SAFE_INTEGER) {
       return NextResponse.json(
         { error: 'Amount must be a positive finite number' },
         { status: 400 }

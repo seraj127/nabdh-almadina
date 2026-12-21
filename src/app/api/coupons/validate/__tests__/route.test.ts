@@ -47,6 +47,24 @@ describe('POST /api/coupons/validate', () => {
     expect(b.status).toBe(400);
   });
 
+  it('rejects malformed bodies, non-number subtotals, invalid codes, and invalid user IDs', async () => {
+    for (const body of [null, [], 'SAVE10']) {
+      const response = await POST(req(body));
+      expect(response.status).toBe(400);
+    }
+    const textSubtotal = await POST(req({ code: 'SAVE10', subtotal: '100' }));
+    const negativeSubtotal = await POST(req({ code: 'SAVE10', subtotal: -1 }));
+    const infiniteSubtotal = await POST(req({ code: 'SAVE10', subtotal: 1e999 }));
+    const malformedCode = await POST(req({ code: 'SAVE 10', subtotal: 100 }));
+    const malformedUser = await POST(req({ code: 'SAVE10', subtotal: 100, userId: 42 }));
+    expect(textSubtotal.status).toBe(400);
+    expect(negativeSubtotal.status).toBe(400);
+    expect(infiniteSubtotal.status).toBe(400);
+    expect(malformedCode.status).toBe(400);
+    expect(malformedUser.status).toBe(400);
+    expect(mockDb.coupon.findUnique).not.toHaveBeenCalled();
+  });
+
   it('applies a percentage coupon and caps by maxDiscount', async () => {
     mockDb.coupon.findUnique.mockResolvedValue(makeCoupon({ value: 10, maxDiscount: 5 }));
     const res = await POST(req({ code: 'save10', subtotal: 100, userId: 'u1' }));
