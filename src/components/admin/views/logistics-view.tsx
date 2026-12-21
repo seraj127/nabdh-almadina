@@ -682,7 +682,6 @@ export function LogisticsView() {
                       <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{zone.city}{zone.area ? ` - ${zone.area}` : ''}</div>
                       <div className="flex items-center justify-between text-xs">
                         <span style={{ color: COLORS.active }}>{Number(zone.fee).toFixed(2)} {t('product.currency')}</span>
-                        <span style={{ color: COLORS.muted }}>{zone.estimatedDays} {t('common.days')}</span>
                       </div>
                     </div>
                   ))
