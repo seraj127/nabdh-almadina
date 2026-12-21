@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/auth-utils'
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils'
 
 export const dynamic = "force-dynamic";
 
@@ -64,6 +64,36 @@ export async function PUT(
       )
     }
 
+    // Stock changes must use the inventory endpoint so compare-and-set,
+    // movement history, and audit safeguards cannot be bypassed.
+    if (body.stock !== undefined) {
+      return NextResponse.json(
+        { error: 'Stock must be changed through inventory management', code: 'INVENTORY_ADJUSTMENT_REQUIRED' },
+        { status: 400 }
+      )
+    }
+
+    if (body.price !== undefined) {
+      const price = Number(body.price)
+      if (!Number.isFinite(price) || price < 0) {
+        return NextResponse.json(
+          { error: 'Price must be a finite non-negative number', code: 'INVALID_PRODUCT_PRICE' },
+          { status: 400 }
+        )
+      }
+    }
+    for (const field of ['comparePrice', 'costPrice'] as const) {
+      if (body[field] !== undefined && body[field] !== null && body[field] !== '') {
+        const value = Number(body[field])
+        if (!Number.isFinite(value) || value < 0) {
+          return NextResponse.json(
+            { error: `${field} must be a finite non-negative number`, code: 'INVALID_PRODUCT_PRICE' },
+            { status: 400 }
+          )
+        }
+      }
+    }
+
     // If SKU is being changed, check uniqueness
     if (body.sku && body.sku !== existing.sku) {
       const skuTaken = await db.product.findUnique({ where: { sku: body.sku } })
@@ -97,7 +127,6 @@ export async function PUT(
     if (body.comparePrice !== undefined) updateData.comparePrice = body.comparePrice ? parseFloat(body.comparePrice) : null
     if (body.costPrice !== undefined) updateData.costPrice = body.costPrice ? parseFloat(body.costPrice) : null
     if (body.categoryId !== undefined) updateData.categoryId = body.categoryId
-    if (body.stock !== undefined) updateData.stock = body.stock
     if (body.images !== undefined) updateData.images = typeof body.images === 'string' ? body.images : JSON.stringify(body.images)
     if (body.mainImage !== undefined) updateData.mainImage = body.mainImage
     if (body.sku !== undefined) updateData.sku = body.sku
@@ -105,14 +134,36 @@ export async function PUT(
     if (body.isActive !== undefined) updateData.isActive = body.isActive
     if (body.isFeatured !== undefined) updateData.isFeatured = body.isFeatured
 
-    const product = await db.product.update({
-      where: { id },
-      data: updateData,
-      include: {
-        category: {
-          select: { id: true, nameAr: true, nameEn: true },
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json(
+        { error: 'No supported product fields were provided', code: 'EMPTY_PRODUCT_UPDATE' },
+        { status: 400 }
+      )
+    }
+
+    const actorId = await getAdminActorId(request)
+    const product = await db.$transaction(async (tx) => {
+      const updatedProduct = await tx.product.update({
+        where: { id },
+        data: updateData,
+        include: {
+          category: {
+            select: { id: true, nameAr: true, nameEn: true },
+          },
         },
-      },
+      })
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_PRODUCT',
+          entity: 'Product',
+          entityId: id,
+          details: `Updated product fields: ${Object.keys(updateData).join(', ')}`,
+        },
+      })
+
+      return updatedProduct
     })
 
     return NextResponse.json(product)
@@ -143,9 +194,24 @@ export async function DELETE(
       )
     }
 
-    const product = await db.product.update({
-      where: { id },
-      data: { isActive: false },
+    const actorId = await getAdminActorId(request)
+    const product = await db.$transaction(async (tx) => {
+      const deactivatedProduct = await tx.product.update({
+        where: { id },
+        data: { isActive: false },
+      })
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_PRODUCT',
+          entity: 'Product',
+          entityId: id,
+          details: `Deactivated product: ${existing.nameEn}`,
+        },
+      })
+
+      return deactivatedProduct
     })
 
     return NextResponse.json({
