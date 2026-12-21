@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { userId, amount, type, description, transactionId, action } = body;
+    const actorId = await getAdminActorId(request);
 
     // Verify a customer-submitted deposit before crediting the wallet.
     if (transactionId !== undefined) {
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
 
           await tx.auditLog.create({
             data: {
-              userId: (await getAdminActorId(request)),
+              userId: actorId,
               action: action === 'approve' ? 'WALLET_DEPOSIT_APPROVED' : 'WALLET_DEPOSIT_REJECTED',
               entity: 'WalletTransaction',
               entityId: transactionId,
@@ -154,6 +155,22 @@ export async function POST(request: NextRequest) {
           currency: 'LYD',
           description: description || `Admin ${type}`,
           status: 'completed',
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'ADMIN_WALLET_ADJUSTMENT',
+          entity: 'WalletTransaction',
+          entityId: transaction.id,
+          details: JSON.stringify({
+            customerUserId: userId,
+            type,
+            amount,
+            currency: 'LYD',
+            resultingBalance: Number(updatedUser.walletBalance),
+          }),
         },
       });
 
