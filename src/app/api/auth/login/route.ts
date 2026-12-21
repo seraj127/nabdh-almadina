@@ -4,40 +4,14 @@ import { authenticate } from '@/lib/auth.service'
 
 export const dynamic = "force-dynamic";
 
-// Simple in-memory rate limiter: max 5 attempts per IP per minute
-const loginAttempts = new Map<string, { count: number; resetAt: number }>()
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now()
-  const attempt = loginAttempts.get(ip)
-
-  if (!attempt || now > attempt.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + 60 * 1000 })
-    return false
-  }
-
-  if (attempt.count >= 5) {
-    return true
-  }
-
-  attempt.count++
-  return false
-}
-
 export async function POST(request: NextRequest) {
   try {
     // Rate limiting (shared)
     const rateLimitError = checkRateLimit(request, { limit: 5, windowMs: 60 * 1000 });
     if (rateLimitError) return rateLimitError;
 
-    // Rate limiting (per-IP custom)
+    // Keep the client address for authentication audit/session metadata.
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown'
-    if (isRateLimited(ip)) {
-      return NextResponse.json(
-        { success: false, error: 'Too many login attempts. Please try again later.' },
-        { status: 429 }
-      )
-    }
 
     const body = await request.json()
     const { phone, password, platform = 'web', deviceInfo } = body
