@@ -126,11 +126,19 @@ export async function PATCH(
       );
     }
 
-    // Shipping and delivery are carrier-confirmed events, never manual admin status edits.
-    if (status === 'shipped' || status === 'delivered') {
+    // Order progression is controlled by carrier-confirmed events. Until a
+    // real carrier reservation/status contract exists, the only safe manual
+    // transition is cancelling an order that is still pending.
+    if (status !== 'cancelled') {
       return NextResponse.json(
-        { error: 'لا يمكن تغيير حالة الشحن أو التسليم دون تأكيد موثق من شركة الشحن', code: 'CARRIER_CONFIRMATION_REQUIRED' },
+        { error: 'تحديث حالة الطلب يتطلب تأكيداً موثقاً من شركة الشحن', code: 'CARRIER_CONFIRMATION_REQUIRED' },
         { status: 503 }
+      );
+    }
+    if (existing.status !== 'pending') {
+      return NextResponse.json(
+        { error: 'لا يمكن إلغاء طلب بعد قبوله أو بدء تجهيزه دون تأكيد إلغاء من شركة الشحن', code: 'CARRIER_CANCELLATION_REQUIRED' },
+        { status: 409 }
       );
     }
 
