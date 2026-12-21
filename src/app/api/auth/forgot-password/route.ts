@@ -85,9 +85,13 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const existingUser = await db.user.findUnique({
-        where: { phone: normalizedPhone },
-      })
+      // Match both canonical and legacy Libyan phone formats, consistent with login.
+      const phoneVariants = getPhoneVariants(normalizedPhone)
+      let existingUser = null
+      for (const variant of phoneVariants) {
+        existingUser = await db.user.findUnique({ where: { phone: variant } })
+        if (existingUser) break
+      }
 
       if (!existingUser) {
         // Keep the response indistinguishable from a successful send request.
@@ -97,40 +101,35 @@ export async function POST(request: NextRequest) {
         })
       }
 
-      // Ask Resala to create and send the PIN first. Never return the PIN to the client.
-      // Persist only a bcrypt hash after the provider confirms acceptance.
-      let providerPin: string;
+      // Use the same public response for unknown accounts and provider/storage failures.
+      // This avoids an account-existence signal through Resala's availability.
+      // Never retry automatically: a timeout may occur after SMS delivery.
       try {
         const sent = await createResalaPin(normalizedPhone, { serviceName: 'nabdh-password-reset' });
-        providerPin = sent.pin;
-      } catch {
-        // A provider timeout may mean the SMS was delivered. Do not retry automatically.
-        console.error('[OTP] Resala delivery failed; automatic retry suppressed');
-        return NextResponse.json(
-          { success: false, error: 'تعذر تأكيد إرسال رمز التحقق. يرجى المحاولة لاحقاً', code: 'OTP_DELIVERY_FAILED' },
-          { status: 503 }
-        );
+        const hashedPin = await bcrypt.hash(sent.pin, 10);
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+        const newOtpRecord = await db.oTPVerification.create({
+          data: {
+            phone: normalizedPhone,
+            code: hashedPin,
+            verified: false,
+            expiresAt,
+          },
+        });
+        await db.oTPVerification.deleteMany({
+          where: {
+            phone: { in: phoneVariants },
+            verified: false,
+            id: { not: newOtpRecord.id },
+          },
+        });
+      } catch (error) {
+        // Operational logs must not include the PIN, token, or phone number.
+        console.error('[OTP] Resala delivery or OTP persistence failed; automatic retry suppressed', {
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
       }
-
-      const hashedPin = await bcrypt.hash(providerPin, 10);
-      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-      const newOtpRecord = await db.oTPVerification.create({
-        data: {
-          phone: normalizedPhone,
-          code: hashedPin,
-          verified: false,
-          expiresAt,
-        },
-      });
-      // Retain the previous unverified code if persistence of the new code fails.
-      await db.oTPVerification.deleteMany({
-        where: {
-          phone: normalizedPhone,
-          verified: false,
-          id: { not: newOtpRecord.id },
-        },
-      });
 
       return NextResponse.json({
         success: true,
@@ -269,8 +268,12 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // Find user by phone
-      const user = await db.user.findUnique({ where: { phone: normalizedPhone } })
+      // Resolve the account using canonical and legacy phone representations.
+      let user = null
+      for (const variant of getPhoneVariants(normalizedPhone)) {
+        user = await db.user.findUnique({ where: { phone: variant } })
+        if (user) break
+      }
       if (!user) {
         return NextResponse.json(
           { success: false, error: 'No account found with this phone number' },
