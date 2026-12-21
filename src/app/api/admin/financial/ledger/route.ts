@@ -320,7 +320,7 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-// ─── DELETE: Delete a ledger account (soft delete if has entries, hard delete if no entries) ───
+// ─── DELETE: Deactivate a ledger account while preserving its historical record ───
 export async function DELETE(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
@@ -371,11 +371,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(account));
 
-    if (result.account) {
-      return NextResponse.json(serializeDecimal(result.account));
-    }
-
-    return NextResponse.json({ success: true, id });
   } catch (error) {
     console.error('[ADMIN_LEDGER_DELETE]', error);
     return NextResponse.json(
