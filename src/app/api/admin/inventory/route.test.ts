@@ -91,7 +91,7 @@ describe('admin inventory movement safeguards', () => {
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
-  it('rejects manual reservations and releases while preserving history reads', async () => {
+  it('rejects manual reservation and release creation', async () => {
     const response = await post({ productId: 'product-1', type: 'reservation', quantity: 1 });
 
     expect(response.status).toBe(400);
