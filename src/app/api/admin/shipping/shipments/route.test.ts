@@ -9,7 +9,7 @@ vi.mock('@/lib/auth-utils', () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock('@/lib/db', () => ({ db: {} }));
 vi.mock('@/lib/serialize', () => ({ serializeDecimal: (value: unknown) => value }));
 
-import { POST } from './route';
+import { PATCH, POST } from './route';
 
 describe('admin shipment creation fail-closed safeguard', () => {
   beforeEach(() => {
@@ -22,6 +22,16 @@ describe('admin shipment creation fail-closed safeguard', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ orderId: 'order-1', carrierId: 'carrier-1', trackingNumber: 'MANUAL-123' }),
+    }));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'CARRIER_CONFIRMATION_REQUIRED' });
+  });
+  it('does not accept manual shipment status or COD updates without carrier confirmation', async () => {
+    const response = await PATCH(new NextRequest('http://localhost/api/admin/shipping/shipments', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: 'shipment-1', status: 'delivered', codCollected: true, codCollectionReference: 'RECEIPT-1' }),
     }));
 
     expect(response.status).toBe(503);
