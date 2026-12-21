@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/auth-utils'
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils'
 
 export const dynamic = "force-dynamic";
 
@@ -101,14 +101,41 @@ export async function PUT(
     if (body.sortOrder !== undefined) updateData.sortOrder = body.sortOrder
     if (body.isActive !== undefined) updateData.isActive = body.isActive
 
-    const category = await db.category.update({
-      where: { id },
-      data: updateData,
-      include: {
-        _count: {
-          select: { products: true },
+    if (Object.keys(updateData).length === 0) {
+      return NextResponse.json({ error: 'No supported category fields were provided', code: 'EMPTY_CATEGORY_UPDATE' }, { status: 400 })
+    }
+    if (updateData.nameAr !== undefined && (typeof updateData.nameAr !== 'string' || !updateData.nameAr.trim())) {
+      return NextResponse.json({ error: 'Invalid Arabic category name', code: 'INVALID_CATEGORY_NAME' }, { status: 400 })
+    }
+    if (updateData.nameEn !== undefined && (typeof updateData.nameEn !== 'string' || !updateData.nameEn.trim())) {
+      return NextResponse.json({ error: 'Invalid English category name', code: 'INVALID_CATEGORY_NAME' }, { status: 400 })
+    }
+    if (updateData.slug !== undefined && (typeof updateData.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(updateData.slug)))) {
+      return NextResponse.json({ error: 'Invalid category slug', code: 'INVALID_CATEGORY_SLUG' }, { status: 400 })
+    }
+    if (updateData.sortOrder !== undefined && (!Number.isSafeInteger(Number(updateData.sortOrder)) || Number(updateData.sortOrder) < 0)) {
+      return NextResponse.json({ error: 'Invalid sort order', code: 'INVALID_SORT_ORDER' }, { status: 400 })
+    }
+    if (updateData.isActive !== undefined && typeof updateData.isActive !== 'boolean') {
+      return NextResponse.json({ error: 'isActive must be a boolean', code: 'INVALID_IS_ACTIVE' }, { status: 400 })
+    }
+    const actorId = await getAdminActorId(request)
+    const category = await db.$transaction(async (tx) => {
+      const updated = await tx.category.update({
+        where: { id },
+        data: updateData,
+        include: { _count: { select: { products: true } } },
+      })
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_CATEGORY',
+          entity: 'Category',
+          entityId: id,
+          details: `Updated category fields: ${Object.keys(updateData).join(', ')}`,
         },
-      },
+      })
+      return updated
     })
 
     const formatted = {
@@ -164,9 +191,19 @@ export async function DELETE(
       )
     }
 
-    const category = await db.category.update({
-      where: { id },
-      data: { isActive: false },
+    const actorId = await getAdminActorId(request)
+    const category = await db.$transaction(async (tx) => {
+      const updated = await tx.category.update({ where: { id }, data: { isActive: false } })
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DEACTIVATE_CATEGORY',
+          entity: 'Category',
+          entityId: id,
+          details: `Deactivated category: ${existing.slug}`,
+        },
+      })
+      return updated
     })
 
     return NextResponse.json({
