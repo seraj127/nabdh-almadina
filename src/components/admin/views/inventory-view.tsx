@@ -105,6 +105,8 @@ interface CreateForm {
   note: string;
 }
 
+const CREATE_MOVEMENT_TYPES = ['in', 'out', 'adjustment', 'return'] as const;
+
 const EMPTY_FORM: CreateForm = {
   productId: '',
   type: 'in',
@@ -158,12 +160,16 @@ export function InventoryView() {
         body: JSON.stringify({
           productId: form.productId,
           type: form.type,
-          quantity: parseInt(form.quantity),
+          quantity: Number(form.quantity),
           reference: form.reference || null,
           note: form.note || null,
         }),
       });
-      return res.json();
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload?.error || 'Failed to create inventory movement');
+      }
+      return payload;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-inventory'] });
@@ -402,7 +408,8 @@ export function InventoryView() {
                     <SelectItem key={p.id} value={p.id} style={{ color: COLORS.text }}>
                       {language === 'ar' ? p.nameAr : p.nameEn} ({p.sku}) — {t('admin.stock')}: {p.stock}
                     </SelectItem>
-                  ))}
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>
@@ -415,7 +422,9 @@ export function InventoryView() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border }}>
-                  {Object.entries(MOVEMENT_TYPE_CONFIG).map(([key, val]) => (
+                  {CREATE_MOVEMENT_TYPES.map((key) => {
+                    const val = MOVEMENT_TYPE_CONFIG[key];
+                    return (
                     <SelectItem key={key} value={key} style={{ color: COLORS.text }}>
                       {t(val.labelKey)}
                     </SelectItem>
