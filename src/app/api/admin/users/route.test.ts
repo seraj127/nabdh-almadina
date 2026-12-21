@@ -84,6 +84,23 @@ describe('admin user updates', () => {
     }));
   });
 
+  it('rejects malformed email addresses', async () => {
+    const response = await patch({ id: 'user-1', email: 'not-an-email' });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: 'INVALID_EMAIL' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it('accepts a valid email address', async () => {
+    const response = await patch({ id: 'user-1', email: 'customer@example.com' });
+
+    expect(response.status).toBe(200);
+    expect(mocks.tx.user.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { email: 'customer@example.com' },
+    }));
+  });
+
   it('rejects empty updates', async () => {
     const response = await patch({ id: 'user-1' });
 
