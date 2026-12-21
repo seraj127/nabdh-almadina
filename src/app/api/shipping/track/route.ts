@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { serializeDecimal } from '@/lib/serialize';
 import { syncShipmentTracking, type TrackingResult } from '@/lib/shipping-integration';
 
 export const dynamic = "force-dynamic";
@@ -165,11 +164,39 @@ export async function GET(request: NextRequest) {
       liveTracking = await syncShipmentTracking(shipment.id);
     }
 
-    // Build response with both local DB data and live tracking data
+    // Public tracking is intentionally privacy-minimal. Order numbers can be
+    // guessed or shared, so never expose customer addresses, totals, payment
+    // details, item prices, raw carrier payloads, COD amounts, or exact GPS data.
     const response: Record<string, unknown> = {
       shipment: {
-        ...serializeDecimal(shipment),
+        id: shipment.id,
+        status: shipment.status,
+        trackingNumber: shipment.trackingNumber,
+        waybillNumber: shipment.waybillNumber,
+        actualPickup: shipment.actualPickup,
+        actualDelivery: shipment.actualDelivery,
+        createdAt: shipment.createdAt,
+        updatedAt: shipment.updatedAt,
         trackingUrl,
+        carrier: {
+          nameAr: shipment.carrier.nameAr,
+          nameEn: shipment.carrier.nameEn,
+          code: shipment.carrier.code,
+          phone: shipment.carrier.phone,
+          logo: shipment.carrier.logo,
+        },
+        logs: (shipment.logs || []).map((log) => ({
+          status: log.status,
+          location: log.location,
+          descriptionAr: log.descriptionAr,
+          descriptionEn: log.descriptionEn,
+          occurredAt: log.occurredAt,
+        })),
+      },
+      order: {
+        orderNumber: shipment.order.orderNumber,
+        status: shipment.order.status,
+        createdAt: shipment.order.createdAt,
       },
     };
 
