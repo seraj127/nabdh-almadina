@@ -389,14 +389,13 @@ export const useMobileStore = create<MobileAppState>((set, get) => ({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.user) {
-        const u: MobileUser = { id: data.user.id, name: data.user.name, phone: toLocalPhone(data.user.phone), email: data.user.email, role: data.user.role };
-        set({ user: u, screen: 'main', loading: false });
-        saveLocal('mobile_user', u);
-        useUIStore.getState().login({ id: u.id, name: u.name, phone: u.phone, email: u.email, avatar: undefined, role: u.role });
-        // New accounts have no avatar — clear any leftover image from a previous session
-        set({ avatar: null });
-        saveLocal('mobileAvatar', null);
-        try { localStorage.removeItem('mobile_user_photo'); } catch { /* ignore */ }
+        // Registration creates the account but does not issue an auth cookie.
+        // Reuse the normal login flow so protected APIs receive a server session.
+        const loggedIn = await get().login(phone, password);
+        if (!loggedIn) {
+          // The account exists; never create a client-only authenticated session.
+          set({ user: null, screen: 'login', loading: false });
+        }
         return true;
       }
     } catch {
