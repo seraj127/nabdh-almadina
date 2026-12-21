@@ -19,7 +19,7 @@ describe('admin delivery-zone policy lock', () => {
     const payload = await response.json();
     expect(response.status).toBe(200);
     expect(payload.zones).toHaveLength(3);
-    expect(payload.zones.map((zone: { area: string }) => zone.area).sort()).toEqual(['', 'جنزور', 'تاجوراء']);
+    expect(payload.zones.map((zone: { area: string }) => zone.area)).toEqual(['', 'تاجوراء', 'جنزور']);
   });
 
   it.each(['POST', 'PATCH', 'DELETE'])('rejects %s mutation while policy is fixed', async (method) => {
