@@ -81,12 +81,12 @@ export async function PUT(
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json({ error: 'No supported coupon fields were provided', code: 'EMPTY_COUPON_UPDATE' }, { status: 400 })
     }
-    if (updateData.value !== undefined && (!Number.isFinite(updateData.value) || Number(updateData.value) <= 0)) {
+    if (updateData.value !== undefined && (!Number.isFinite(Number(updateData.value)) || Number(updateData.value) <= 0)) {
       return NextResponse.json({ error: 'Coupon value must be a finite positive number', code: 'INVALID_COUPON_VALUE' }, { status: 400 })
     }
     for (const field of ['minOrder', 'maxDiscount'] as const) {
       const value = updateData[field]
-      if (value !== undefined && value !== null && (!Number.isFinite(value) || Number(value) < 0)) {
+      if (value !== undefined && value !== null && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
         return NextResponse.json({ error: `${field} must be a finite non-negative number`, code: 'INVALID_COUPON_VALUE' }, { status: 400 })
       }
     }
