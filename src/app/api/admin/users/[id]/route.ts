@@ -317,7 +317,7 @@ export async function PATCH(
       changes.push('name');
     }
     if (email !== undefined) {
-      if (email !== null && (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email.trim()))) {
+      if (email !== null && (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
         return NextResponse.json({ error: 'email must be null or a valid email address', code: 'INVALID_USER_EMAIL' }, { status: 400 });
       }
       updateData.email = email === null ? null : email.trim().toLowerCase();
