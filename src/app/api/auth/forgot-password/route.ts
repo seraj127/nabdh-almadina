@@ -151,7 +151,7 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      if (typeof code !== 'string' || !/^\\d{4,10}$/.test(code)) {
+      if (typeof code !== 'string' || !/^\d{4,10}$/.test(code)) {
         return NextResponse.json(
           { success: false, error: 'Invalid or expired verification code' },
           { status: 401 }
@@ -229,7 +229,7 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      if (typeof code !== 'string' || !/^\\d{4,10}$/.test(code)) {
+      if (typeof code !== 'string' || !/^\d{4,10}$/.test(code)) {
         return NextResponse.json(
           { success: false, error: 'Verification required. Please verify your code first.' },
           { status: 401 }
