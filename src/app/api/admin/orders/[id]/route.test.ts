@@ -41,4 +41,20 @@ describe('admin order carrier-confirmation safeguard', () => {
     expect(await response.json()).toMatchObject({ code: 'CARRIER_CONFIRMATION_REQUIRED' });
     expect(mocks.transaction).not.toHaveBeenCalled();
   });
+  it('does not cancel an order already accepted by the carrier', async () => {
+    mocks.findUnique.mockResolvedValue({ id: 'order-1', status: 'confirmed', items: [] });
+    const response = await PATCH(
+      new NextRequest('http://localhost/api/admin/orders/order-1', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'cancelled' }),
+      }),
+      { params: Promise.resolve({ id: 'order-1' }) },
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'CARRIER_CANCELLATION_REQUIRED' });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
 });
