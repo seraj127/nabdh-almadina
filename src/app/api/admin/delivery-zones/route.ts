@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { serializeDecimal } from '@/lib/serialize';
 import { requireAdmin } from '@/lib/auth-utils';
+import { DELIVERY_REGIONS } from '@/components/mobile/lib/delivery-zones';
 
 export const dynamic = "force-dynamic";
 
@@ -10,19 +9,19 @@ export async function GET(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
 
-  try {
-    const zones = await db.deliveryZone.findMany({
-      orderBy: [{ city: 'asc' }, { nameAr: 'asc' }],
-    });
+  const zones = DELIVERY_REGIONS.flatMap((region) =>
+    region.zones.map((zone) => ({
+      id: zone.id,
+      nameAr: zone.nameAr,
+      nameEn: zone.nameEn,
+      city: region.nameAr,
+      area: zone.id === 'tripoli-base' ? '' : zone.nameAr,
+      fee: zone.price,
+      isActive: true,
+    }))
+  );
 
-    return NextResponse.json({ zones: serializeDecimal(zones) });
-  } catch (error) {
-    console.error('Error fetching delivery zones:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch delivery zones' },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json({ zones });
 }
 
 // POST /api/admin/delivery-zones — disabled because delivery policy is fixed
