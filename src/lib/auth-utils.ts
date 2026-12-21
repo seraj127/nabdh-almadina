@@ -55,6 +55,12 @@ export async function getSessionUser(request: NextRequest): Promise<{
   return null;
 }
 
+/** Returns the authenticated JWT subject for trusted audit attribution. */
+export async function getAdminActorId(request: NextRequest): Promise<string | undefined> {
+  const sessionUser = await getSessionUser(request);
+  return sessionUser?.userId;
+}
+
 /**
  * Validates that the request comes from an admin user.
  * Now uses JWT session token instead of just x-user-id header.
