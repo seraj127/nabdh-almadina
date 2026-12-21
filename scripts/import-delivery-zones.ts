@@ -16,7 +16,7 @@ async function main() {
     || process.env.SUPABASE_DATABASE_URL
     || !databaseUrl.startsWith('file:')
     || process.env.SEED_DATABASE_URL !== databaseUrl
-    || /(?:custom\\.db|dev\\.db|production)/i.test(databaseUrl)
+    || /(?:custom\.db|dev\.db|production)/i.test(databaseUrl)
   ) {
     throw new Error('Refusing delivery-zone import: use an isolated SQLite DB and explicit opt-in.')
   }
