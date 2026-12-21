@@ -118,23 +118,17 @@ export async function POST(request: NextRequest) {
         })
         // Linked Google to existing user
       } else {
-        // ─── Create new user from Google account ───────────────────
-        // Generate a unique phone placeholder (Google doesn't provide phone)
-        const phone = `google_${googleId.substring(0, 15)}`
-
-        user = await db.user.create({
-          data: {
-            phone,
-            name,
-            email: email || null,
-            avatar: avatar || null,
-            googleId,
-            provider: 'google',
-            passwordHash: null, // No password for Google users
-            role: 'customer',
+        // New customer accounts must first verify a Libyan mobile number by SMS.
+        // Google does not provide a verified phone number, so do not create a
+        // customer with a synthetic phone placeholder or bypass registration OTP.
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'PHONE_VERIFICATION_REQUIRED',
+            error: 'Create your account with a mobile number and verify it by SMS before connecting Google.',
           },
-        })
-        // New user created
+          { status: 403 }
+        )
       }
     }
 
