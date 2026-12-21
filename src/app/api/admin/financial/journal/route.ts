@@ -396,7 +396,8 @@ export async function PATCH(request: NextRequest) {
 
     // If status is changing to "posted", update ledger account balances
     if (updateData.status === 'posted') {
-      // Use a Prisma transaction to ensure atomicity
+      // Keep the status transition, balance updates, and audit record atomic.
+      const userId = await getAdminActorId(request);
       const result = await db.$transaction(async (tx) => {
         // Compare-and-set draft → posted before touching any balances.
         const claim = await tx.journalEntry.updateMany({
@@ -456,19 +457,16 @@ export async function PATCH(request: NextRequest) {
           });
         }
 
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'UPDATE',
+            entity: 'JournalEntry',
+            entityId: id,
+            details: `Posted journal entry: ${existing.entryNumber} — balances updated for ${existing.lines.length} accounts`,
+          },
+        });
         return entry;
-      });
-
-      // Create AuditLog entry
-      const userId = await getAdminActorId(request);
-      await db.auditLog.create({
-        data: {
-          userId,
-          action: 'UPDATE',
-          entity: 'JournalEntry',
-          entityId: id,
-          details: `Posted journal entry: ${existing.entryNumber} — balances updated for ${existing.lines.length} accounts`,
-        },
       });
 
       return NextResponse.json(serializeDecimal(result));
@@ -476,6 +474,8 @@ export async function PATCH(request: NextRequest) {
 
     // If status is changing to "voided", reverse the ledger account balances
     if (updateData.status === 'voided') {
+      // Keep the status transition, balance reversal, and audit record atomic.
+      const userId = await getAdminActorId(request);
       const result = await db.$transaction(async (tx) => {
         // Compare-and-set posted → voided before reversing balances.
         const claim = await tx.journalEntry.updateMany({
@@ -531,19 +531,16 @@ export async function PATCH(request: NextRequest) {
           });
         }
 
+        await tx.auditLog.create({
+          data: {
+            userId,
+            action: 'UPDATE',
+            entity: 'JournalEntry',
+            entityId: id,
+            details: `Voided journal entry: ${existing.entryNumber} — balances reversed for ${existing.lines.length} accounts`,
+          },
+        });
         return entry;
-      });
-
-      // Create AuditLog entry
-      const userId = await getAdminActorId(request);
-      await db.auditLog.create({
-        data: {
-          userId,
-          action: 'UPDATE',
-          entity: 'JournalEntry',
-          entityId: id,
-          details: `Voided journal entry: ${existing.entryNumber} — balances reversed for ${existing.lines.length} accounts`,
-        },
       });
 
       return NextResponse.json(serializeDecimal(result));
@@ -557,10 +554,13 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const entry = await db.journalEntry.update({
-      where: { id },
-      data: updateData,
-      include: {
+    const userId = await getAdminActorId(request);
+    const changedFields = Object.keys(updateData).join(', ');
+    const entry = await db.$transaction(async (tx) => {
+      const updatedEntry = await tx.journalEntry.update({
+        where: { id },
+        data: updateData,
+        include: {
         lines: {
           include: {
             account: {
@@ -575,19 +575,17 @@ export async function PATCH(request: NextRequest) {
           },
         },
       },
-    });
-
-    // Create AuditLog entry
-    const userId = await getAdminActorId(request);
-    const changedFields = Object.keys(updateData).join(', ');
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'UPDATE',
-        entity: 'JournalEntry',
-        entityId: id,
-        details: `Updated journal entry: ${existing.entryNumber} — changed: ${changedFields}`,
-      },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'UPDATE',
+          entity: 'JournalEntry',
+          entityId: id,
+          details: `Updated journal entry: ${existing.entryNumber} — changed: ${changedFields}`,
+        },
+      });
+      return updatedEntry;
     });
 
     return NextResponse.json(serializeDecimal(entry));
@@ -643,18 +641,19 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Delete entry (lines will cascade)
-    await db.journalEntry.delete({ where: { id } });
-
+    // Delete entry and record the audit event atomically.
     const userId = await getAdminActorId(request);
-    await db.auditLog.create({
-      data: {
-        userId,
-        action: 'DELETE',
-        entity: 'JournalEntry',
-        entityId: id,
-        details: `Deleted draft journal entry: ${existing.entryNumber}`,
-      },
+    await db.$transaction(async (tx) => {
+      await tx.journalEntry.delete({ where: { id, status: 'draft' } });
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'DELETE',
+          entity: 'JournalEntry',
+          entityId: id,
+          details: `Deleted draft journal entry: ${existing.entryNumber}`,
+        },
+      });
     });
 
     return NextResponse.json({ success: true, id });
