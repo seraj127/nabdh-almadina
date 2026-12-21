@@ -1,21 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
-import { verifySessionToken } from '@/lib/jwt-session';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
-
-async function getAuthUserId(request: NextRequest): Promise<string | undefined> {
-  // Prefer the verified session identity — the x-user-id header is client-controlled
-  // and only kept as a legacy fallback for audit metadata.
-  const token = request.cookies.get('admin_session')?.value;
-  if (token) {
-    const payload = await verifySessionToken(token);
-    if (payload) return payload.userId;
-  }
-  return request.headers.get('x-user-id') || undefined;
-}
 
 const VALID_TYPES = ['in', 'out', 'reservation', 'release', 'adjustment', 'return'];
 
@@ -178,7 +166,7 @@ export async function POST(request: NextRequest) {
           quantity,
           reference: reference || null,
           note: note || null,
-          createdBy: await getAuthUserId(request),
+          createdBy: await getAdminActorId(request),
         },
         include: {
           product: {
@@ -235,7 +223,7 @@ export async function POST(request: NextRequest) {
     // Create audit log
     await db.auditLog.create({
       data: {
-        userId: await getAuthUserId(request),
+        userId: await getAdminActorId(request),
         action: 'CREATE',
         entity: 'InventoryMovement',
         entityId: result.id,
