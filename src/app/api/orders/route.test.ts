@@ -27,3 +27,44 @@ describe('production order carrier reservation safeguard', () => {
     expect(await response.json()).toMatchObject({ code: 'CARRIER_RESERVATION_UNAVAILABLE' });
   });
 });
+
+describe('order request payload validation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('NODE_ENV', 'test');
+    mocks.requireAuth.mockResolvedValue({ userId: 'user-1' });
+  });
+
+  const requestWith = (body: string) => new NextRequest('http://localhost/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  });
+
+  it.each(['null', '[]', '"text"', '42'])('rejects non-object JSON body: %s', async (body) => {
+    const response = await POST(requestWith(body));
+    expect(response.status).toBe(400);
+  });
+
+  it('rejects malformed JSON and non-object order items', async () => {
+    const malformedJson = await POST(requestWith('{'));
+    const nullItem = await POST(requestWith(JSON.stringify({ items: [null] })));
+    const arrayItem = await POST(requestWith(JSON.stringify({ items: [[]] })));
+    expect(malformedJson.status).toBe(400);
+    expect(nullItem.status).toBe(400);
+    expect(arrayItem.status).toBe(400);
+  });
+
+  it('rejects invalid optional field types before database access', async () => {
+    const invalidCoupon = await POST(requestWith(JSON.stringify({
+      items: [{ productId: 'product-1', quantity: 1 }],
+      couponCode: 42,
+    })));
+    const invalidPayment = await POST(requestWith(JSON.stringify({
+      items: [{ productId: 'product-1', quantity: 1 }],
+      paymentMethod: 42,
+    })));
+    expect(invalidCoupon.status).toBe(400);
+    expect(invalidPayment.status).toBe(400);
+  });
+});

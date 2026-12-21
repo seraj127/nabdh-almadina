@@ -244,8 +244,30 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const body: CreateOrderBody = await request.json()
+    let rawBody: unknown
+    try {
+      rawBody = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
+    }
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+      return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 })
+    }
+    const body = rawBody as CreateOrderBody
     const { items: requestedItems, addressId, address, paymentMethod, notes, couponCode } = body
+
+    if (paymentMethod !== undefined && typeof paymentMethod !== 'string') {
+      return NextResponse.json({ error: 'Invalid payment method' }, { status: 400 })
+    }
+    if (couponCode !== undefined && (typeof couponCode !== 'string' || couponCode.length > 40)) {
+      return NextResponse.json({ error: 'Invalid coupon code' }, { status: 400 })
+    }
+    if (addressId !== undefined && (typeof addressId !== 'string' || !addressId.trim())) {
+      return NextResponse.json({ error: 'Invalid address ID' }, { status: 400 })
+    }
+    if (notes !== undefined && (typeof notes !== 'string' || notes.length > 1000)) {
+      return NextResponse.json({ error: 'Invalid order notes' }, { status: 400 })
+    }
 
     // Use authenticated userId instead of body userId
     const userId = authUserId;
@@ -269,6 +291,12 @@ export async function POST(request: NextRequest) {
     // Validate and consolidate duplicate product lines before checking stock.
     const requestedQuantities = new Map<string, number>()
     for (const item of requestedItems) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return NextResponse.json(
+          { error: 'Each order item must be an object' },
+          { status: 400 }
+        )
+      }
       if (
         typeof item.productId !== 'string'
         || !item.productId.trim()
