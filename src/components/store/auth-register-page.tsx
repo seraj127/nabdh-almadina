@@ -65,6 +65,8 @@ export function AuthRegisterPage() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
 
   const validate = (): boolean => {
     const newErrors: FormErrors = {};
@@ -110,32 +112,46 @@ export function AuthRegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-
     setIsSubmitting(true);
-
+    setErrors({});
     try {
+      if (!otpSent) {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'send-otp', phone: form.phone.trim() }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          setErrors({ general: data.error || (isAr ? 'تعذر إرسال رمز التحقق' : 'Could not send verification code') });
+          return;
+        }
+        setOtpSent(true);
+        setErrors({ general: isAr ? 'أرسلنا رمز التحقق إلى هاتفك. أدخله لإكمال إنشاء الحساب.' : 'We sent a verification code to your phone. Enter it to finish registration.' });
+        return;
+      }
+      if (!/^\d{4,10}$/.test(otpCode.trim())) {
+        setErrors({ general: isAr ? 'أدخل رمز التحقق المرسل عبر SMS.' : 'Enter the SMS verification code.' });
+        return;
+      }
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'complete',
           name: form.fullName.trim(),
           phone: form.phone.trim(),
           email: form.email.trim() || undefined,
           password: form.password,
+          code: otpCode.trim(),
         }),
       });
-
       const data = await response.json();
-
       if (!response.ok) {
         setErrors({ general: data.error || (isAr ? 'فشل إنشاء الحساب' : 'Registration failed') });
-        setIsSubmitting(false);
         return;
       }
-
       setIsSuccess(true);
-
-      // Auto-login after short delay — must call /api/auth/login to create server session
       setTimeout(async () => {
         try {
           const loginRes = await fetch('/api/auth/login', {
@@ -154,21 +170,42 @@ export function AuthRegisterPage() {
               role: loginData.user.role || 'customer',
             }, loginData.isReturningUser || false);
           } else {
-            // Fallback: redirect to login page so user can sign in manually
             setAuthView('login');
           }
         } catch {
-          // Fallback: redirect to login page so user can sign in manually
           setAuthView('login');
         }
-      }, 2000);
+      }, 1500);
     } catch {
       setErrors({ general: isAr ? 'خطأ في الاتصال بالخادم' : 'Server connection error' });
+    } finally {
       setIsSubmitting(false);
-      return;
     }
   };
 
+  const handleResendOtp = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setErrors({});
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send-otp', phone: form.phone.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setErrors({ general: data.error || (isAr ? 'تعذر إعادة إرسال الرمز' : 'Could not resend code') });
+      } else {
+        setOtpCode('');
+        setErrors({ general: isAr ? 'تم إرسال رمز جديد. الرمز السابق لم يعد صالحاً.' : 'A new code was sent. The previous code is no longer valid.' });
+      }
+    } catch {
+      setErrors({ general: isAr ? 'خطأ في الاتصال بالخادم' : 'Server connection error' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
   const benefits = [
     {
       icon: ShieldCheck,
@@ -324,6 +361,28 @@ export function AuthRegisterPage() {
                   <p className="text-xs text-destructive">{errors.phone}</p>
                 )}
               </div>
+
+              {otpSent && (
+                <div className="space-y-2">
+                  <Label htmlFor="reg-otp" className="text-sm font-medium">
+                    {isAr ? 'رمز التحقق عبر SMS' : 'SMS verification code'} <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="reg-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder={isAr ? 'أدخل الرمز المرسل إلى هاتفك' : 'Enter the code sent to your phone'}
+                    dir="ltr"
+                    className="h-11 tracking-[0.3em] text-center"
+                  />
+                  <button type="button" onClick={handleResendOtp} disabled={isSubmitting} className="text-xs text-nabdh-primary font-semibold hover:underline disabled:opacity-50">
+                    {isAr ? 'إعادة إرسال رمز التحقق' : 'Resend verification code'}
+                  </button>
+                </div>
+              )}
 
               {/* Email (Optional) */}
               <div className="space-y-1.5">
@@ -489,7 +548,7 @@ export function AuthRegisterPage() {
                 ) : (
                   <>
                     <UserPlus className="size-5" />
-                    {isAr ? 'إنشاء حساب' : 'Create Account'}
+                    {otpSent ? (isAr ? 'تحقق وأنشئ الحساب' : 'Verify & Create Account') : (isAr ? 'إرسال رمز التحقق' : 'Send Verification Code')}
                     {isRTL ? <ArrowLeft className="size-4" /> : <ArrowRight className="size-4" />}
                   </>
                 )}
