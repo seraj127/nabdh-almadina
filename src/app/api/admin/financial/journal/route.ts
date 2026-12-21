@@ -35,6 +35,18 @@ async function generateEntryNumber(): Promise<string> {
   return `${datePrefix}-${String(seq).padStart(4, '0')}`;
 }
 
+/** Only retry the unique constraint for the generated journal entry number. */
+function isJournalEntryNumberConflict(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { code?: unknown; message?: unknown; meta?: { target?: unknown } };
+  if (candidate.code !== 'P2002') return false;
+  const target = Array.isArray(candidate.meta?.target)
+    ? candidate.meta.target.join(' ')
+    : String(candidate.meta?.target ?? '');
+  const message = typeof candidate.message === 'string' ? candidate.message : '';
+  return /entryNumber/i.test(`${target} ${message}`);
+}
+
 // ─── GET: List journal entries with filters ───
 export async function GET(request: NextRequest) {
   const authError = await requireAdmin(request);
@@ -227,47 +239,56 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Auto-generate entry number
-    const entryNumber = await generateEntryNumber();
-
-    // Get admin user ID from header if available
+    // Retry only a concurrent collision on the unique generated entryNumber.
     const createdBy = (await getAdminActorId(request)) || null;
+    let entry: Awaited<ReturnType<typeof db.journalEntry.create>> | null = null;
 
-    // Create the journal entry with all lines in a transaction
-    const entry = await db.journalEntry.create({
-      data: {
-        entryNumber,
-        descriptionAr: hasArDesc ? body.descriptionAr.trim() : null,
-        descriptionEn: hasEnDesc ? body.descriptionEn.trim() : null,
-        reference: body.reference?.trim() || null,
-        entryDate,
-        status: 'draft',
-        createdBy,
-        lines: {
-          create: body.lines.map((line: { accountId: string; debit?: number | string; credit?: number | string; description?: string }) => ({
-            accountId: line.accountId,
-            debit: Number(line.debit) || 0,
-            credit: Number(line.credit) || 0,
-            description: line.description?.trim() || null,
-          })),
-        },
-      },
-      include: {
-        lines: {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const entryNumber = await generateEntryNumber();
+      try {
+        entry = await db.journalEntry.create({
+          data: {
+            entryNumber,
+            descriptionAr: hasArDesc ? body.descriptionAr.trim() : null,
+            descriptionEn: hasEnDesc ? body.descriptionEn.trim() : null,
+            reference: body.reference?.trim() || null,
+            entryDate,
+            status: 'draft',
+            createdBy,
+            lines: {
+              create: body.lines.map((line: { accountId: string; debit?: number | string; credit?: number | string; description?: string }) => ({
+                accountId: line.accountId,
+                debit: Number(line.debit) || 0,
+                credit: Number(line.credit) || 0,
+                description: line.description?.trim() || null,
+              })),
+            },
+          },
           include: {
-            account: {
-              select: {
-                id: true,
-                code: true,
-                nameAr: true,
-                nameEn: true,
-                type: true,
+            lines: {
+              include: {
+                account: {
+                  select: {
+                    id: true,
+                    code: true,
+                    nameAr: true,
+                    nameEn: true,
+                    type: true,
+                  },
+                },
               },
             },
           },
-        },
-      },
-    });
+        });
+        break;
+      } catch (error) {
+        if (!isJournalEntryNumberConflict(error) || attempt === 2) throw error;
+      }
+    }
+
+    if (!entry) {
+      throw new Error('JOURNAL_ENTRY_NUMBER_RETRY_EXHAUSTED');
+    }
 
     // Create AuditLog entry
     await db.auditLog.create({
