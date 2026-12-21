@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -121,7 +121,7 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const adminId = request.headers.get('x-user-id') || undefined;
+    const adminId = (await getAdminActorId(request));
 
     // ── Wallet Adjustment ──
     if (body.walletAdjustment) {
@@ -390,7 +390,7 @@ export async function DELETE(
       );
     }
 
-    const adminId = request.headers.get('x-user-id') || undefined;
+    const adminId = (await getAdminActorId(request));
 
     await db.$transaction(async (tx) => {
       await tx.user.update({
