@@ -25,111 +25,32 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/admin/delivery-zones — Create a delivery zone
+// POST /api/admin/delivery-zones — disabled because delivery policy is fixed
 export async function POST(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
-
-  try {
-    const body = await request.json();
-    const {
-      nameAr,
-      nameEn,
-      city,
-      area,
-      fee,
-      freeAbove,
-      estimatedDays,
-      isActive,
-    } = body;
-
-    if (!nameAr || !nameEn || !city) {
-      return NextResponse.json(
-        { error: 'nameAr, nameEn, and city are required' },
-        { status: 400 }
-      );
-    }
-
-    const zone = await db.deliveryZone.create({
-      data: {
-        nameAr,
-        nameEn,
-        city,
-        area: area || null,
-        fee: fee ?? 10,
-        freeAbove: freeAbove ?? 100,
-        estimatedDays: estimatedDays ?? 3,
-        isActive: isActive ?? true,
-      },
-    });
-
-    return NextResponse.json(
-      { zone: serializeDecimal(zone) },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error('Error creating delivery zone:', error);
-    return NextResponse.json(
-      { error: 'Failed to create delivery zone' },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: 'سياسة مناطق التوصيل وأسعارها ثابتة؛ لا يُسمح بتعديلها من لوحة الإدارة', code: 'DELIVERY_POLICY_FIXED' },
+    { status: 409 }
+  );
 }
 
-// PATCH /api/admin/delivery-zones — Update a delivery zone
+// PATCH /api/admin/delivery-zones — disabled because delivery policy is fixed
 export async function PATCH(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
-
-  try {
-    const body = await request.json();
-    const { id, ...data } = body;
-
-    if (!id) {
-      return NextResponse.json(
-        { error: 'Zone ID is required' },
-        { status: 400 }
-      );
-    }
-
-    const zone = await db.deliveryZone.update({
-      where: { id },
-      data,
-    });
-
-    return NextResponse.json({ zone: serializeDecimal(zone) });
-  } catch (error) {
-    console.error('Error updating delivery zone:', error);
-    return NextResponse.json(
-      { error: 'Failed to update delivery zone' },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: 'سياسة مناطق التوصيل وأسعارها ثابتة؛ لا يُسمح بتعديلها من لوحة الإدارة', code: 'DELIVERY_POLICY_FIXED' },
+    { status: 409 }
+  );
 }
 
-// DELETE /api/admin/delivery-zones — Delete a delivery zone
+// DELETE /api/admin/delivery-zones — disabled because delivery policy is fixed
 export async function DELETE(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
-
-  try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-
-    if (!id) {
-      return NextResponse.json(
-        { error: 'Zone ID is required' },
-        { status: 400 }
-      );
-    }
-
-    await db.deliveryZone.delete({ where: { id } });
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Error deleting delivery zone:', error);
-    return NextResponse.json(
-      { error: 'Failed to delete delivery zone' },
-      { status: 500 }
-    );
-  }
+  return NextResponse.json(
+    { error: 'سياسة مناطق التوصيل وأسعارها ثابتة؛ لا يُسمح بتعديلها من لوحة الإدارة', code: 'DELIVERY_POLICY_FIXED' },
+    { status: 409 }
+  );
 }
