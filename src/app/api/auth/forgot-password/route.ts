@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 import { createResalaPin } from '@/lib/resala/client'
+import { normalizePhone, getPhoneVariants } from '@/lib/phone-utils'
 
 export const dynamic = "force-dynamic";
 
@@ -67,27 +68,34 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const normalizedPhone = phone.trim()
-
-      // ─── Check if a registered user exists with this phone ───────
-      // Only send OTP to phone numbers that belong to existing accounts
-      const existingUser = await db.user.findUnique({
-        where: { phone: normalizedPhone },
-      })
-
-      if (!existingUser) {
+      const normalizedPhone = normalizePhone(phone.trim())
+      const phoneVariants = getPhoneVariants(normalizedPhone)
+      if (!/^\\+2189[1-4]\\d{7}$/.test(normalizedPhone)) {
         return NextResponse.json(
-          { success: false, error: 'لا يوجد حساب مرتبط بهذا الرقم. يرجى التأكد من الرقم أو إنشاء حساب جديد.' },
-          { status: 404 }
+          { success: false, error: 'Invalid Libyan mobile number' },
+          { status: 400 }
         )
       }
 
-      // Rate limiting
+      // Apply throttling before account lookup so the endpoint does not reveal
+      // whether a phone number belongs to a registered customer.
       if (isRateLimited(normalizedPhone)) {
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please try again later.' },
           { status: 429 }
         )
+      }
+
+      const existingUser = await db.user.findUnique({
+        where: { phone: normalizedPhone },
+      })
+
+      if (!existingUser) {
+        // Keep the response indistinguishable from a successful send request.
+        return NextResponse.json({
+          success: true,
+          message: 'If an account exists for this number, a verification code will be sent.',
+        })
       }
 
       // Ask Resala to create and send the PIN first. Never return the PIN to the client.
@@ -140,7 +148,7 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const normalizedPhone = phone.trim()
+      const normalizedPhone = normalizePhone(phone.trim())
 
       if (!consumeVerifyAttempt(normalizedPhone)) {
         // Lockout reached: invalidate all outstanding OTPs for this phone
@@ -160,7 +168,7 @@ export async function POST(request: NextRequest) {
 
       const candidates = await db.oTPVerification.findMany({
         where: {
-          phone: normalizedPhone,
+          phone: { in: getPhoneVariants(normalizedPhone) },
           expiresAt: { gt: new Date() },
           OR: [
             { verified: false },
@@ -240,7 +248,7 @@ export async function POST(request: NextRequest) {
       // plaintext PIN because newly stored OTP values are bcrypt hashes.
       const resetCandidates = await db.oTPVerification.findMany({
         where: {
-          phone: normalizedPhone,
+          phone: { in: getPhoneVariants(normalizedPhone) },
           verified: true,
           expiresAt: { gt: new Date() },
         },
