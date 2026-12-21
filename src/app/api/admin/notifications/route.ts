@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 import { sendPushNotification, sendMulticastPush } from '@/lib/push-notifications';
 import { notificationTypeToEmailTemplate, sendEmailToUser } from '@/lib/email';
 
@@ -173,27 +173,32 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const notification = await db.notification.create({
-      data: {
-        titleAr: body.titleAr,
-        titleEn: body.titleEn,
-        bodyAr: body.bodyAr,
-        bodyEn: body.bodyEn,
-        type: body.type || 'info',
-        userId: body.userId || null,
-      },
-    });
+    const actorId = await getAdminActorId(request);
+    const notification = await db.$transaction(async (tx) => {
+      const created = await tx.notification.create({
+        data: {
+          titleAr: body.titleAr,
+          titleEn: body.titleEn,
+          bodyAr: body.bodyAr,
+          bodyEn: body.bodyEn,
+          type: body.type || 'info',
+          userId: body.userId || null,
+        },
+      });
 
-    // Create audit log
-    await db.auditLog.create({
-      data: {
-        action: 'CREATE',
-        entity: 'Notification',
-        entityId: notification.id,
-        details: body.userId
-          ? `Created notification for user: ${body.userId}`
-          : 'Created broadcast notification',
-      },
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'CREATE',
+          entity: 'Notification',
+          entityId: created.id,
+          details: body.userId
+            ? `Created notification for user: ${body.userId}`
+            : 'Created broadcast notification',
+        },
+      });
+
+      return created;
     });
 
     // Send push notification & email (fire-and-forget)
@@ -266,28 +271,33 @@ export async function PATCH(request: NextRequest) {
 
       // Create read status for admin user or use a generic approach
       // For admin "mark all read", we create read records for the requesting admin
-      const adminId = body.adminUserId || 'admin';
+      const adminId = await getAdminActorId(request);
+      if (!adminId) {
+        return NextResponse.json({ error: 'Authenticated admin identity is unavailable' }, { status: 401 });
+      }
       const readData = unreadNotifs.map(n => ({ userId: adminId, notificationId: n.id }));
 
-      if (readData.length > 0) {
-        await Promise.all(
-          readData.map((d) =>
-            db.notificationReadStatus.upsert({
-              where: { userId_notificationId: { userId: d.userId, notificationId: d.notificationId } },
-              update: {},
-              create: d,
-            })
-          )
-        );
-      }
+      await db.$transaction(async (tx) => {
+        if (readData.length > 0) {
+          await Promise.all(
+            readData.map((d) =>
+              tx.notificationReadStatus.upsert({
+                where: { userId_notificationId: { userId: d.userId, notificationId: d.notificationId } },
+                update: {},
+                create: d,
+              })
+            )
+          );
+        }
 
-      // Create audit log
-      await db.auditLog.create({
-        data: {
-          action: 'BULK_UPDATE',
-          entity: 'Notification',
-          details: `Marked ${readData.length} notifications as read`,
-        },
+        await tx.auditLog.create({
+          data: {
+            userId: adminId,
+            action: 'BULK_UPDATE',
+            entity: 'Notification',
+            details: `Marked ${readData.length} notifications as read`,
+          },
+        });
       });
 
       return NextResponse.json({
@@ -326,9 +336,24 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const notification = await db.notification.update({
-      where: { id },
-      data: updateData,
+    const actorId = await getAdminActorId(request);
+    const notification = await db.$transaction(async (tx) => {
+      const updated = await tx.notification.update({
+        where: { id },
+        data: updateData,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE',
+          entity: 'Notification',
+          entityId: id,
+          details: `Updated notification fields: ${Object.keys(updateData).join(', ')}`,
+        },
+      });
+
+      return updated;
     });
 
     return NextResponse.json(notification);
@@ -365,16 +390,19 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    await db.notification.delete({ where: { id } });
+    const actorId = await getAdminActorId(request);
+    await db.$transaction(async (tx) => {
+      await tx.notification.delete({ where: { id } });
 
-    // Create audit log
-    await db.auditLog.create({
-      data: {
-        action: 'DELETE',
-        entity: 'Notification',
-        entityId: id,
-        details: `Deleted notification: ${existing.titleEn}`,
-      },
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'DELETE',
+          entity: 'Notification',
+          entityId: id,
+          details: `Deleted notification: ${existing.titleEn}`,
+        },
+      });
     });
 
     return NextResponse.json({ success: true, message: 'Notification deleted' });
