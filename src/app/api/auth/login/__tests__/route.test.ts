@@ -65,6 +65,21 @@ describe('POST /api/auth/login', () => {
     expect(mockJwt.createSessionToken).toHaveBeenCalled();
   });
 
+  it('uses the first forwarded IP for the session audit metadata', async () => {
+    const res = await POST(loginReq(
+      { phone: '0910000001', password: 'secret' },
+      { 'x-forwarded-for': '203.0.113.8, 10.0.0.1' }
+    ));
+
+    expect(res.status).toBe(200);
+    expect(mockJwt.createSessionToken).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'user-1' }),
+      'web',
+      undefined,
+      '203.0.113.8'
+    );
+  });
+
   it('returns 400 when phone/password missing', async () => {
     const res = await POST(loginReq({ phone: '0910000001' }));
     expect(res.status).toBe(400);
