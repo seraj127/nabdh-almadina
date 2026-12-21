@@ -15,14 +15,14 @@ Set `RESALA_API_KEY` in the deployment environment's secret manager. The value m
 
 ## Password reset
 
-The existing `/api/auth/forgot-password` route supports `send`, `verify`, and `reset` actions. The send action requests a provider PIN, hashes it before persistence, and responds without the PIN. Verification and reset compare the submitted PIN against the stored hash. Existing plaintext records remain temporarily verifiable until expiry for a safe transition.
+The existing `/api/auth/forgot-password` route supports `send`, `verify`, and `reset` actions. The send action requests a provider PIN, hashes it before persistence, and responds without the PIN. If provider acceptance succeeds but hashing/database persistence fails, the route suppresses automatic retries and returns the generic response; the customer may still receive a PIN that cannot be verified. This external-provider/database consistency gap remains. Verification and reset compare the submitted PIN against the stored hash. Existing plaintext records remain temporarily verifiable until expiry for a safe transition.
 
 ### Verified deployment blockers and reliability gaps
 
 - The send and verify/reset attempt counters are in process memory. They are not shared across instances, can reset on process restart, and are not sufficient as the sole production abuse control in a multi-instance deployment.
-- The send path looks up the account using the canonical `+218` phone string only. Login and registration already account for legacy phone variants, so password recovery may fail to locate older accounts stored as `09...` or bare `9...`.
+- The send and reset paths now search canonical and legacy Libyan phone variants (`+218...`, `09...`, and `9...`) consistently with login.
 - The send path calls Resala before persisting the PIN hash. If provider delivery succeeds but database persistence fails, the customer may receive a PIN that the application cannot verify. The external SMS request and database write cannot be made one atomic transaction; this failure window needs explicit recovery design and monitoring.
-- For an unknown account the route returns the generic success response, while a provider failure for a known account returns `503`. The differing status/body is an account-enumeration side channel under provider-failure conditions; the current generic success wording does not eliminate that risk.
+- The send action now returns the same generic success response for unknown accounts and Resala/OTP-persistence failures, reducing the provider-failure account-enumeration side channel. Internal logs record only the error type, not the phone, PIN, or token. This does not prove resistance to timing or infrastructure side channels.
 - Registration currently creates a customer account without verifying control of the submitted phone number. Do not treat a stored phone number as proof of ownership until a registration-verification flow is implemented.
 - The route's current automated test file has stale mocks for the current `findMany` and Resala flow. The latest GitHub Actions run recorded 2 failures in that file; the TypeScript step was skipped. The test file was not changed as part of this documentation update.
 
