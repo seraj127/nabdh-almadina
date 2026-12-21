@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { getAdminActorId, requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -156,7 +156,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    const userId = await getAdminActorId(request);
     await db.auditLog.create({
       data: {
         userId,
@@ -270,7 +270,7 @@ export async function PATCH(request: NextRequest) {
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    const userId = await getAdminActorId(request);
     const changedFields = Object.keys(updateData).join(', ');
     await db.auditLog.create({
       data: {
@@ -328,7 +328,7 @@ export async function DELETE(request: NextRequest) {
         data: { isActive: false },
       });
 
-      const userId = request.headers.get('x-user-id');
+      const userId = await getAdminActorId(request);
       await db.auditLog.create({
         data: {
           userId,
@@ -345,7 +345,7 @@ export async function DELETE(request: NextRequest) {
     // No entries — hard delete
     await db.ledgerAccount.delete({ where: { id } });
 
-    const userId = request.headers.get('x-user-id');
+    const userId = await getAdminActorId(request);
     await db.auditLog.create({
       data: {
         userId,
