@@ -143,22 +143,26 @@ export async function PATCH(
       console.log(`[VENDOR_VERIFY] Vendor ${id} (${existingVendor.nameAr}) has been verified for the first time. Notification should be triggered.`);
     }
 
-    // Update vendor
-    const updatedVendor = await db.vendor.update({
-      where: { id },
-      data: updateData,
-    });
-
-    // Create audit log
+    // Update vendor and record its audit event atomically.
+    const actorId = await getAdminActorId(request);
     const changedFields = Object.keys(updateData).join(', ');
-    await db.auditLog.create({
-      data: {
-        userId: await getAdminActorId(request),
-        action: 'UPDATE_VENDOR',
-        entity: 'Vendor',
-        entityId: id,
-        details: `Updated vendor fields: ${changedFields}`,
-      },
+    const updatedVendor = await db.$transaction(async (tx) => {
+      const vendor = await tx.vendor.update({
+        where: { id },
+        data: updateData,
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE_VENDOR',
+          entity: 'Vendor',
+          entityId: id,
+          details: `Updated vendor fields: ${changedFields}`,
+        },
+      });
+
+      return vendor;
     });
 
     return NextResponse.json(
