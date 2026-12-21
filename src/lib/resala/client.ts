@@ -133,9 +133,9 @@ function getApiKey(): string {
  * Returns canonical international digits, e.g. 218910001234.
  */
 export function normalizeLibyanMobile(phone: string): string | null {
-  const compact = phone.replace(/[\\s()-]/g, '');
-  if (/^09[1-4]\\d{7}$/.test(compact)) return '218' + compact.slice(1);
-  if (/^2189[1-4]\\d{7}$/.test(compact)) return compact;
+  const compact = phone.replace(/[\s()-]/g, '');
+  if (/^09[1-4]\d{7}$/.test(compact)) return '218' + compact.slice(1);
+  if (/^2189[1-4]\d{7}$/.test(compact)) return compact;
   return null;
 }
 
