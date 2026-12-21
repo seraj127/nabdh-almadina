@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
+import { randomInt } from 'crypto'
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +46,7 @@ function clearVerifyAttempts(phone: string) {
 
 // ─── Generate a 6-digit OTP code ────────────────────────────────────────
 function generateOTP(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString()
+  return String(randomInt(100000, 1_000_000))
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -64,6 +65,15 @@ export async function POST(request: NextRequest) {
 
     // ─── Action: Send OTP ──────────────────────────────────────────────
     if (action === 'send') {
+      // No SMS provider is configured in this repository. Never claim that
+      // a production OTP was sent when it was only written to the database.
+      if (process.env.NODE_ENV !== 'development') {
+        return NextResponse.json(
+          { success: false, error: 'خدمة إرسال رمز التحقق غير متاحة حالياً', code: 'OTP_DELIVERY_UNAVAILABLE' },
+          { status: 503 }
+        )
+      }
+
       if (!phone || phone.trim().length === 0) {
         return NextResponse.json(
           { success: false, error: 'Phone number is required' },
@@ -227,7 +237,7 @@ export async function POST(request: NextRequest) {
           phone: normalizedPhone,
           code,
           verified: true,
-          expiresAt: { gt: new Date(Date.now() - 10 * 60 * 1000) }, // 10 min window after verify
+          expiresAt: { gt: new Date() }, // The original OTP expiry is never extended by verification
         },
         orderBy: { createdAt: 'desc' },
       })
@@ -252,15 +262,24 @@ export async function POST(request: NextRequest) {
       const salt = await bcrypt.genSalt(10)
       const passwordHash = await bcrypt.hash(newPassword, salt)
 
-      // Update user password
-      await db.user.update({
-        where: { id: user.id },
-        data: { passwordHash },
-      })
+      // Consume the verified OTP and update the password atomically. A
+      // concurrent reset using the same code must lose the conditional delete.
+      await db.$transaction(async (tx) => {
+        const consumed = await tx.oTPVerification.deleteMany({
+          where: {
+            id: otpRecord.id,
+            phone: normalizedPhone,
+            code,
+            verified: true,
+            expiresAt: { gt: new Date() },
+          },
+        })
+        if (consumed.count !== 1) throw new Error('OTP_RESET_ALREADY_USED')
 
-      // Delete used OTP
-      await db.oTPVerification.delete({
-        where: { id: otpRecord.id },
+        await tx.user.update({
+          where: { id: user.id },
+          data: { passwordHash },
+        })
       })
 
       clearVerifyAttempts(normalizedPhone)
@@ -276,6 +295,12 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     )
   } catch (error) {
+    if (error instanceof Error && error.message === 'OTP_RESET_ALREADY_USED') {
+      return NextResponse.json(
+        { success: false, error: 'رمز التحقق استُخدم بالفعل أو انتهت صلاحيته', code: 'OTP_RESET_ALREADY_USED' },
+        { status: 409 }
+      )
+    }
     console.error('Error in forgot-password:', error)
     return NextResponse.json(
       { success: false, error: 'An error occurred. Please try again.' },
