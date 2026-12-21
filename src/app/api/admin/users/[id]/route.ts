@@ -216,14 +216,20 @@ export async function PATCH(
         );
       }
 
-      if (typeof points !== 'number' || !Number.isSafeInteger(points) || points <= 0) {
+      if (typeof points !== 'number' || !Number.isSafeInteger(points) || points <= 0 || points > 2_147_483_647) {
         return NextResponse.json(
-          { error: 'Points must be a positive safe integer' },
+          { error: 'Points must be a positive integer within the supported range' },
           { status: 400 }
         );
       }
 
       const isDeduction = type === 'redeem' || type === 'expire';
+      if (!isDeduction && existingUser.loyaltyPoints > 2_147_483_647 - points) {
+        return NextResponse.json(
+          { error: 'The resulting loyalty point balance exceeds the supported limit' },
+          { status: 400 }
+        );
+      }
       if (isDeduction && existingUser.loyaltyPoints < points) {
         return NextResponse.json(
           { error: 'Insufficient loyalty points' },
