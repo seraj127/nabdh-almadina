@@ -3,8 +3,10 @@
 ## Current implementation state
 
 - The server-side client is in `src/lib/resala/client.ts`.
-- Password-reset OTP delivery calls Resala's `POST /pins` endpoint.
-- PIN values are never returned to the browser and are stored as bcrypt hashes in the existing `OTPVerification.code` field.
+- Password-reset and customer-registration OTP delivery call Resala's `POST /pins` endpoint.
+- PIN values are never returned to the browser and are stored as bcrypt hashes in the existing `OTPVerification.code` field. Registration hashes use a `register:` purpose prefix so they cannot be accepted by the password-reset flow.
+- Customer self-registration now requires a valid registration OTP before account creation. The code expires after five minutes and is consumed atomically with account creation; the existing database schema is reused without a migration.
+- New Google OAuth identities cannot create customer accounts directly. Customers must first register with a mobile number and complete SMS verification; Google can be linked after an account exists.
 - Provider calls are not automatically retried because a timeout can occur after delivery.
 - The configured API base URL currently targets Resala's development host: `https://dev.resala.ly/api/v1`.
 - No live activation is implied by this code. Production host, credentials, sender registration, and template IDs must be confirmed separately.
@@ -23,7 +25,7 @@ The existing `/api/auth/forgot-password` route supports `send`, `verify`, and `r
 - The send and reset paths now search canonical and legacy Libyan phone variants (`+218...`, `09...`, and `9...`) consistently with login.
 - The send path calls Resala before persisting the PIN hash. If provider delivery succeeds but database persistence fails, the customer may receive a PIN that the application cannot verify. The external SMS request and database write cannot be made one atomic transaction; this failure window needs explicit recovery design and monitoring.
 - The send action now returns the same generic success response for unknown accounts and Resala/OTP-persistence failures, reducing the provider-failure account-enumeration side channel. Internal logs record only the error type, not the phone, PIN, or token. This does not prove resistance to timing or infrastructure side channels.
-- Registration currently creates a customer account without verifying control of the submitted phone number. Do not treat a stored phone number as proof of ownership until a registration-verification flow is implemented.
+- Registration phone verification is implemented on the isolated `fix/p0-critical-repairs` branch, including a server-side OTP endpoint, UI flow, one-time atomic consumption, and route regression tests. It is not merged or deployed. Do not treat production registration as protected until the branch checks pass and the change is deliberately released.
 - The route's current automated test file has stale mocks for the current `findMany` and Resala flow. The latest GitHub Actions run recorded 2 failures in that file; the TypeScript step was skipped. The test file was not changed as part of this documentation update.
 
 These items are release blockers to resolve and verify before enabling password recovery or registration broadly in production. Do not claim production readiness based only on the passing Resala client unit tests.
@@ -41,8 +43,8 @@ The client supports `POST /messages/send-template`, but no order-event templates
 5. Replace process-local OTP throttles with shared, atomic rate-limit/lockout storage and define abuse monitoring.
 6. Design and test recovery behavior for provider-accepted/database-persistence-failed requests; do not blindly retry timed-out SMS requests.
 7. Remove the account-enumeration difference across provider failure and unknown-account cases without falsely telling a customer that an SMS was delivered.
-8. Add phone ownership verification to registration before treating phone as a verified identity.
-9. Update and run the route tests, then require a successful TypeScript check and CI run.
+8. Review and release the mandatory phone-verification implementation from `fix/p0-critical-repairs`; verify that all customer-creation entry points remain gated.
+9. Require the registration route tests, TypeScript check, and CI run to pass before merge.
 10. Run a controlled test to a phone number owned by the account operator and inspect Resala's sent-message history.
 11. Verify delivery and failure behavior before enabling customer-wide sends.
 
