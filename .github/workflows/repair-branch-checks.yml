@@ -36,7 +36,7 @@ jobs:
         run: npx prisma generate --schema prisma/schema.postgresql.prisma
 
       - name: Run delivery pricing regression tests
-        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts src/app/api/contact/__tests__/route.test.ts src/lib/__tests__/shipping-integration.test.ts src/app/api/admin/shipping/shipments/route.test.ts src/app/api/shipping/calculate/route.test.ts src/app/api/shipping/webhook/route.test.ts src/app/api/admin/orders/route.test.ts 'src/app/api/admin/orders/[id]/route.test.ts' src/app/api/auth/forgot-password/route.test.ts src/app/api/shipping/sync/route.test.ts src/app/api/shipping/label/route.test.ts src/app/api/orders/route.test.ts src/lib/order-cancellation.test.ts src/app/api/delivery-zones/[id]/route.test.ts src/app/api/admin/delivery-zones/route.test.ts
+        run: npx vitest run src/lib/__tests__/delivery-pricing.test.ts src/app/api/contact/__tests__/route.test.ts src/lib/__tests__/shipping-integration.test.ts src/app/api/admin/shipping/shipments/route.test.ts src/app/api/shipping/calculate/route.test.ts src/app/api/shipping/webhook/route.test.ts src/app/api/admin/orders/route.test.ts 'src/app/api/admin/orders/[id]/route.test.ts' src/app/api/auth/forgot-password/route.test.ts src/app/api/shipping/sync/route.test.ts src/app/api/shipping/label/route.test.ts src/app/api/orders/route.test.ts src/lib/order-cancellation.test.ts 'src/app/api/delivery-zones/[id]/route.test.ts' src/app/api/admin/delivery-zones/route.test.ts
 
       - name: TypeScript check
         run: npx tsc --noEmit
