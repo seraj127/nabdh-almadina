@@ -108,15 +108,20 @@ export async function POST(request: NextRequest) {
       const hashedPin = await bcrypt.hash(providerPin, 10);
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-      await db.oTPVerification.deleteMany({
-        where: { phone: normalizedPhone, verified: false },
-      });
-      await db.oTPVerification.create({
+      const newOtpRecord = await db.oTPVerification.create({
         data: {
           phone: normalizedPhone,
           code: hashedPin,
           verified: false,
           expiresAt,
+        },
+      });
+      // Retain the previous unverified code if persistence of the new code fails.
+      await db.oTPVerification.deleteMany({
+        where: {
+          phone: normalizedPhone,
+          verified: false,
+          id: { not: newOtpRecord.id },
         },
       });
 
