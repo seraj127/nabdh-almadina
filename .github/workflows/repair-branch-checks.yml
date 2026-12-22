@@ -43,7 +43,7 @@ jobs:
       - name: Prepare targeted security lockfile candidate
         run: |
           npm update --package-lock-only next @capacitor/android engine.io-client sharp vitest @vitest/coverage-v8 @capacitor/cli
-          npm ci
+          npm ci --legacy-peer-deps
           npm audit --json > "$RUNNER_TEMP/npm-audit-after.json" || true
           node -e 'const fs=require("node:fs"); const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-after.json","utf8")); console.log("Post-update audit totals:", JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) if (v.severity==="critical" || v.severity==="high") console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable}));'
 
@@ -55,7 +55,7 @@ jobs:
 
       - name: Install and audit targeted lockfile candidate
         run: |
-          npm ci
+          npm ci --legacy-peer-deps
           npm audit --json > "$RUNNER_TEMP/npm-audit-after.json" || true
           node -e 'const fs=require("node:fs"); const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-after.json","utf8")); console.log("Post-update audit totals:", JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) if (v.severity==="critical") console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable}));'
 
@@ -95,7 +95,7 @@ jobs:
 
       - name: Install and report complete security audit
         run: |
-          npm ci
+          npm ci --legacy-peer-deps
           npm audit --json > "$RUNNER_TEMP/npm-audit-final.json" || true
           node -e 'const fs=require("node:fs"); const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/npm-audit-final.json","utf8")); console.log("Final npm audit totals:", JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) if (["critical","high","moderate"].includes(v.severity)) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:(v.via||[]).filter(x=>typeof x!=="string").map(x=>({title:x.title,url:x.url,range:x.range}))}));'
 
