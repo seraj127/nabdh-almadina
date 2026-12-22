@@ -86,6 +86,13 @@ jobs:
           npm view @capacitor/cli@8 version | tail -n 1
           npm view prisma@6 version | tail -n 1
 
+      - name: Update compatible moderate-severity packages
+        run: |
+          npm update --package-lock-only typescript-eslint
+          npm update --package-lock-only glob
+          npm update --package-lock-only semver
+          npm update --package-lock-only terser
+
       - name: Install and report complete security audit
         run: |
           npm ci
