@@ -31,7 +31,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          npm install --package-lock-only
+          npm install --package-lock-only --legacy-peer-deps
           npm ci
 
       - name: Report npm dependency vulnerabilities
