@@ -79,6 +79,11 @@ jobs:
           npm view prisma version
           npm view postcss version
 
+      - name: Apply npm's non-breaking security fixes
+        run: |
+          npm audit fix --package-lock-only
+          npm ci
+
       - name: Install and report complete security audit
         run: |
           npm ci
