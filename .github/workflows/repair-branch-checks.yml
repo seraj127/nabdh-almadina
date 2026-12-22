@@ -85,6 +85,12 @@ jobs:
           npm view tar@7 version | tail -n 1
           npm view @capacitor/cli@8 version | tail -n 1
           npm view prisma@6 version | tail -n 1
+          npm view @expo/config-plugins version
+          npm view @expo/config-plugins@54 version | tail -n 1
+          npm view @expo/fingerprint@0.15 version | tail -n 1
+          npm view glob@13 version | tail -n 1
+          npm view minimatch@9 version | tail -n 1
+          npm view uuid@7 version | tail -n 1
 
       - name: Update compatible moderate-severity packages
         run: |
