@@ -63,6 +63,10 @@ jobs:
         run: |
           npm update --package-lock-only @xmldom/xmldom brace-expansion compression image-size js-yaml node-forge parse5 tar undici ws zod
 
+      - name: Update compatible moderate-severity dependencies
+        run: |
+          npm update --package-lock-only @expo/config-plugins @typescript-eslint/eslint-plugin @typescript-eslint/parser @typescript-eslint/type-utils @typescript-eslint/typescript-estree @typescript-eslint/utils @vitest/coverage-v8 @vitest/mocker glob semver terser typescript-eslint vitest
+
       - name: Install and report complete security audit
         run: |
           npm ci
