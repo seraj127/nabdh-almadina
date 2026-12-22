@@ -1,0 +1,78 @@
+name: Dependency Compatibility Diagnostics
+
+on:
+  push:
+    branches:
+      - fix/p0-critical-repairs
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "prisma/**"
+      - "app.json"
+      - "capacitor.config.ts"
+      - ".github/workflows/dependency-diagnostics.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repair branch
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Explain vulnerable dependency paths
+        run: |
+          for package in "@capacitor/cli" "@expo/cli" "@expo/config" "@expo/config-plugins" "@expo/metro-config" "@expo/prebuild-config" "expo" "expo-asset" "expo-constants" "@expo/fingerprint" "prisma" "@prisma/config" "deepmerge-ts" "image-size" "native-run" "plist" "simple-plist" "xcode" "glob" "minimatch" "tar" "recharts"; do
+            echo "::group::npm explain $package"
+            npm explain "$package" || true
+            echo "::endgroup::"
+          done
+
+      - name: Report full and production audit
+        run: |
+          npm audit --json > "$RUNNER_TEMP/audit-full.json" || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/audit-production.json" || true
+          node -e 'const fs=require("node:fs"); for (const [label,file] of [["full","audit-full.json"],["production","audit-production.json"]]) { const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/"+file,"utf8")); console.log(label,JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,direct:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:(v.via||[]).filter(x=>typeof x!=="string").map(x=>({title:x.title,url:x.url,range:x.range}))})); }'
+
+      - name: Check Expo SDK package alignment
+        run: npx expo install --check
+
+      - name: Validate and generate SQLite Prisma client without database access
+        run: |
+          npx prisma validate --schema prisma/schema.prisma
+          npx prisma generate --schema prisma/schema.prisma
+        env:
+          DATABASE_URL: file:/tmp/nabdh-prisma-validation.db
+
+      - name: Validate and generate PostgreSQL Prisma client without database access
+        run: |
+          npx prisma validate --schema prisma/schema.postgresql.prisma
+          npx prisma generate --schema prisma/schema.postgresql.prisma
+        env:
+          SUPABASE_DATABASE_URL: postgresql://diagnostic:diagnostic@127.0.0.1:5432/diagnostic
+
+      - name: Report current-major release candidates
+        run: |
+          npm view @capacitor/cli@8 version | tail -n 1
+          npm view expo@54 version | tail -n 1
+          npm view prisma@6 version | tail -n 1
+          npm view recharts@3 version | tail -n 1
+          npm view tar@7 version | tail -n 1
+          npm view plist@5 version | tail -n 1
+          npm view image-size@1 version | tail -n 1
