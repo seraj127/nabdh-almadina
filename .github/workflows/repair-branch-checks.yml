@@ -63,6 +63,11 @@ jobs:
         run: |
           npm update --package-lock-only @xmldom/xmldom brace-expansion compression image-size js-yaml node-forge parse5 tar undici ws zod
 
+      - name: Update patched Vitest packages within current major
+        run: |
+          npm update --package-lock-only vitest
+          npm update --package-lock-only @vitest/coverage-v8
+
       - name: Install and report complete security audit
         run: |
           npm ci
