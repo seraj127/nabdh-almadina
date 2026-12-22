@@ -68,6 +68,17 @@ jobs:
           npm update --package-lock-only vitest
           npm update --package-lock-only @vitest/coverage-v8
 
+      - name: Report available patched package releases
+        run: |
+          npm view vitest version
+          npm view @vitest/coverage-v8 version
+          npm view @vitest/mocker version
+          npm view image-size version
+          npm view tar version
+          npm view @capacitor/cli version
+          npm view prisma version
+          npm view postcss version
+
       - name: Install and report complete security audit
         run: |
           npm ci
