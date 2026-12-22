@@ -78,6 +78,13 @@ jobs:
           npm view @capacitor/cli version
           npm view prisma version
           npm view postcss version
+          npm view vitest@4 version | tail -n 1
+          npm view @vitest/coverage-v8@4 version | tail -n 1
+          npm view @vitest/mocker@4 version | tail -n 1
+          npm view image-size@1 version | tail -n 1
+          npm view tar@7 version | tail -n 1
+          npm view @capacitor/cli@8 version | tail -n 1
+          npm view prisma@6 version | tail -n 1
 
       - name: Install and report complete security audit
         run: |
