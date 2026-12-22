@@ -99,6 +99,9 @@ jobs:
           npm update --package-lock-only semver
           npm update --package-lock-only terser
 
+      - name: Update Expo config plugins within SDK 54
+        run: npm update --package-lock-only @expo/config-plugins
+
       - name: Install and report complete security audit
         run: |
           npm ci --legacy-peer-deps
