@@ -68,7 +68,7 @@ describe('cancelCustomerOrder', () => {
         where: expect.objectContaining({
           id: 'order-1',
           userId: 'user-1',
-          status: { in: ['pending', 'confirmed'] },
+          status: { in: ['pending'] },
         }),
       })
     );
@@ -85,6 +85,18 @@ describe('cancelCustomerOrder', () => {
     );
     expect(mockTx.inventoryMovement.create).toHaveBeenCalledTimes(1);
     expect(mockTx.loyaltyTransaction.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects customer cancellation after carrier acceptance', async () => {
+    mockDb.order.findUnique.mockResolvedValue({ ...orderFixture, status: 'confirmed' });
+
+    await expect(
+      cancelCustomerOrder({ orderId: 'order-1', userId: 'user-1' })
+    ).rejects.toMatchObject({
+      code: 'ORDER_NOT_CANCELLABLE',
+    });
+
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
   });
 
   it('rejects a duplicate or racing cancellation before releasing stock', async () => {
