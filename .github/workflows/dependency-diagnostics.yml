@@ -33,8 +33,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install locked dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Resolve lockfile and install dependencies
+        run: |
+          npm install --package-lock-only --legacy-peer-deps
+          npm ci --legacy-peer-deps
 
       - name: Explain vulnerable dependency paths
         run: |
