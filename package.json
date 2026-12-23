@@ -2,6 +2,9 @@
   "name": "nextjs_tailwind_shadcn_ts",
   "version": "0.2.0",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "bun run db:generate || true; NODE_OPTIONS='--max-old-space-size=2048' next dev -p 3000 --webpack 2>&1 | tee dev.log",
     "build": "prisma generate --schema prisma/schema.prisma && prisma generate --schema prisma/schema.postgresql.prisma && next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
