@@ -1,15 +1,20 @@
-﻿import { NextResponse } from 'next/server'
+﻿import { NextRequest, NextResponse } from 'next/server'
 import { getDatabaseStatus } from '@/lib/db'
+import { requireAdmin } from '@/lib/auth-utils'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  // SEC-05/06: مسار تشخيصي — للمشرفين فقط. كان مكشوفاً للعامة.
+  const authError = await requireAdmin(request)
+  if (authError) return authError
+
   const status = getDatabaseStatus()
 
-  // Check if Supabase is configured
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  const supabaseDbUrl = process.env.SUPABASE_DATABASE_URL
+  // Check if Supabase is configured (variable NAMES only — never values)
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ? 'set' : ''
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? 'set' : ''
+  const supabaseDbUrl = process.env.SUPABASE_DATABASE_URL ? 'set' : ''
   const checks = {
     supabase: {
       configured: !!(supabaseUrl && supabaseKey && supabaseDbUrl),
@@ -25,11 +30,14 @@ export async function GET() {
 }
 
 function getSetupSteps() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  const supabaseDbUrl = process.env.SUPABASE_DATABASE_URL
+  // Boolean نصي فقط — لا تُعاد قيم المتغيرات البيئية أبداً.
+  const configured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
+    process.env.SUPABASE_DATABASE_URL
+  )
 
-  if (supabaseUrl && supabaseKey && supabaseDbUrl) {
+  if (configured) {
     return [
       'âœ… Supabase environment variables configured',
       'âœ… Database connection will use Supabase PostgreSQL',

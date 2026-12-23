@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
+import {
+  OrderSideEffectError,
+  releaseOrderStock,
+  releaseCouponForOrder,
+  reverseLoyaltyForOrder,
+  deductStockOnDelivery,
+  type OrderForSideEffects,
+} from '@/lib/order-side-effects';
+import { refundOrderOnCancellation } from '@/lib/refunds';
 
 export const dynamic = "force-dynamic";
 
@@ -233,14 +242,34 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// ─── PATCH: Update shipment status ──────────────────────────────
+
+// ─── PATCH: Update shipment (status transitions + fields) ──────────
+//
+// F-7/F-9 rework (unification round): this admin shipment-status path was
+// the LAST order-status writer without guards — unconditional updates with
+// NO transaction: delivered never deducted stock (bookkeeping-free goods),
+// returned→cancelled released nothing and refunded nothing, and COD
+// collection was INFERRED from codAmount > 0.
+// It now runs the SAME guarded machines as the carrier webhook:
+//   - ONE transaction + CAS claims on the shipment row and the order row
+//     (exactly one concurrent transition wins, loser gets 409).
+//   - delivered → atomic stock deduction (deductStockOnDelivery).
+//   - returned → the full guarded cancel chain (stock/coupon/loyalty) +
+//     the unified cancellation-refund machine (formal Refund row + wallet
+//     movement + roll-up + audit).
+//   - COD: collection is recorded ONLY on explicit evidence
+//     (body.codCollected === true) — a delivery without evidence keeps the
+//     order paymentStatus 'pending' and REC-10 flags it until resolved.
 export async function PATCH(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
     const body = await request.json();
-    const { id, status, trackingNumber, waybillNumber, weight, shippingCost, notes, location, descriptionAr, descriptionEn } = body;
+    const {
+      id, status, trackingNumber, waybillNumber, weight, shippingCost,
+      notes, location, descriptionAr, descriptionEn, codCollected,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Shipment ID is required' }, { status: 400 });
@@ -255,6 +284,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Shipment not found' }, { status: 404 });
     }
 
+    // Plain (non-status) field updates.
     const updateData: Record<string, unknown> = {};
     if (trackingNumber !== undefined) updateData.trackingNumber = trackingNumber;
     if (waybillNumber !== undefined) updateData.waybillNumber = waybillNumber;
@@ -262,97 +292,265 @@ export async function PATCH(request: NextRequest) {
     if (shippingCost !== undefined) updateData.shippingCost = shippingCost;
     if (notes !== undefined) updateData.notes = notes;
 
-    // Handle status change
+    // ── Status transition: the guarded path (F-7/F-9) ──
     if (status && status !== shipment.status) {
-      updateData.status = status;
-      updateData.lastSyncedAt = new Date();
-
-      // Set timestamps based on status
-      if (status === 'picked_up') updateData.actualPickup = new Date();
-      if (status === 'delivered') {
-        updateData.actualDelivery = new Date();
-        updateData.codCollected = Number(shipment.codAmount) > 0;
+      const validShipmentStatuses = ['created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'failed', 'returned'];
+      if (!validShipmentStatuses.includes(status)) {
+        return NextResponse.json(
+          { error: `Invalid status. Must be one of: ${validShipmentStatuses.join(', ')}` },
+          { status: 400 }
+        );
       }
-      if (status === 'failed') updateData.failedAttempts = { increment: 1 };
 
-      // Create shipment log
-      await db.shipmentLog.create({
-        data: {
-          shipmentId: id,
-          status,
-          location: location || null,
-          descriptionAr: descriptionAr || getStatusDescriptionAr(status),
-          descriptionEn: descriptionEn || getStatusDescriptionEn(status),
-        },
-      });
+      const sessionUser = await getSessionUser(request);
+      const actorId = sessionUser?.userId ?? null;
+      const codCollectedExplicit = codCollected === true;
 
-      // Update order status if needed
-      const orderStatusMap: Record<string, string> = {
-        picked_up: 'shipped',
-        in_transit: 'shipped',
-        out_for_delivery: 'shipped',
-        delivered: 'delivered',
-        failed: 'shipped', // keep order as shipped
-        returned: 'cancelled',
-      };
-
-      const newOrderStatus = orderStatusMap[status];
-      if (newOrderStatus && newOrderStatus !== shipment.order.status) {
-        await db.order.update({
-          where: { id: shipment.orderId },
+      await db.$transaction(async (tx) => {
+        // Shipment log INSIDE the same transaction as the transition.
+        await tx.shipmentLog.create({
           data: {
-            status: newOrderStatus,
-            ...(newOrderStatus === 'delivered' ? { deliveredAt: new Date() } : {}),
-            ...(newOrderStatus === 'cancelled' ? { cancelledAt: new Date() } : {}),
+            shipmentId: id,
+            status,
+            location: location || null,
+            descriptionAr: descriptionAr || getStatusDescriptionAr(status),
+            descriptionEn: descriptionEn || getStatusDescriptionEn(status),
           },
         });
 
-        await db.orderStatusLog.create({
-          data: {
-            orderId: shipment.orderId,
-            status: newOrderStatus,
-            note: `Shipment status: ${status} via ${shipment.carrier.nameAr}`,
-          },
-        });
+        // CAS claim on the shipment row — exactly one concurrent transition wins.
+        const shipUpdate: Record<string, unknown> = { status, lastSyncedAt: new Date(), ...updateData };
+        if (status === 'picked_up') shipUpdate.actualPickup = new Date();
+        if (status === 'delivered') {
+          shipUpdate.actualDelivery = new Date();
+          if (codCollectedExplicit) shipUpdate.codCollected = true; // F-9: explicit evidence ONLY
+        }
+        if (status === 'failed') shipUpdate.failedAttempts = { increment: 1 };
 
-        // Send notification
-        const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
-          out_for_delivery: {
-            titleAr: 'شحنتك في الطريق إليك',
-            titleEn: 'Your Shipment is Out for Delivery',
-            bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery`,
-          },
-          delivered: {
-            titleAr: 'تم تسليم شحنتك',
-            titleEn: 'Shipment Delivered',
-            bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered`,
-          },
-          failed: {
-            titleAr: 'فشل تسليم الشحنة',
-            titleEn: 'Delivery Failed',
-            bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
-            bodyEn: `Delivery failed for order #${shipment.order.orderNumber}. Will retry`,
-          },
+        const shipClaim = await tx.shipment.updateMany({
+          where: { id, status: shipment.status },
+          data: shipUpdate,
+        });
+        if (shipClaim.count !== 1) {
+          throw new OrderSideEffectError(
+            'SHIPMENT_STATE_CONFLICT',
+            'Shipment status changed concurrently — reload and retry'
+          );
+        }
+
+        // The order-side machines need the live item list.
+        const items = await tx.orderItem.findMany({
+          where: { orderId: shipment.orderId },
+          select: { productId: true, quantity: true },
+        });
+        const ctx: OrderForSideEffects = {
+          id: shipment.order.id,
+          userId: shipment.order.userId,
+          orderNumber: shipment.order.orderNumber,
+          couponId: shipment.order.couponId,
+          currency: shipment.order.currency,
+          items,
         };
 
-        const msg = statusMessages[status];
-        if (msg) {
-          await db.notification.create({
-            data: {
-              userId: shipment.order.userId,
-              titleAr: msg.titleAr,
-              titleEn: msg.titleEn,
-              bodyAr: msg.bodyAr,
-              bodyEn: msg.bodyEn,
-              type: 'order',
-            },
-          });
+        const orderStatusMap: Record<string, string> = {
+          picked_up: 'shipped',
+          in_transit: 'shipped',
+          out_for_delivery: 'shipped',
+          delivered: 'delivered',
+          failed: 'shipped',
+        };
+
+        if (status === 'returned') {
+          // I-05/F-7: goods came back. UNDELIVERED order → the full guarded
+          // cancel chain + the unified cancellation-refund machine. AFTER
+          // delivery → RETURN_AWAITING_INSPECTION (never auto-restock).
+          if (['pending', 'confirmed', 'processing', 'shipped'].includes(shipment.order.status)) {
+            const claimed = await tx.order.updateMany({
+              where: { id: shipment.orderId, status: shipment.order.status },
+              data: { status: 'cancelled', cancelledAt: new Date() },
+            });
+            if (claimed.count !== 1) {
+              throw new OrderSideEffectError(
+                'ORDER_STATE_CONFLICT',
+                'Order status changed concurrently — reload and retry'
+              );
+            }
+            await releaseOrderStock(tx, ctx, 'Stock released due to shipment return (admin)');
+            await releaseCouponForOrder(tx, ctx);
+            await reverseLoyaltyForOrder(
+              tx,
+              ctx,
+              `Points reversed due to shipment return of order #${shipment.order.orderNumber}`
+            );
+            // F-3/F-8: the SAME unified cancellation-refund machine — wallet
+            // CAS + wallet ledger + FORMAL Refund row + roll-up + audit.
+            await refundOrderOnCancellation(tx, {
+              order: {
+                id: ctx.id,
+                userId: ctx.userId,
+                orderNumber: ctx.orderNumber,
+                currency: ctx.currency,
+              },
+              reason: 'Shipment returned (admin) — wallet payment refunded',
+              actorId,
+            });
+            await tx.orderStatusLog.create({
+              data: {
+                orderId: shipment.orderId,
+                status: 'cancelled',
+                note: `Shipment returned via ${shipment.carrier.nameAr} — order cancelled, stock released, wallet refunded`,
+              },
+            });
+            await tx.notification.create({
+              data: {
+                userId: shipment.order.userId,
+                titleAr: 'تم إرجاع الشحنة',
+                titleEn: 'Shipment Returned',
+                bodyAr: `تم إرجاع شحنة طلبك رقم ${shipment.order.orderNumber}`,
+                bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been returned`,
+                type: 'order',
+              },
+            });
+          } else if (shipment.order.status === 'delivered') {
+            await tx.auditLog.create({
+              data: {
+                userId: actorId,
+                action: 'RETURN_AWAITING_INSPECTION',
+                entity: 'Shipment',
+                entityId: id,
+                details: `Shipment ${shipment.trackingNumber} (order ${shipment.order.orderNumber}) returned AFTER delivery — goods awaiting inspection; no automatic restock. Decide via admin inventory (return/return_writeoff).`,
+              },
+            });
+          }
+          // Other order states: financial effects were already applied by
+          // their own guarded paths — nothing more to do here.
+        } else {
+          const newOrderStatus = orderStatusMap[status];
+          if (newOrderStatus && newOrderStatus !== shipment.order.status) {
+            // F-9: COD becomes paid ONLY on explicit admin evidence.
+            const codConfirmable =
+              status === 'delivered' &&
+              codCollectedExplicit &&
+              shipment.order.paymentMethod === 'cod' &&
+              !['paid', 'refunded', 'partially_refunded'].includes(shipment.order.paymentStatus);
+
+            const claimed = await tx.order.updateMany({
+              where: { id: shipment.orderId, status: shipment.order.status },
+              data: {
+                status: newOrderStatus,
+                ...(newOrderStatus === 'delivered' ? { deliveredAt: new Date() } : {}),
+                ...(codConfirmable ? { paymentStatus: 'paid' } : {}),
+              },
+            });
+            if (claimed.count !== 1) {
+              throw new OrderSideEffectError(
+                'ORDER_STATE_CONFLICT',
+                'Order status changed concurrently — reload and retry'
+              );
+            }
+
+            // I-03/S9: delivery deducts stock+reservation through the SAME
+            // guarded machine — no free goods via the admin path either.
+            if (status === 'delivered') {
+              try {
+                await deductStockOnDelivery(tx, ctx, actorId);
+              } catch (stockErr) {
+                if (
+                  stockErr instanceof OrderSideEffectError &&
+                  stockErr.code === 'STOCK_DEDUCT_FAILED'
+                ) {
+                  await tx.auditLog.create({
+                    data: {
+                      userId: actorId,
+                      action: 'DELIVERY_STOCK_INCONSISTENT',
+                      entity: 'Shipment',
+                      entityId: id,
+                      details: `Delivery recorded for order ${shipment.order.orderNumber} but the stock/reservation CAS failed (${stockErr.message}). Stock was NOT deducted — manual inventory correction required.`,
+                    },
+                  });
+                } else {
+                  throw stockErr;
+                }
+              }
+            }
+
+            if (codConfirmable) {
+              await tx.auditLog.create({
+                data: {
+                  userId: actorId,
+                  action: 'COD_COLLECTION_CONFIRMED',
+                  entity: 'Shipment',
+                  entityId: id,
+                  details: JSON.stringify({
+                    orderId: shipment.orderId,
+                    orderNumber: shipment.order.orderNumber,
+                    evidence: 'admin-explicit-confirmation',
+                    paymentStatusAfter: 'paid',
+                    actor: actorId,
+                  }),
+                },
+              });
+            }
+
+            await tx.orderStatusLog.create({
+              data: {
+                orderId: shipment.orderId,
+                status: newOrderStatus,
+                note: `Shipment status: ${status} via ${shipment.carrier.nameAr}`,
+              },
+            });
+
+            const msg: { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string } | undefined =
+              status === 'out_for_delivery'
+                ? {
+                    titleAr: 'شحنتك في الطريق إليك',
+                    titleEn: 'Your Shipment is Out for Delivery!',
+                    bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل`,
+                    bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery`,
+                  }
+                : status === 'delivered'
+                  ? {
+                      titleAr: 'تم تسليم شحنتك',
+                      titleEn: 'Shipment Delivered',
+                      bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح`,
+                      bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered`,
+                    }
+                  : status === 'failed'
+                    ? {
+                        titleAr: 'فشل تسليم الشحنة',
+                        titleEn: 'Delivery Failed',
+                        bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
+                        bodyEn: `Delivery attempt failed for order #${shipment.order.orderNumber}. Will retry`,
+                      }
+                    : undefined;
+            if (msg) {
+              await tx.notification.create({
+                data: {
+                  userId: shipment.order.userId,
+                  titleAr: msg.titleAr,
+                  titleEn: msg.titleEn,
+                  bodyAr: msg.bodyAr,
+                  bodyEn: msg.bodyEn,
+                  type: 'order',
+                },
+              });
+            }
+          }
         }
-      }
+      });
+
+      const updatedShipment = await db.shipment.findUnique({
+        where: { id },
+        include: {
+          order: { select: { orderNumber: true, status: true } },
+          carrier: { select: { nameAr: true, nameEn: true, code: true } },
+          logs: { orderBy: { occurredAt: 'desc' } },
+        },
+      });
+      return NextResponse.json(serializeDecimal(updatedShipment));
     }
 
+    // No status change — plain field update.
     const updatedShipment = await db.shipment.update({
       where: { id },
       data: updateData,
@@ -365,6 +563,9 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(updatedShipment));
   } catch (error) {
+    if (error instanceof OrderSideEffectError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error('[SHIPMENTS_PATCH]', error);
     return NextResponse.json({ error: 'Failed to update shipment' }, { status: 500 });
   }

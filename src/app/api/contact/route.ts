@@ -1,5 +1,6 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { requireAdmin } from '@/lib/auth-utils';
 
 export const dynamic = 'force-dynamic'
 
@@ -62,9 +63,14 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET: List contact messages (for admin)
+// GET: List contact messages (SEC-01 — admin only)
+// رسائل التواصل تحتوي أسماء/هواتف/بريد عملاء — قراءتها للمشرفين فقط.
 export async function GET(request: NextRequest) {
   try {
+    // SEC-01: مصادقة إدارية إلزامية — لا قراءة عامة لبيانات التواصل.
+    const authError = await requireAdmin(request);
+    if (authError) return authError;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const category = searchParams.get('category');

@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 import { sendPushNotification } from '@/lib/push-notifications';
 import { notificationTypeToEmailTemplate, sendEmailToUser } from '@/lib/email';
+import {
+  OrderSideEffectError,
+  releaseOrderStock,
+  releaseCouponForOrder,
+  reverseLoyaltyForOrder,
+  deductStockOnDelivery,
+  type OrderForSideEffects,
+} from '@/lib/order-side-effects';
+import {
+  refundOrderOnCancellation,
+  refundOrderViaStatusTransition,
+} from '@/lib/refunds';
+import { isDbDeadlock } from '@/lib/order-side-effects';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 // ─── Valid order statuses ───
 const VALID_STATUSES = [
@@ -88,6 +101,23 @@ const ORDER_SELECT = {
 };
 
 // ─── PATCH: Update order status by ID ───
+//
+// Phase 1 / C-07 rewrite — atomic, conditional-everything:
+//   - Status machine is re-validated against a FRESH read INSIDE the
+//     transaction, then applied through a single conditional UPDATE
+//     (WHERE status = <fresh>) — concurrent status changes (customer
+//     cancellation racing an admin update) lose with 409, never
+//     double-apply side effects.
+//   - Cancellation / refund-from-undelivered side effects (stock release,
+//     coupon release, loyalty reversal, wallet refund) run in the SAME
+//     transaction, each guarded and result-checked. Any failure rolls
+//     everything back.
+//   - Wallet refunds (full and partial) are computed from the ACTUAL
+//     recorded wallet payments inside the protected transaction; partial
+//     refunds can never exceed the remaining wallet-paid amount, and the
+//     same refund cannot execute twice (owner conditions 2 & 3).
+//   - Audit identity comes from the VERIFIED session — x-user-id header
+//     is never used (owner condition 5/C-01 class of fix).
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -95,10 +125,23 @@ export async function PATCH(
   const authError = await requireAdmin(request);
   if (authError) return authError;
 
+  // Verified identity for audit records — never the x-user-id header.
+  const sessionUser = await getSessionUser(request);
+  const adminId = sessionUser?.userId ?? null;
+
   try {
     const { id } = await params;
-    const body = await request.json();
-    const { status, note, refundAmount, refundReason } = body;
+    const body = await request.json().catch(() => null);
+    if (!body) {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    const { status, note, refundAmount, refundReason, codCollected } = body as {
+      status?: string;
+      note?: string;
+      refundAmount?: number;
+      refundReason?: string;
+      codCollected?: boolean;
+    };
 
     if (!status) {
       return NextResponse.json(
@@ -114,160 +157,253 @@ export async function PATCH(
       );
     }
 
-    // Check order exists — include items and couponId for cancellation side-effects
-    const existing = await db.order.findUnique({
+    // Pre-fetch only for the friendly 404. Authoritative reads happen
+    // INSIDE the transaction below.
+    const exists = await db.order.findUnique({
       where: { id },
-      include: { items: true },
+      select: { id: true, userId: true, orderNumber: true },
     });
-    if (!existing) {
-      return NextResponse.json(
-        { error: 'Order not found' },
-        { status: 404 }
-      );
+    if (!exists) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    // Validate refund transitions
     const isRefundStatus = status === 'refunded' || status === 'partially_refunded';
-    if (isRefundStatus) {
-      const allowedNextStatuses = REFUND_TRANSITIONS[existing.status];
-      if (!allowedNextStatuses || !allowedNextStatuses.includes(status)) {
-        return NextResponse.json(
-          {
-            error: `Cannot refund order in "${existing.status}" status. Refund is only allowed from: delivered, confirmed, processing, shipped.`,
-          },
-          { status: 400 }
+    const isCancellation = status === 'cancelled';
+    const isDelivery = status === 'delivered';
+
+    let walletRefunded = 0;
+
+    const updatedOrder = await db.$transaction(async (tx) => {
+      // ── FRESH read inside the protected transaction ──
+      const fresh = await tx.order.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+      if (!fresh) throw new OrderSideEffectError('ORDER_NOT_FOUND', 'Order not found');
+
+      const orderCtx: OrderForSideEffects = {
+        id: fresh.id,
+        userId: fresh.userId,
+        orderNumber: fresh.orderNumber,
+        couponId: fresh.couponId,
+        currency: fresh.currency,
+        items: fresh.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+      };
+
+      // ── Refund validations against the FRESH state ──
+      if (isRefundStatus) {
+        const allowedNextStatuses = REFUND_TRANSITIONS[fresh.status];
+        if (!allowedNextStatuses || !allowedNextStatuses.includes(status)) {
+          throw new OrderSideEffectError(
+            'REFUND_TRANSITION_INVALID',
+            `Cannot refund order in "${fresh.status}" status. Refund is only allowed from: delivered, confirmed, processing, shipped.`
+          );
+        }
+
+        if (status === 'partially_refunded') {
+          if (refundAmount === undefined || typeof refundAmount !== 'number' || refundAmount <= 0) {
+            throw new OrderSideEffectError(
+              'PARTIAL_REFUND_INVALID',
+              'refundAmount is required and must be greater than 0 for partial refunds'
+            );
+          }
+          const orderTotal = Number(fresh.total);
+          if (refundAmount > orderTotal) {
+            throw new OrderSideEffectError(
+              'PARTIAL_REFUND_EXCEEDS_TOTAL',
+              `refundAmount (${refundAmount}) cannot exceed order total (${orderTotal})`
+            );
+          }
+        }
+
+        if (!refundReason || refundReason.trim() === '') {
+          throw new OrderSideEffectError(
+            'REFUND_REASON_REQUIRED',
+            'refundReason is required for refund operations'
+          );
+        }
+      }
+
+      // ── Terminal status guards (fresh) ──
+      if (
+        (fresh.status === 'refunded' || fresh.status === 'partially_refunded') &&
+        status !== fresh.status
+      ) {
+        throw new OrderSideEffectError(
+          'ORDER_STATE_CONFLICT',
+          `Cannot change status of a ${fresh.status} order`
         );
       }
 
-      // Validate partial refund amount
-      if (status === 'partially_refunded') {
-        if (!refundAmount || refundAmount <= 0) {
-          return NextResponse.json(
-            { error: 'refundAmount is required and must be greater than 0 for partial refunds' },
-            { status: 400 }
-          );
-        }
-        const orderTotal = Number(existing.total);
-        if (refundAmount > orderTotal) {
-          return NextResponse.json(
-            { error: `refundAmount (${refundAmount}) cannot exceed order total (${orderTotal})` },
-            { status: 400 }
-          );
-        }
-      }
-
-      // Validate refund reason is provided
-      if (!refundReason || refundReason.trim() === '') {
-        return NextResponse.json(
-          { error: 'refundReason is required for refund operations' },
-          { status: 400 }
+      if (fresh.status === 'cancelled' && status === 'cancelled') {
+        throw new OrderSideEffectError(
+          'ORDER_STATE_CONFLICT',
+          'Order is already cancelled'
         );
       }
-    }
 
-    // Prevent transitioning away from terminal statuses (refunded, cancelled)
-    if (
-      (existing.status === 'refunded' || existing.status === 'partially_refunded') &&
-      status !== existing.status
-    ) {
-      return NextResponse.json(
-        { error: `Cannot change status of a ${existing.status} order` },
-        { status: 400 }
-      );
-    }
+      // ── Build update data ──
+      const updateData: Record<string, unknown> = { status };
 
-    // Prevent re-cancelling an already cancelled order
-    if (existing.status === 'cancelled' && status === 'cancelled') {
-      return NextResponse.json(
-        { error: 'Order is already cancelled' },
-        { status: 400 }
-      );
-    }
-
-    // Build update data
-    const updateData: Record<string, unknown> = { status };
-
-    if (status === 'delivered') {
-      updateData.deliveredAt = new Date();
-    }
-    if (status === 'cancelled') {
-      updateData.cancelledAt = new Date();
-    }
-
-    // Handle refund-specific data
-    if (isRefundStatus) {
-      updateData.refundedAt = new Date();
-      updateData.refundReason = refundReason;
-      updateData.paymentStatus = 'refunded';
-
-      if (status === 'refunded') {
-        // Full refund: refundAmount = order total
-        updateData.refundAmount = existing.total;
-      } else {
-        // Partial refund: use provided amount
-        updateData.refundAmount = refundAmount;
+      if (isDelivery) {
+        updateData.deliveredAt = new Date();
       }
-
-      // For non-delivered refunds, also mark as cancelled
-      if (existing.status !== 'delivered') {
+      if (isCancellation) {
         updateData.cancelledAt = new Date();
       }
-    }
 
-    // Build audit log details
-    const auditDetails: Record<string, unknown> = {
-      from: existing.status,
-      to: status,
-    };
-    if (isRefundStatus) {
-      auditDetails.refundType = status === 'refunded' ? 'full' : 'partial';
-      auditDetails.refundAmount = status === 'refunded' ? Number(existing.total) : refundAmount;
-      auditDetails.refundReason = refundReason;
-    }
+      // ── F-9: COD becomes paid ONLY on EXPLICIT collection evidence from
+      // the admin (body.codCollected === true). `delivered` alone NEVER
+      // implies collection — an unconfirmed delivery stays paymentStatus
+      // 'pending' and is flagged by REC-10 until the collection is proven.
+      const codConfirmable =
+        isDelivery &&
+        codCollected === true &&
+        fresh.paymentMethod === 'cod' &&
+        !['paid', 'refunded', 'partially_refunded'].includes(fresh.paymentStatus);
+      if (codConfirmable) {
+        updateData.paymentStatus = 'paid';
+      }
 
-    // Build status log note
-    let statusLogNote = note || `Status changed to ${status}`;
-    if (isRefundStatus) {
-      const refundType = status === 'refunded' ? 'Full refund' : `Partial refund (${refundAmount} ${existing.currency})`;
-      statusLogNote = note || `${refundType}: ${refundReason}`;
-    }
+      // ── Cancellation / refund side effects BEFORE the status claim ──
+      // They run under the transaction; a failure rolls back everything.
+      // (Reservation-release bookkeeping happens only when the order was
+      // NOT already cancelled, to prevent double release.)
+      const applyCancelEffects =
+        (isCancellation && fresh.status !== 'cancelled') ||
+        (isRefundStatus && fresh.status !== 'delivered');
 
-    // ─── Cancellation side-effects (admin can cancel any order) ──────
-    const isCancellation = status === 'cancelled';
-    const wasAlreadyCancelled = existing.status === 'cancelled';
+      if (applyCancelEffects) {
+        // Stock release (guarded per item)
+        await releaseOrderStock(
+          tx,
+          orderCtx,
+          isRefundStatus
+            ? 'Stock released due to admin order refund (undelivered)'
+            : 'Stock released due to admin order cancellation'
+        );
+        // Coupon release (guarded)
+        await releaseCouponForOrder(tx, orderCtx);
+      }
 
-    // Find loyalty points before the transaction
-    let pointsToRefund = 0;
-    if (isCancellation && !wasAlreadyCancelled) {
-      const loyaltyTx = await db.loyaltyTransaction.findFirst({
-        where: { orderId: id, type: 'earn' },
-      });
-      pointsToRefund = loyaltyTx ? loyaltyTx.points : 0;
-    }
+      // Loyalty reversal — read + duplication-guarded INSIDE the tx.
+      if (applyCancelEffects) {
+        await reverseLoyaltyForOrder(
+          tx,
+          orderCtx,
+          isRefundStatus
+            ? `Points reversed due to admin refund of order #${fresh.orderNumber}`
+            : `Points reversed due to admin cancellation of order #${fresh.orderNumber}`
+        );
+      }
 
-    // Update order, create logs, and apply cancellation side-effects in a transaction
-    const updatedOrder = await db.$transaction(async (tx) => {
-      // 1. Update order status
-      const order = await tx.order.update({
-        where: { id },
-        data: updateData,
-        select: ORDER_SELECT,
-      });
+      // ── C-01/F-8: admin cancellation returns wallet money through the
+      // SAME unified refund machine as the customer path
+      // (refundOrderOnCancellation): wallet CAS + wallet ledger movement +
+      // FORMAL Refund row + order roll-up + audit — one transaction, one
+      // truth. The status claim below remains the single atomic decision
+      // point; a lost race rolls the whole thing back.
+      if (isCancellation) {
+        const cancelRefund = await refundOrderOnCancellation(tx, {
+          order: {
+            id: fresh.id,
+            userId: fresh.userId,
+            orderNumber: fresh.orderNumber,
+            currency: fresh.currency,
+          },
+          reason:
+            refundReason?.trim() || note || `Admin cancellation of order #${fresh.orderNumber}`,
+          actorId: adminId,
+          audit: { ip: request.headers.get('x-forwarded-for') || null },
+        });
+        walletRefunded = cancelRefund.refunded;
+      }
 
-      // 2. Create status log
-      await tx.orderStatusLog.create({
-        data: {
+      // ── F-3: refund transitions run through the ONE shared refund machine
+      // (refundOrderViaStatusTransition in refunds.ts) — transition
+      // validation, ceiling snapshot BEFORE the money moves, wallet movement,
+      // formal Refund row, ledger-true roll-up, CAS claim, status log and
+      // audit all live in the unified service. The undelivered-cancellation
+      // effects (stock/coupon/loyalty) still run above in the SAME tx.
+      let refundTransitionOrder: { id: string; orderNumber: string; userId: string; status: string } | null = null;
+      if (isRefundStatus) {
+        const refundResult = await refundOrderViaStatusTransition(tx, {
           orderId: id,
-          status,
-          note: statusLogNote,
-        },
+          targetStatus: status,
+          amount: refundAmount,
+          reason: refundReason ?? '',
+          note,
+          actorId: adminId,
+          audit: { ip: request.headers.get('x-forwarded-for') || null },
+        });
+        walletRefunded = refundResult.walletRefunded;
+        refundTransitionOrder = refundResult.order;
+      }
+
+      // ── Delivery side effects: guarded stock deduction (I-03/S9) ──
+      if (isDelivery && fresh.status !== 'delivered') {
+        await deductStockOnDelivery(tx, orderCtx, adminId);
+      }
+
+      if (refundTransitionOrder) {
+        // The unified refund machine (refundOrderViaStatusTransition) has
+        // already performed the CAS claim, the status log and its own
+        // REFUND_ORDER audit row inside THIS transaction — nothing more to
+        // claim here. Claiming again would always lose (status already moved)
+        // and roll the refund back.
+        return tx.order.findUnique({ where: { id }, select: ORDER_SELECT });
+      }
+
+      // ── Audit log (verified session identity) ──
+      const auditDetails: Record<string, unknown> = {
+        from: fresh.status,
+        to: status,
+        actor: adminId,
+      };
+      if (codConfirmable) {
+        auditDetails.codCollected = true;
+        auditDetails.evidence = 'admin-explicit-confirmation';
+      }
+
+      // ── Status log note ──
+      const statusLogNote = note || `Status changed to ${status}`;
+
+      // ── Conditional status claim (single UPDATE, fresh-status guard) ──
+      const claimed = await tx.order.updateMany({
+        where: { id, status: fresh.status },
+        data: updateData,
+      });
+      if (claimed.count !== 1) {
+        throw new OrderSideEffectError(
+          'ORDER_STATE_CONFLICT',
+          'Order status changed concurrently — no modification was applied. Refresh and retry.'
+        );
+      }
+
+      // ── Status log + audit (inside the same transaction) ──
+      await tx.orderStatusLog.create({
+        data: { orderId: id, status, note: statusLogNote },
       });
 
-      // 3. Create audit log entry
+      // F-9: the COD collection confirmation gets its OWN status log entry so
+      // the payment transition is auditable in the order timeline (the
+      // carrier-webhook path writes the same record).
+      if (codConfirmable) {
+        await tx.orderStatusLog.create({
+          data: {
+            orderId: id,
+            status: 'paid',
+            note: 'COD collection confirmed by admin — order becomes paid',
+          },
+        });
+      }
+
       await tx.auditLog.create({
         data: {
-          userId: request.headers.get('x-user-id') || undefined,
-          action: isRefundStatus ? 'REFUND_ORDER' : (isCancellation ? 'CANCEL_ORDER' : 'UPDATE_ORDER_STATUS'),
+          userId: adminId,
+          action: isCancellation
+            ? 'CANCEL_ORDER'
+            : 'UPDATE_ORDER_STATUS',
           entity: 'Order',
           entityId: id,
           details: JSON.stringify(auditDetails),
@@ -275,137 +411,84 @@ export async function PATCH(
         },
       });
 
-      // 4. Cancellation side-effects
-      if (isCancellation && !wasAlreadyCancelled) {
-        // Restore stock — decrement reservedStock for each order item
-        for (const item of existing.items) {
-          const prod = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { reservedStock: true },
-          });
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { reservedStock: Math.max(0, (prod?.reservedStock || 0) - item.quantity) },
-          });
-          // Inventory movement for the release
-          await tx.inventoryMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'release',
-              quantity: item.quantity,
-              reference: existing.orderNumber,
-              note: 'Stock released due to admin order cancellation',
-            },
-          });
-        }
-
-        // If coupon was used, decrement coupon usage count
-        if (existing.couponId) {
-          await tx.coupon.update({
-            where: { id: existing.couponId },
-            data: { usageCount: { decrement: 1 } },
-          });
-        }
-
-        // Refund loyalty points if any were earned
-        if (pointsToRefund > 0) {
-          await tx.user.update({
-            where: { id: existing.userId },
-            data: { loyaltyPoints: { decrement: pointsToRefund } },
-          });
-          await tx.loyaltyTransaction.create({
-            data: {
-              userId: existing.userId,
-              type: 'expire',
-              points: pointsToRefund,
+      // ── F-9: record the collection evidence on the shipment + a dedicated
+      // audit trail so payment status, collection amount, order record and
+      // reconciliation reports all tell the SAME story. ──
+      if (codConfirmable) {
+        await tx.shipment.updateMany({
+          where: { orderId: id },
+          data: { codCollected: true },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: adminId,
+            action: 'COD_COLLECTION_CONFIRMED',
+            entity: 'Order',
+            entityId: id,
+            details: JSON.stringify({
               orderId: id,
-              description: `Points reversed due to admin cancellation of order #${existing.orderNumber}`,
-            },
-          });
-        }
+              orderNumber: fresh.orderNumber,
+              evidence: 'admin-explicit-confirmation',
+              paymentStatusAfter: 'paid',
+              actor: adminId,
+            }),
+            ip: request.headers.get('x-forwarded-for') || null,
+          },
+        });
       }
 
-      // 5. Delivery side-effects — deduct stock permanently and release reservation
-      if (status === 'delivered' && existing.status !== 'delivered') {
-        for (const item of existing.items) {
-          const prod = await tx.product.findUnique({
-            where: { id: item.productId },
-            select: { stock: true, reservedStock: true },
-          });
-          if (!prod) continue;
-          await tx.product.update({
-            where: { id: item.productId },
-            data: {
-              stock: Math.max(0, Number(prod.stock) - item.quantity),
-              reservedStock: Math.max(0, (prod.reservedStock || 0) - item.quantity),
-            },
-          });
-          // Inventory movement for the sale
-          await tx.inventoryMovement.create({
-            data: {
-              productId: item.productId,
-              type: 'out',
-              quantity: item.quantity,
-              reference: existing.orderNumber,
-              note: 'Stock deducted on order delivery',
-              createdBy: request.headers.get('x-user-id') || undefined,
-            },
-          });
-        }
-      }
-
-      return order;
+      return tx.order.findUnique({ where: { id }, select: ORDER_SELECT });
     });
 
-    // Send notification to user for all status changes (non-critical)
+    // ── Notifications (non-critical — outside the transaction) ──
     const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
       pending: {
         titleAr: 'طلبك قيد الانتظار',
         titleEn: 'Order Pending',
-        bodyAr: `طلبك رقم ${existing.orderNumber} قيد الانتظار للمراجعة`,
-        bodyEn: `Your order #${existing.orderNumber} is pending review`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} قيد الانتظار للمراجعة`,
+        bodyEn: `Your order #${exists.orderNumber} is pending review`,
       },
       confirmed: {
         titleAr: 'تم تأكيد طلبك',
         titleEn: 'Order Confirmed',
-        bodyAr: `طلبك رقم ${existing.orderNumber} تم تأكيده وسيتم تجهيزه قريباً`,
-        bodyEn: `Your order #${existing.orderNumber} has been confirmed and will be prepared soon`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} تم تأكيده وسيتم تجهيزه قريباً`,
+        bodyEn: `Your order #${exists.orderNumber} has been confirmed and will be prepared soon`,
       },
       processing: {
         titleAr: 'جاري تجهيز طلبك',
         titleEn: 'Order Processing',
-        bodyAr: `طلبك رقم ${existing.orderNumber} جاري تجهيزه الآن`,
-        bodyEn: `Your order #${existing.orderNumber} is being prepared`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} جاري تجهيزه الآن`,
+        bodyEn: `Your order #${exists.orderNumber} is being prepared`,
       },
       shipped: {
         titleAr: 'تم شحن طلبك',
         titleEn: 'Order Shipped',
-        bodyAr: `طلبك رقم ${existing.orderNumber} تم شحنه وهو في الطريق إليك`,
-        bodyEn: `Your order #${existing.orderNumber} has been shipped and is on its way`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} تم شحنه وهو في الطريق إليك`,
+        bodyEn: `Your order #${exists.orderNumber} has been shipped and is on its way`,
       },
       delivered: {
         titleAr: 'تم تسليم طلبك',
         titleEn: 'Order Delivered',
-        bodyAr: `طلبك رقم ${existing.orderNumber} تم تسليمه بنجاح`,
-        bodyEn: `Your order #${existing.orderNumber} has been delivered successfully`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} تم تسليمه بنجاح`,
+        bodyEn: `Your order #${exists.orderNumber} has been delivered successfully`,
       },
       cancelled: {
         titleAr: 'تم إلغاء طلبك',
         titleEn: 'Order Cancelled',
-        bodyAr: `طلبك رقم ${existing.orderNumber} تم إلغاؤه بواسطة الإدارة${note ? `: ${note}` : ''}`,
-        bodyEn: `Your order #${existing.orderNumber} has been cancelled by admin${note ? `: ${note}` : ''}`,
+        bodyAr: `طلبك رقم ${exists.orderNumber} تم إلغاؤه بواسطة الإدارة${note ? `: ${note}` : ''}${walletRefunded > 0 ? ` — تم استرداد ${walletRefunded} د.ل إلى محفظتك` : ''}`,
+        bodyEn: `Your order #${exists.orderNumber} has been cancelled by admin${note ? `: ${note}` : ''}${walletRefunded > 0 ? ` — ${walletRefunded} LYD refunded to your wallet` : ''}`,
       },
       refunded: {
         titleAr: 'تم استرداد مبلغ طلبك',
         titleEn: 'Order Refunded',
-        bodyAr: `تم استرداد مبلغ طلبك رقم ${existing.orderNumber} بالكامل`,
-        bodyEn: `Your order #${existing.orderNumber} has been fully refunded`,
+        bodyAr: `تم استرداد مبلغ طلبك رقم ${exists.orderNumber} بالكامل${walletRefunded > 0 ? ` — ${walletRefunded} د.ل إلى محفظتك` : ''}`,
+        bodyEn: `Your order #${exists.orderNumber} has been fully refunded${walletRefunded > 0 ? ` — ${walletRefunded} LYD to your wallet` : ''}`,
       },
       partially_refunded: {
         titleAr: 'تم استرداد جزء من مبلغ طلبك',
         titleEn: 'Order Partially Refunded',
-        bodyAr: `تم استرداد جزء من مبلغ طلبك رقم ${existing.orderNumber}`,
-        bodyEn: `Your order #${existing.orderNumber} has been partially refunded`,
+        bodyAr: `تم استرداد جزء من مبلغ طلبك رقم ${exists.orderNumber}`,
+        bodyEn: `Your order #${exists.orderNumber} has been partially refunded`,
       },
     };
 
@@ -414,7 +497,7 @@ export async function PATCH(
       try {
         const notif = await db.notification.create({
           data: {
-            userId: existing.userId,
+            userId: exists.userId,
             titleAr: msg.titleAr,
             titleEn: msg.titleEn,
             bodyAr: msg.bodyAr,
@@ -424,7 +507,7 @@ export async function PATCH(
         });
 
         // Send push notification to user's devices (fire-and-forget)
-        sendPushNotification(existing.userId, {
+        sendPushNotification(exists.userId, {
           titleAr: msg.titleAr,
           titleEn: msg.titleEn,
           bodyAr: msg.bodyAr,
@@ -433,7 +516,7 @@ export async function PATCH(
             notificationId: notif.id,
             type: 'order',
             orderId: id,
-            orderNumber: existing.orderNumber,
+            orderNumber: exists.orderNumber,
             status,
           },
         }).catch((err) => {
@@ -443,9 +526,9 @@ export async function PATCH(
         // Send email notification (fire-and-forget)
         const emailTemplate = notificationTypeToEmailTemplate('order');
         if (emailTemplate) {
-          sendEmailToUser(existing.userId, emailTemplate, {
-            customerName: existing.userId,
-            orderNumber: existing.orderNumber,
+          sendEmailToUser(exists.userId, emailTemplate, {
+            customerName: exists.userId,
+            orderNumber: exists.orderNumber,
           }).catch((err) => {
             console.error('[ADMIN_ORDER] Email notification failed:', err);
           });
@@ -457,6 +540,7 @@ export async function PATCH(
 
     return NextResponse.json({
       order: serializeDecimal(updatedOrder),
+      walletRefunded,
       message: isRefundStatus
         ? `Order ${status === 'refunded' ? 'fully' : 'partially'} refunded successfully`
         : isCancellation
@@ -464,6 +548,22 @@ export async function PATCH(
           : 'Order status updated successfully',
     });
   } catch (error) {
+    if (error instanceof OrderSideEffectError) {
+      // Financial/stock integrity failures are 409 conflicts — never
+      // silently half-applied, never masked as 500.
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: 409 }
+      );
+    }
+    if (isDbDeadlock(error)) {
+      // F-8/PG: a deadlock victim rolled back COMPLETELY (zero money effect)
+      // — refresh and retry; the winner already applied the transition.
+      return NextResponse.json(
+        { error: 'Order status changed concurrently — no modification was applied. Refresh and retry.', code: 'DEADLOCK_RETRY' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_ORDER_PATCH]', error);
     return NextResponse.json(
       { error: 'Failed to update order' },
@@ -503,10 +603,7 @@ export async function GET(
     });
 
     if (!order) {
-      return NextResponse.json(
-        { error: 'Order not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
     return NextResponse.json({ order: serializeDecimal(order) });

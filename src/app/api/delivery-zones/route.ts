@@ -18,6 +18,9 @@ export async function GET() {
       nameAr: zone.nameAr,
       nameEn: zone.nameEn,
       city: zone.city,
+      // Area is required by checkout clients so the server can match the
+      // order address to EXACTLY ONE active zone (Phase 1 / C-FEE).
+      area: zone.area,
       fee: Number(zone.fee),
       estimatedDays: zone.estimatedDays,
       isActive: zone.isActive,

@@ -50,14 +50,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // §5.5/§3: جدول الأسعار لا يقبل رسماً غير موجب — لا توصيل مجاني
+    // تحت أي ظرف. عمود freeAbove متجاهَل في كل حسابات الرسوم (C-1).
+    const feeValue = fee ?? 10;
+    const feeNum = Number(feeValue);
+    if (!Number.isFinite(feeNum) || feeNum <= 0) {
+      return NextResponse.json(
+        { error: 'رسوم التوصيل يجب أن تكون رقماً أكبر من صفر', code: 'FEE_CONFLICT' },
+        { status: 400 }
+      );
+    }
+
     const zone = await db.deliveryZone.create({
       data: {
         nameAr,
         nameEn,
         city,
         area: area || null,
-        fee: fee ?? 10,
-        freeAbove: freeAbove ?? 100,
+        fee: feeNum,
+        freeAbove: null,
         estimatedDays: estimatedDays ?? 3,
         isActive: isActive ?? true,
       },

@@ -54,7 +54,8 @@ export function useRealtimeSync(options: RealtimeSyncOptions) {
     if (!userId) return;
 
     // Connect to WebSocket server with conservative retry settings
-    const socket = io('/?XTransformPort=3004', {
+    // E-14 fix: sync-service moved to port 3005 (recon-scheduler keeps 3004) — see config/ports.json
+    const socket = io('/?XTransformPort=3005', {
       transports: ['websocket', 'polling'],
       forceNew: true,
       reconnection: true,

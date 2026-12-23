@@ -103,12 +103,10 @@ export default function RootLayout({
             __html: `(function(){try{var t=localStorage.getItem('theme');if(t==='dark'||((!t||t==='system')&&matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}})()`,
           }}
         />
-        {/* Permanently remove Next.js dev overlay (issues badge, dev tools) */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){var p=document.querySelector('nextjs-portal');if(p)p.remove();if(document.body){new MutationObserver(function(m){m.forEach(function(n){n.addedNodes.forEach(function(e){if(e.nodeName==='NEXTJS-PORTAL')e.remove()})})}).observe(document.body,{childList:true})}})()`,
-          }}
-        />
+        {/* ملاحظة إصلاح P0: كان هنا «حارس تهيئة» يجمد __next_f.push كغير قابل
+            للكتابة، لكن bootstrap نفسه في Next.js يستبدل push — فانهار التهييد
+            كلياً وصفح التطبيق بلا تفاعل. حُذف. */}
+        {/* أُزيل قاتل nextjs-portal مؤقتاً للتشخيص: كان يخفي نوافذ أخطاء التهييد */}
         {/* JSON-LD Structured Data - Organization */}
         <script
           type="application/ld+json"

@@ -9,7 +9,7 @@ import { useMobileStore } from '@/components/mobile/lib/mobile-store';
 import {
   MapPin, CreditCard, Banknote, Check, ChevronDown, ChevronLeft, ChevronRight,
   Truck, Package, Tag, ShieldCheck, X, RefreshCw, ShoppingCart, Phone,
-  ArrowLeft, ArrowRight, Clock, Search, Copy, CheckCheck,
+  ArrowLeft, ArrowRight, Clock, Search, Copy, CheckCheck, AlertCircle,
 } from 'lucide-react';
 import { LIBYA_DELIVERY_DATA, getDeliveryPrice, getDeliveryDuration, getAreasForRegion } from '../lib/libya-delivery-data';
 import type { Address } from '../lib/types';
@@ -557,6 +557,10 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
   // Order state
   const [isPlacing, setIsPlacing] = useState(false);
   const [orderNumber, setOrderNumber] = useState('');
+  // Server-confirmed errors for the place-order step (C-06): the cart is
+  // NEVER cleared and no success screen is shown unless the server
+  // actually created the order.
+  const [placeOrderError, setPlaceOrderError] = useState('');
 
   // Saved totals for confirmation step (captured before clearCart)
   const [savedSubtotal, setSavedSubtotal] = useState(0);
@@ -757,10 +761,18 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
     setCouponError('');
   }, []);
 
-  // Place order
+  // Place order — COD only.
+  //
+  // C-06 fix: success (clearCart + confirmation step) happens ONLY when
+  // the server confirms the order was created (res.ok && data.order).
+  // On any failure (server rejection, bad zone, coupon error, network
+  // drop) the REAL error is shown, the cart is preserved, and the user
+  // stays on the current step to retry. No fabricated order numbers, no
+  // fake success screens.
   const handlePlaceOrder = useCallback(async () => {
     if (isPlacing) return;
     setIsPlacing(true);
+    setPlaceOrderError('');
 
     try {
       const res = await fetch('/api/orders', {
@@ -774,7 +786,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             quantity: item.quantity,
             price: item.price,
           })),
-          paymentMethod,
+          paymentMethod: 'cod',
           address: {
             fullName: address.fullName,
             phone: address.phone,
@@ -784,19 +796,19 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             notes: address.notes,
           },
           couponCode: couponApplied ? appliedCouponCode : undefined,
-          discount: discountAmount,
-          deliveryFee,
         }),
       });
 
-      const data = await res.json();
-      // Save totals BEFORE clearing cart
-      setSavedSubtotal(subtotal);
-      setSavedDeliveryFee(deliveryFee);
-      setSavedDiscount(discountAmount);
-      setSavedTotal(totalAmount);
+      const data = await res.json().catch(() => ({}));
+
       if (res.ok && data.order) {
+        // Save totals BEFORE clearing cart
+        setSavedSubtotal(subtotal);
+        setSavedDeliveryFee(deliveryFee);
+        setSavedDiscount(discountAmount);
+        setSavedTotal(totalAmount);
         setOrderNumber(data.order.orderNumber || data.order.id);
+
         // Save this shipping address to the account so it's prefilled next time
         if (user && !user.id.startsWith('local-') && address.streetAddress.trim()) {
           const alreadySaved = mobileAddresses.some(
@@ -818,30 +830,32 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             }).catch(() => {});
           }
         }
+
+        // Success is cleared here ONLY — after explicit server confirmation.
         clearCart();
         goToStep(3);
       } else {
-        // Fallback: generate a local order number
-        const fallbackNumber = `NM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-        setOrderNumber(fallbackNumber);
-        clearCart();
-        goToStep(3);
+        // Server rejected the order (zone not serviceable, invalid coupon,
+        // insufficient stock, auth required, ...). Show the real reason,
+        // keep the cart, stay on this step.
+        setPlaceOrderError(
+          data.couponError ||
+            data.error ||
+            (isRTL ? 'تعذّر إنشاء الطلب — يرجى المحاولة مرة أخرى' : 'Order could not be created — please try again')
+        );
       }
     } catch {
-      // Save totals BEFORE clearing cart
-      setSavedSubtotal(subtotal);
-      setSavedDeliveryFee(deliveryFee);
-      setSavedDiscount(discountAmount);
-      setSavedTotal(totalAmount);
-      // Offline fallback
-      const fallbackNumber = `NM-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
-      setOrderNumber(fallbackNumber);
-      clearCart();
-      goToStep(3);
+      // Network failure / server unreachable: keep the cart, show a
+      // connection error. NEVER fabricate success.
+      setPlaceOrderError(
+        isRTL
+          ? 'تعذّر الاتصال بالخادم — تحقّق من اتصالك وحاول مجدداً'
+          : 'Cannot reach the server — check your connection and try again'
+      );
     } finally {
       setIsPlacing(false);
     }
-  }, [isPlacing, user, currentUser, cartItems, paymentMethod, address, couponApplied, appliedCouponCode, discountAmount, deliveryFee, isRTL, clearCart, goToStep, mobileAddresses, addAddress]);
+  }, [isPlacing, user, currentUser, cartItems, address, couponApplied, appliedCouponCode, discountAmount, deliveryFee, isRTL, subtotal, totalAmount, clearCart, goToStep, mobileAddresses, addAddress]);
 
   // Scroll to top on step change
   useEffect(() => {
@@ -1226,14 +1240,9 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
         recommended: true,
         color: COLORS.teal,
       },
-      {
-        key: 'card',
-        icon: CreditCard,
-        labelKey: 'checkout.payByCard',
-        descKey: 'mobile.checkout.cardDesc',
-        disabled: true,
-        color: COLORS.accent,
-      },
+      // Phase 1: COD is the ONLY payment method. Card/wallet/bank options
+      // removed — their backend routes are disabled (410) and must not be
+      // selectable from the UI.
     ];
 
     return (
@@ -1457,10 +1466,11 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
 
           <div className="flex justify-between text-sm">
             <span className="text-gray-500">{t('common.delivery')}</span>
-            <span className="font-semibold" style={{ color: deliveryFee === 0 ? COLORS.success : (darkMode ? '#F3F4F6' : COLORS.dark) }}>
-              {deliveryFee === 0
-                ? t('common.free')
-                : `${deliveryFee.toFixed(2)} ${t('product.currency')}`}
+            <span className="font-semibold" style={{ color: (darkMode ? '#F3F4F6' : COLORS.dark) }}>
+              {/* Delivery is never free — the fee shown is indicative; the
+                  server computes the authoritative fee from the active
+                  DeliveryZone when the order is placed. */}
+              {deliveryFee > 0 ? `${deliveryFee.toFixed(2)} ${t('product.currency')}` : '—'}
             </span>
           </div>
 
@@ -1908,6 +1918,21 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             WebkitBackdropFilter: 'blur(12px)',
           }}
         >
+          {/* Place-order error — the REAL server reason, cart preserved */}
+          {currentStep === 2 && placeOrderError && (
+            <div
+              className="mb-3 flex items-start gap-2 rounded-xl p-3"
+              style={{
+                background: `${COLORS.error}12`,
+                border: `1px solid ${COLORS.error}35`,
+              }}
+            >
+              <AlertCircle size={16} style={{ color: COLORS.error, marginTop: 2, flexShrink: 0 }} />
+              <span className="text-xs font-semibold leading-relaxed" style={{ color: COLORS.error }}>
+                {placeOrderError}
+              </span>
+            </div>
+          )}
           <div className="flex gap-3">
             {/* Back button */}
             {currentStep > 0 && (
@@ -1965,7 +1990,7 @@ export function CheckoutFlow({ onClose, onTrackOrder, initialCoupon }: CheckoutF
             <div className="mt-3 flex items-center gap-2">
               <Truck size={14} style={{ color: COLORS.teal }} />
               <span className="text-[11px] font-semibold" style={{ color: COLORS.teal }}>
-                {t('mobile.checkout.deliveryFeeTo')} {address.area}: {deliveryFee === 0 ? t('common.free') : `${deliveryFee} ${t('product.currency')}`} • {currentDeliveryInfo.duration}
+                {t('mobile.checkout.deliveryFeeTo')} {address.area}: {`${deliveryFee} ${t('product.currency')}`} • {currentDeliveryInfo.duration}
               </span>
             </div>
           )}

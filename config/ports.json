@@ -1,0 +1,32 @@
+{
+  "$comment": "سجل المنافذ المركزي (M-04) — مصدر الحقيقة الوحيد لتخصيص المنافذ في بيئة الساندبوكس. كل تغيير منفذ يتطلب خطوات M-17 الأربع الموثقة في portRegistrations: اقتراح، تحقق إتاحة، موافقة مالك، تعديل تكوين.",
+  "gateway": {
+    "port": 81,
+    "service": "caddy-platform",
+    "notes": "البوابة الوحيدة المعرضة خارجياً؛ كل الطلبات الداخلية عبر ?XTransformPort={port} بمسارات نسبية فقط"
+  },
+  "services": [
+    { "name": "next-dev", "port": 3000, "owner": "platform", "status": "in-use", "notes": "خادم Next.js dev — الطريق المرئي للمستخدم / (المنفذ 3000 وحده مسموح للمنصة)" },
+    { "name": "recon-scheduler", "port": 3004, "owner": "mini-services", "status": "in-use", "notes": "دورية مطابقة الدفعات كل 15 دقيقة (كشف لا إصلاح)؛ تفحص صحته المهمة المجدولة Job 575868 عبر /health — لا يجوز تغيير منفذه دون تحديث المهمة" },
+    { "name": "sync-service", "port": 3005, "owner": "mini-services", "status": "in-use", "notes": "WebSocket لحظي (socket.io) — الواجهة الأمامية تتصل عبر /?XTransformPort=3005 (E-14 fix)" },
+    { "name": "download-service", "port": 3031, "owner": "mini-services", "status": "in-use", "notes": "خدمة تنزيل ملفات download/" },
+    { "name": "ezonepay-mock", "port": 3040, "owner": "mini-services", "status": "in-use", "notes": "محاكي بوابة الدفع EzonePay للاختبار المحلي" },
+    { "name": "dev-watchdog", "port": 3199, "owner": "mini-services", "status": "in-use", "notes": "E-20: dev-watchdog هو الاسم الوحيد المعتمد — دور: liveness restarter للخادم 3000، ومراقبة readiness/dependency مدمجة في نفس العملية (v2)" }
+  ],
+  "reserved": [],
+  "portRegistrations": [
+    {
+      "port": 3005,
+      "service": "sync-service",
+      "changeRef": "E-14 fix (v1.2 rev A)",
+      "previousState": "كان sync-service يستخدم PORT||3004 — تضارب كامن مع recon-scheduler (3004)، بينما كانت الواجهة الأمامية تتصل بـ 3004 متوقعة sync-service",
+      "reservedBefore": "A-04: منفذ محجوز بلا تخصيص (افتراض موثق)",
+      "steps": {
+        "1-proposal": "v1.2 rev A — تحرير تضارب E-14 مع إبقاء recon-scheduler على 3004 حفاظاً على توافق المهمة المجدولة Job 575868",
+        "2-availability-verified": "2026-12-19 — ss -tlnp: لا مستمع على 3005 قبل التخصيص",
+        "3-owner-approval": "أمر المالك الصريح في هذه الجلسة: «ابدأ تنفيذ كل الاصلاحات الآن»",
+        "4-config-change": "mini-services/sync-service/index.ts → (SYNC_PORT ?? 3005) + src/hooks/use-realtime-sync.ts → XTransformPort=3005"
+      }
+    }
+  ]
+}

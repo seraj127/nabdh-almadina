@@ -98,6 +98,24 @@ function AppContent() {
     // UI store rehydrate triggers async API calls (auth profile) — defer slightly
     requestAnimationFrame(() => {
       useUIStore.getState().rehydrate();
+      // ── استئناف دفعة EzonePay قائمة عبر إعادة التحميل ──
+      // إذا وُجد سياق دفعة EzonePay حيّ (sessionStorage) يعاد توجيه SPA
+      // إلى شاشة إتمام الشراء لاستئناف الانتظار/النجاح. صمود الحالة
+      // يعالج إعادة تحميل وضع dev (إخلاء onDemandEntries) وتحديث
+      // المستخدم العابر للتبويب أثناء الدفع في الإنتاج.
+      try {
+        const raw = window.sessionStorage.getItem('nabdh_ezp_ctx_v1');
+        if (raw) {
+          const ctx = JSON.parse(raw) as { createdAt?: number };
+          if (ctx.createdAt && Date.now() - ctx.createdAt < 30 * 60 * 1000) {
+            useUIStore.getState().setAuthView('checkout');
+          } else {
+            window.sessionStorage.removeItem('nabdh_ezp_ctx_v1');
+          }
+        }
+      } catch {
+        /* سياق تالف — تجاهل */
+      }
     });
   }, []);
 

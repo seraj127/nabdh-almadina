@@ -51,6 +51,7 @@ export function OrdersView() {
   // Ship order dialog state
   const [shipDialog, setShipDialog] = useState<{ open: boolean; order: any | null }>({ open: false, order: null });
   const [printDialog, setPrintDialog] = useState<{ open: boolean; type: 'order' | 'product' | 'batch-orders' | 'batch-products'; data: any }>({ open: false, type: 'order', data: null });
+  const [refundDialog, setRefundDialog] = useState<{ open: boolean; order: any | null; amount: string; reason: string }>({ open: false, order: null, amount: '', reason: '' });
   const [selectedCarrierId, setSelectedCarrierId] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
   const [waybillNumber, setWaybillNumber] = useState('');
@@ -90,17 +91,35 @@ export function OrdersView() {
 
   // Status update mutation
   const statusMutation = useMutation({
-    mutationFn: async ({ orderId, status }: { orderId: string; status: string }) => {
+    mutationFn: async ({ orderId, status, codCollected }: { orderId: string; status: string; codCollected?: boolean }) => {
       const res = await authFetch(`/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(codCollected !== undefined ? { codCollected } : {}) }),
       });
       if (!res.ok) throw new Error('Failed to update status');
       return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+    },
+  });
+
+  // Refund issue mutation (formal refund ledger — partial refunds)
+  const refundMutation = useMutation({
+    mutationFn: async ({ orderId, amount, reason }: { orderId: string; amount: number; reason: string }) => {
+      const res = await authFetch(`/api/admin/orders/${orderId}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount, reason }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || json.error || 'تعذر تنفيذ الاسترداد');
+      return json;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+      setRefundDialog({ open: false, order: null, amount: '', reason: '' });
     },
   });
 
@@ -462,6 +481,15 @@ export function OrdersView() {
                                       if (transition.isShip && !order.shipment) {
                                         // Open ship dialog instead of directly changing status
                                         openShipDialog(order);
+                                      } else if (transition.next === 'delivered' && order.paymentMethod === 'cod') {
+                                        // F-9: COD delivery needs EXPLICIT collection
+                                        // evidence — never inferred from `delivered`.
+                                        const collected = window.confirm(
+                                          isRTL
+                                            ? 'هل تم تحصيل مبلغ الطلب نقداً عند التسليم؟\n\nموافق = تم التحصيل (يُسجل الدفع مدفوعاً)\nإلغاء = لم يُحصّل بعد (يبقى بانتظار تأكيد التحصيل ويظهر في المطابقة REC-10)'
+                                            : 'Was the order amount collected in cash on delivery?\n\nOK = collected (order becomes paid)\nCancel = not yet (stays pending collection confirmation — flagged REC-10)'
+                                        );
+                                        statusMutation.mutate({ orderId: order.id, status: transition.next, codCollected: collected });
                                       } else {
                                         statusMutation.mutate({ orderId: order.id, status: transition.next });
                                       }
@@ -496,6 +524,69 @@ export function OrdersView() {
                                   onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = `${COLORS.danger}20`)}
                                 >
                                   {t('common.cancel')}
+                                </button>
+                              </div>
+                            )}
+
+                            {/* F-9: Confirm COD collection for a delivered order
+                                whose cash trail is still unproven (REC-10). */}
+                            {order.status === 'delivered' && order.paymentMethod === 'cod' && order.paymentStatus === 'pending' && (
+                              <div className="mt-3 flex items-center gap-2 flex-wrap">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    statusMutation.mutate({ orderId: order.id, status: 'delivered', codCollected: true });
+                                  }}
+                                  disabled={statusMutation.isPending}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 disabled:opacity-50"
+                                  style={{
+                                    backgroundColor: `${COLORS.success}20`,
+                                    color: COLORS.success,
+                                    border: `1px solid ${COLORS.success}40`,
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${COLORS.success}30`)}
+                                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = `${COLORS.success}20`)}
+                                >
+                                  {isRTL ? 'تأكيد تحصيل المبلغ' : 'Confirm COD collection'}
+                                </button>
+                                <span className="text-xs" style={{ color: COLORS.warning }}>
+                                  {isRTL ? 'سُلّم دون تأكيد تحصيل (REC-10)' : 'Delivered without collection proof (REC-10)'}
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Refund Actions (formal ledger — partial refunds) */}
+                            {['paid', 'partially_refunded'].includes(order.paymentStatus) && (
+                              <div className="mt-3 flex items-center gap-2 flex-wrap">
+                                <span className="text-xs ms-2" style={{ color: COLORS.muted }}>
+                                  الاسترداد:
+                                </span>
+                                {Number(order.refundAmount) > 0 && (
+                                  <span className="text-xs" style={{ color: COLORS.warning }}>
+                                    مسترد سابقاً: {Number(order.refundAmount).toFixed(2)} {order.currency}
+                                  </span>
+                                )}
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setRefundDialog({
+                                      open: true,
+                                      order,
+                                      amount: String(Math.max(0, Number(order.total) - Number(order.refundAmount || 0))),
+                                      reason: '',
+                                    });
+                                  }}
+                                  disabled={refundMutation.isPending}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 disabled:opacity-50"
+                                  style={{
+                                    backgroundColor: `${COLORS.warning}20`,
+                                    color: COLORS.warning,
+                                    border: `1px solid ${COLORS.warning}40`,
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = `${COLORS.warning}30`)}
+                                  onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = `${COLORS.warning}20`)}
+                                >
+                                  استرداد جزئي
                                 </button>
                               </div>
                             )}
@@ -706,6 +797,70 @@ export function OrdersView() {
                   {t('shipping.createShipment')}
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Refund Dialog — formal refund ledger with cumulative ceilings */}
+      <Dialog open={refundDialog.open} onOpenChange={(open) => setRefundDialog({ open, order: open ? refundDialog.order : null, amount: refundDialog.amount, reason: refundDialog.reason })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>استرداد جزئي — الطلب #{refundDialog.order?.orderNumber}</DialogTitle>
+            <DialogDescription>
+              يُسجل الاسترداد في سجل الاستردادات الرسمي داخل معاملة ذرية واحدة، مع سقف تراكمي (مجموع الاستردادات لا يتجاوز المدفوع ناقص المسترد سابقاً).
+              {refundDialog.order && (
+                <span className="block mt-2 text-xs">
+                  المدفوع: {Number(refundDialog.order.total).toFixed(2)} {refundDialog.order.currency}
+                  {Number(refundDialog.order.refundAmount) > 0 && ` — المسترد سابقاً: ${Number(refundDialog.order.refundAmount).toFixed(2)} ${refundDialog.order.currency}`}
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div>
+              <Label htmlFor="refund-amount">المبلغ</Label>
+              <Input
+                id="refund-amount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={refundDialog.amount}
+                onChange={(e) => setRefundDialog((d) => ({ ...d, amount: e.target.value }))}
+                placeholder="0.00"
+              />
+            </div>
+            <div>
+              <Label htmlFor="refund-reason">السبب</Label>
+              <Input
+                id="refund-reason"
+                value={refundDialog.reason}
+                onChange={(e) => setRefundDialog((d) => ({ ...d, reason: e.target.value }))}
+                placeholder="مثال: استرداد جزئي لبند ناقص"
+              />
+            </div>
+            {refundMutation.isError && (
+              <p className="text-xs" style={{ color: COLORS.danger }}>
+                {(refundMutation.error as Error)?.message || 'فشل تنفيذ الاسترداد'}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRefundDialog({ open: false, order: null, amount: '', reason: '' })}
+            >
+              إلغاء
+            </Button>
+            <Button
+              onClick={() => {
+                const amount = Number(refundDialog.amount);
+                if (!refundDialog.order || !Number.isFinite(amount) || amount <= 0) return;
+                refundMutation.mutate({ orderId: refundDialog.order.id, amount, reason: refundDialog.reason.trim() || 'استرداد جزئي' });
+              }}
+              disabled={refundMutation.isPending || !Number(refundDialog.amount) || Number(refundDialog.amount) <= 0}
+            >
+              {refundMutation.isPending ? 'جارٍ التنفيذ...' : 'تأكيد الاسترداد'}
             </Button>
           </DialogFooter>
         </DialogContent>

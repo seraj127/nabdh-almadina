@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +135,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // L-09 (creation side): accounts always start at zero balance. An opening
+    // balance must be posted as a journal entry so balance == Σ posted lines
+    // holds from the first moment of the account's life.
+    if (body.balance !== undefined && Number(body.balance) !== 0) {
+      return NextResponse.json(
+        { error: 'Accounts are created with a zero balance. Post an opening journal entry instead.' },
+        { status: 400 }
+      );
+    }
+
     const account = await db.ledgerAccount.create({
       data: {
         code: body.code.trim(),
@@ -142,13 +152,14 @@ export async function POST(request: NextRequest) {
         nameEn: body.nameEn.trim(),
         type: body.type,
         category: body.category.trim(),
-        balance: body.balance ?? 0,
+        balance: 0,
         isActive: body.isActive ?? true,
       },
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+    const userId = (await getSessionUser(request))?.userId ?? null;
     await db.auditLog.create({
       data: {
         userId,
@@ -194,10 +205,20 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // L-09: NO path may set an account balance directly outside the ledger.
+    // `balance` is deliberately absent from allowedFields and explicitly
+    // rejected so callers get a clear error instead of silent acceptance.
+    if (fields.balance !== undefined) {
+      return NextResponse.json(
+        { error: 'Direct balance changes are not allowed. Post a journal entry instead.' },
+        { status: 400 }
+      );
+    }
+
     // Build update data from allowed fields
     const updateData: Record<string, unknown> = {};
     const allowedFields = [
-      'code', 'nameAr', 'nameEn', 'type', 'category', 'balance', 'isActive',
+      'code', 'nameAr', 'nameEn', 'type', 'category', 'isActive',
     ];
 
     for (const field of allowedFields) {
@@ -212,6 +233,28 @@ export async function PATCH(request: NextRequest) {
       if (!validTypes.includes(updateData.type as string)) {
         return NextResponse.json(
           { error: 'Type must be one of: asset, liability, equity, revenue, expense' },
+          { status: 400 }
+        );
+      }
+    }
+
+    // F-2 (owner order, round 2): code/type are IDENTITY fields of the ledger
+    // account. Once the account is referenced by POSTED entries they become
+    // immutable — changing them retroactively corrupts the audit trail
+    // (code) and the posted balance semantics (type drives debit/credit
+    // direction). Only rename/display fields may still change.
+    const changingIdentity =
+      (updateData.code !== undefined && (updateData.code as string) !== existing.code) ||
+      (updateData.type !== undefined && updateData.type !== existing.type);
+    if (changingIdentity) {
+      const postedLines = await db.journalEntryLine.count({
+        where: { accountId: id, entry: { status: 'posted' } },
+      });
+      if (postedLines > 0) {
+        return NextResponse.json(
+          {
+            error: `Account "${existing.code}" is referenced by ${postedLines} posted journal line(s) — code and type are immutable once posted entries exist. Create a new account instead.`,
+          },
           { status: 400 }
         );
       }
@@ -242,7 +285,8 @@ export async function PATCH(request: NextRequest) {
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+    const userId = (await getSessionUser(request))?.userId ?? null;
     const changedFields = Object.keys(updateData).join(', ');
     await db.auditLog.create({
       data: {
@@ -300,7 +344,8 @@ export async function DELETE(request: NextRequest) {
         data: { isActive: false },
       });
 
-      const userId = request.headers.get('x-user-id');
+      // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+      const userId = (await getSessionUser(request))?.userId ?? null;
       await db.auditLog.create({
         data: {
           userId,
@@ -317,7 +362,8 @@ export async function DELETE(request: NextRequest) {
     // No entries — hard delete
     await db.ledgerAccount.delete({ where: { id } });
 
-    const userId = request.headers.get('x-user-id');
+    // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+    const userId = (await getSessionUser(request))?.userId ?? null;
     await db.auditLog.create({
       data: {
         userId,

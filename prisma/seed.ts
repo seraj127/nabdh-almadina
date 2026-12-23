@@ -1076,21 +1076,9 @@ async function main() {
       expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days
       isActive: true,
     },
-    {
-      code: 'FREEDELIVERY',
-      descriptionAr: 'توصيل مجاني بدون حد أدنى',
-      descriptionEn: 'Free delivery with no minimum order',
-      type: 'fixed',
-      value: 10,
-      minOrder: 0,
-      maxDiscount: null,
-      usageLimit: 2000,
-      usageCount: 0,
-      perUserLimit: 3,
-      startsAt: new Date(),
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-      isActive: true,
-    },
+    // (§3) حُذف كوبون FREEDELIVERY التاريخي — لا يوجد «توصيل مجاني»
+    // تحت أي ظرف. الكوبونات المتبقية خصومات على قيمة الطلب فقط ولا
+    // تلمس رسوم التوصيل أو صفرَها.
   ]
 
   for (const coupon of coupons) {
@@ -1102,13 +1090,19 @@ async function main() {
   // ─── Delivery Zones ─────────────────────────────────────────
   console.log('🚚 Creating delivery zones...')
 
+  // (§3 — قرار مقفل لا يُعاد فتحه) رسوم التوصيل: طرابلس 10 د.ل،
+  // تاجوراء 15 د.ل، جنزور 15 د.ل. لا يوجد أي عمود freeAbove فعّال —
+  // عمود freeAbove يُتجاهل نهائياً في كل حسابات الرسوم (C-1/§5.5)
+  // و«لا توصيل مجاني تحت أي ظرف».
   const deliveryZones = [
-    { nameAr: 'طرابلس المركز', nameEn: 'Tripoli Central', city: 'طرابلس', area: 'المركز', fee: 8, freeAbove: 80, estimatedDays: 2, isActive: true },
-    { nameAr: 'طرابلس الضواحي', nameEn: 'Tripoli Suburbs', city: 'طرابلس', area: 'الضواحي', fee: 12, freeAbove: 120, estimatedDays: 3, isActive: true },
-    { nameAr: 'بنغازي', nameEn: 'Benghazi', city: 'بنغازي', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
-    { nameAr: 'مصراتة', nameEn: 'Misrata', city: 'مصراتة', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
-    { nameAr: 'سبها', nameEn: 'Sabha', city: 'سبها', fee: 20, freeAbove: 200, estimatedDays: 7, isActive: true },
-    { nameAr: 'باقي المدن', nameEn: 'Other Cities', city: 'أخرى', fee: 18, freeAbove: 180, estimatedDays: 5, isActive: true },
+    { nameAr: 'طرابلس المركز', nameEn: 'Tripoli Central', city: 'طرابلس', area: 'المركز', fee: 10, freeAbove: null, estimatedDays: 2, isActive: true },
+    { nameAr: 'طرابلس الضواحي', nameEn: 'Tripoli Suburbs', city: 'طرابلس', area: 'الضواحي', fee: 10, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'تاجوراء', nameEn: 'Tajoura', city: 'تاجوراء', fee: 15, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'جنزور', nameEn: 'Janzour', city: 'جنزور', fee: 15, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'بنغازي', nameEn: 'Benghazi', city: 'بنغازي', fee: 15, freeAbove: null, estimatedDays: 4, isActive: true },
+    { nameAr: 'مصراتة', nameEn: 'Misrata', city: 'مصراتة', fee: 15, freeAbove: null, estimatedDays: 4, isActive: true },
+    { nameAr: 'سبها', nameEn: 'Sabha', city: 'سبها', fee: 20, freeAbove: null, estimatedDays: 7, isActive: true },
+    { nameAr: 'باقي المدن', nameEn: 'Other Cities', city: 'أخرى', fee: 18, freeAbove: null, estimatedDays: 5, isActive: true },
   ]
 
   for (const zone of deliveryZones) {

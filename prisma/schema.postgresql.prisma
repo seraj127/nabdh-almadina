@@ -215,6 +215,7 @@ model Order {
   addressId String?      @unique
   items     OrderItem[]
   statusLog OrderStatusLog[]
+  refunds   Refund[]
   shipment  Shipment?
   shippingCompany ShippingCompany? @relation(fields: [shippingCompanyId], references: [id])
   shippingCompanyId String?
@@ -775,6 +776,7 @@ model PaymentTransaction {
   cardBrand       String?  // visa, mastercard, etc.
   bankReference   String?  // Bank transfer reference number
   receiptUrl      String?  // Receipt/bank transfer proof upload URL
+  checkoutUrl     String?  // EzonePay checkout link (F-5 schema-drift fix: existed only in the sqlite schema)
   metadata        String?  // JSON: additional payment data
   refundReason    String?
   refundedAt      DateTime?
@@ -783,11 +785,42 @@ model PaymentTransaction {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  refunds          Refund[]
+
   @@index([orderId])
   @@index([userId])
   @@index([status])
   @@index([method])
   @@index([gatewayTxnId])
+  @@index([createdAt])
+}
+
+// ───── Refunds (formal refund ledger) ─────────────────────────────────────
+// F-3 schema-drift fix (this round): the Refund model existed ONLY in the
+// SQLite schema — the PostgreSQL deployment path (ADR-001) was missing the
+// formal refund entity entirely. Mirrored 1:1 here.
+model Refund {
+  id                   String   @id @default(uuid())
+  orderId              String
+  paymentTransactionId String?  // nullable: bookkeeping refunds for cash-at-door
+  amount               Decimal
+  currency             String   @default("LYD")
+  method               String   // wallet, card, bank_transfer, cash
+  kind                 String   @default("partial") // partial | full
+  status               String   @default("completed") // pending, completed, failed
+  reason               String?
+  gatewayRefundId      String?  @unique // idempotency key from payment gateway
+  initiatedBy          String?  // admin userId or 'system'
+  items                String?  // JSON breakdown: [{itemId, qty, amount}]
+  createdAt            DateTime @default(now())
+  completedAt          DateTime?
+
+  order              Order               @relation(fields: [orderId], references: [id])
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id])
+
+  @@index([orderId])
+  @@index([status])
+  @@index([method])
   @@index([createdAt])
 }
 

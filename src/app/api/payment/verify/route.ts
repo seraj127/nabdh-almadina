@@ -1,47 +1,25 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { verifyPayment } from '@/lib/payment';
-import { requireAuth } from '@/lib/auth-utils';
+import { NextResponse } from 'next/server';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
-// POST /api/payment/verify
-// Verify payment from gateway callback or manual verification
-export async function POST(request: NextRequest) {
-  try {
-    const authResult = await requireAuth(request);
-    if (authResult instanceof NextResponse) return authResult;
-
-    const body = await request.json();
-    const { transactionId, gatewayTxnId, status, cardLast4, cardBrand } = body as {
-      transactionId: string;
-      gatewayTxnId?: string;
-      status?: string;
-      cardLast4?: string;
-      cardBrand?: string;
-    };
-
-    if (!transactionId) {
-      return NextResponse.json(
-        { error: 'transactionId is required' },
-        { status: 400 }
-      );
-    }
-
-    const result = await verifyPayment(transactionId, {
-      gatewayTxnId,
-      status,
-      cardLast4,
-      cardBrand,
-    });
-
-    return NextResponse.json({
-      success: result.success,
-      transactionId: result.transactionId,
-      status: result.status,
-      error: result.error,
-    });
-  } catch (error) {
-    console.error('[Payment Verify] Error:', error);
-    return NextResponse.json({ error: 'Failed to verify payment' }, { status: 500 });
-  }
+// ═══════════════════════════════════════════════════════════════════════
+// POST /api/payment/verify — DISABLED (Phase 1 security lockdown)
+//
+// This endpoint previously trusted caller-supplied `status` and could flip
+// a PaymentTransaction to completed — a payment could be "verified" by the
+// customer itself (C-02). With all gateway payments disabled and COD being
+// the only method, there is nothing legitimate left to verify through this
+// route. Closed with 410 Gone.
+//
+// Re-activation requires a signed gateway callback (webhook) with a
+// verified signature, and explicit owner approval in a future phase.
+// ═══════════════════════════════════════════════════════════════════════
+export async function POST() {
+  return NextResponse.json(
+    {
+      error:
+        'مسار تحقق الدفع معطّل حالياً — لا توجد بوابة دفع إلكترونية مفعّلة، والدفع عند الاستلام هو الطريقة الوحيدة',
+    },
+    { status: 410 }
+  );
 }

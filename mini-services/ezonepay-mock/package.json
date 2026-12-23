@@ -1,0 +1,9 @@
+{
+  "name": "ezonepay-mock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "محاكاة بوابة EzonePay بنفس عقد الـ API العام v1.4 — للاختبار المحلي فقط، ليست بوابة حقيقية ولا تتحرك أموال",
+  "scripts": {
+    "dev": "bun --hot index.ts"
+  }
+}

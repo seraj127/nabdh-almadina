@@ -1,22 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
-import { verifySessionToken } from '@/lib/jwt-session';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
-async function getAuthUserId(request: NextRequest): Promise<string | undefined> {
-  // Prefer the verified session identity — the x-user-id header is client-controlled
-  // and only kept as a legacy fallback for audit metadata.
-  const token = request.cookies.get('admin_session')?.value;
-  if (token) {
-    const payload = await verifySessionToken(token);
-    if (payload) return payload.userId;
-  }
-  return request.headers.get('x-user-id') || undefined;
-}
-
+// ─── Phase 1 / INV guardrails ─────────────────────────────
+// • MANUAL movement types are restricted to in / out / adjustment / return.
+//   `reservation` and `release` are SYSTEM-ONLY lifecycle movements,
+//   created exclusively by order creation/cancellation flows — creating
+//   them by hand is prohibited (owner constraint 6).
+// • Quantity must be a positive INTEGER (no fractions, no negatives).
+// • `out` is rejected when it exceeds available stock (stock - reservedStock)
+//   — errors are surfaced, never hidden with Math.max clamping.
+// • Every mutation runs in one transaction and writes an AuditLog with the
+//   VERIFIED session identity (never the x-user-id header).
+const MANUAL_TYPES = ['in', 'out', 'adjustment', 'return'];
+// Historical records keep the full type vocabulary — GET/filtering is
+// unchanged and never deletes or hides historical rows.
 const VALID_TYPES = ['in', 'out', 'reservation', 'release', 'adjustment', 'return'];
 
 // ─── GET: List inventory movements with stats ───
@@ -133,6 +134,10 @@ export async function POST(request: NextRequest) {
   const authError = await requireAdmin(request);
   if (authError) return authError;
 
+  // Verified identity for the movement + audit log — never x-user-id.
+  const sessionUser = await getSessionUser(request);
+  const actorId = sessionUser?.userId ?? null;
+
   try {
     const body = await request.json();
     const { productId, type, quantity, reference, note } = body;
@@ -152,14 +157,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!quantity || typeof quantity !== 'number' || quantity <= 0) {
+    // reservation/release are system-only — manual creation prohibited.
+    if ((type === 'reservation' || type === 'release')) {
       return NextResponse.json(
-        { error: 'Quantity must be a positive number' },
+        {
+          error:
+            'reservation و release حركات نظامية تُنشأ عبر دورة حياة الطلب فقط — لا يمكن إنشاؤها يدوياً',
+        },
         { status: 400 }
       );
     }
 
-    // Verify product exists
+    if (!MANUAL_TYPES.includes(type)) {
+      return NextResponse.json(
+        { error: `Invalid manual type. Must be one of: ${MANUAL_TYPES.join(', ')}` },
+        { status: 400 }
+      );
+    }
+
+    // Quantity: strictly a positive integer (no fractions, no negatives).
+    if (
+      typeof quantity !== 'number' ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0
+    ) {
+      return NextResponse.json(
+        { error: 'Quantity must be a positive integer' },
+        { status: 400 }
+      );
+    }
+
+    // Verify product exists (with reservation state for availability check)
     const product = await db.product.findUnique({ where: { id: productId } });
     if (!product) {
       return NextResponse.json(
@@ -168,9 +196,61 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // `out` may never exceed the AVAILABLE stock (stock - reservedStock).
+    // Rejected loudly — never silently clamped.
+    if (type === 'out') {
+      const available = product.stock - product.reservedStock;
+      if (quantity > available) {
+        return NextResponse.json(
+          {
+            error: `Insufficient available stock for ${product.nameAr}. Available: ${available}, Requested: ${quantity}`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     // Create movement and update product stock in a transaction
     const result = await db.$transaction(async (tx) => {
-      // Create the movement record
+      // Re-read inside the transaction for the guarded updates.
+      const fresh = await tx.product.findUniqueOrThrow({ where: { id: productId } });
+
+      let stockChange = 0;
+      switch (type) {
+        case 'in':
+        case 'return':
+        case 'adjustment':
+          stockChange = quantity; // positive adjustment only
+          break;
+        case 'out':
+          stockChange = -quantity;
+          break;
+      }
+
+      // Guarded, conditional stock update — no Math.max clamping. For `out`,
+      // the availability condition is re-checked atomically here; a race
+      // that consumed the stock in between rolls the whole thing back.
+      if (type === 'out') {
+        const updated = await tx.product.updateMany({
+          where: { id: productId, stock: { gte: quantity + fresh.reservedStock } },
+          data: { stock: { decrement: quantity } },
+        });
+        if (updated.count !== 1) {
+          throw new Error('STOCK_CONFLICT');
+        }
+      } else {
+        // T5-F14/S6: atomic increment instead of SET-from-read — two
+        // concurrent additions both land; neither silently erases the other
+        // (lost update). `adjustment` may carry a negative stockChange,
+        // which decrement/increment handles identically.
+        await tx.product.update({
+          where: { id: productId },
+          data: { stock: { increment: stockChange } },
+        });
+      }
+
+      // reservedStock is NEVER touched by manual movements (system-only).
+
       const movement = await tx.inventoryMovement.create({
         data: {
           productId,
@@ -178,7 +258,7 @@ export async function POST(request: NextRequest) {
           quantity,
           reference: reference || null,
           note: note || null,
-          createdBy: await getAuthUserId(request),
+          createdBy: actorId ?? undefined,
         },
         include: {
           product: {
@@ -194,48 +274,13 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // Update product stock based on movement type
-      let stockChange = 0;
-      switch (type) {
-        case 'in':
-        case 'return':
-          stockChange = quantity;
-          break;
-        case 'out':
-          stockChange = -quantity;
-          break;
-        case 'adjustment':
-          // For adjustment, quantity is the absolute change
-          stockChange = quantity; // positive = increase
-          break;
-        case 'reservation':
-        case 'release':
-          // Reservation/release only move reservedStock; stock is unaffected
-          // (available to sell = stock - reservedStock)
-          stockChange = 0;
-          break;
-      }
-
-      const newStock = Math.max(0, product.stock + stockChange);
-      await tx.product.update({
-        where: { id: productId },
-        data: {
-          stock: newStock,
-          reservedStock: type === 'reservation'
-            ? (product.reservedStock || 0) + quantity
-            : type === 'release'
-              ? Math.max(0, (product.reservedStock || 0) - quantity)
-              : product.reservedStock,
-        },
-      });
-
       return movement;
     });
 
     // Create audit log
     await db.auditLog.create({
       data: {
-        userId: await getAuthUserId(request),
+        userId: actorId,
         action: 'CREATE',
         entity: 'InventoryMovement',
         entityId: result.id,
@@ -245,6 +290,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(result), { status: 201 });
   } catch (error) {
+    if (error instanceof Error && error.message === 'STOCK_CONFLICT') {
+      return NextResponse.json(
+        { error: 'Stock changed concurrently — reload and retry' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_INVENTORY_POST]', error);
     return NextResponse.json(
       { error: 'Failed to create inventory movement' },

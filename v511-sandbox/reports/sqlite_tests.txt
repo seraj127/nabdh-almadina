@@ -1,0 +1,47 @@
+PASS [T-SQ-CXL-01] P0-01: مسار سعيد — قلب الحالة ثم عكس كامل للصافي — 
+PASS [T-SQ-CXL-02] P0-01: إلغاء مزدوج → E-CXL-02 — E-CXL-02: حالة الشحنة cancelled لا تسمح بالإلغاء
+PASS [T-SQ-CXL-03] P0-01: إلغاء شحنة مسلَّمة → E-CXL-02 — E-CXL-02: حالة الشحنة delivered لا تسمح بالإلغاء
+PASS [T-SQ-CXL-04] P0-01: شحنة غير موجودة → E-CXL-01 — E-CXL-01: الشحنة 999999 غير موجودة (E-LOCK-404)
+PASS [T-SQ-G-3503] P0-01/E-GUARD-3503: عكس إلغاء قبل قلب الحالة — E-GUARD-3503: قلب حالة الشحنة إلى cancelled يسبق حركات العكس
+PASS [T-SQ-CXL-10] P0-07: نطاق مجمد يحجب الإلغاء → E-CXL-10 — E-CXL-10: الإلغاء محجوب بالتجميد — E-FRZ-03: النطاق movements مجمد — الكتابة مرفوضة (INSER
+PASS [T-SQ-CXL-CR43] P0-01/uq: عكس جزئي ثم إلغاء → E-CXL-09 (دليل CR-43) — E-CXL-09: استنفدت طاقة العكس للسطر 5 — المتبقي 6 (قيد العكس الواحد لكل هدف)
+PASS [T-SQ-CXL-CR43-ATOMIC] P0-01: تدحرج كامل للمعاملة عند فشل الإلغاء — الحالة بعد التدحرج: planned
+PASS [T-SQ-CXL-CR43-LOCKED] P0-01/uq: لا عكس ثانٍ ممكن أصلاً بعد الجزئي (دليل CR-43 الحاسم) — E-LOCK-404: لا حركة تحرير قابلة للعكس للسطر 5
+PASS [T-SQ-G-3501] بوابة 3501: كمية غير موجبة — E-GUARD-3501: كمية الحركة يجب أن تكون موجبة
+PASS [T-SQ-G-3502] بوابة 3502: دور غير معروف — E-GUARD-3502: دور الحركة غير معروف
+PASS [T-SQ-G-3523] بوابة 3523: تحرير بحالة draft — E-GUARD-3523: حركة التحرير تُدرج ملتزمة فقط
+PASS [T-SQ-G-3625] بوابة 3625: عكس بحالة draft — E-GUARD-3625: حركة العكس تُدرج ملتزمة فقط
+PASS [T-SQ-G-3705] بوابة 3705: استهلاك بحالة draft — E-GUARD-3705: حركة الاستهلاك تُدرج ملتزمة فقط
+PASS [T-SQ-G-LOCK404] E-LOCK-404: شحنة غير موجودة للحركة — E-LOCK-404: الشحنة غير موجودة
+PASS [T-SQ-G-3621] سقف القرار E-GUARD-3621 (صافٍ تراكمي) — E-GUARD-3621: تجاوز سقف القرار
+PASS [T-SQ-G-3622] سقف الطلب E-GUARD-3622 — E-GUARD-3622: تجاوز سقف الطلب
+PASS [T-SQ-G-3623] سقف سطر الطلب E-GUARD-3623 — E-GUARD-3623: تجاوز سقف سطر الطلب
+PASS [T-SQ-G-3602] عكس بلا هدف E-GUARD-3602 — E-GUARD-3602: reversal_target_id إلزامي لحركة العكس
+PASS [T-SQ-G-3603] D-RTN-1/3603: هدف العكس ليس تحريراً (دور عكس) — E-GUARD-3603: اتجاه العكس مخالف لـ D-RTN-1
+PASS [T-SQ-G-3624] عكس يتجاوز الصافي المتبقي E-GUARD-3624 — E-GUARD-3624: العكس يتجاوز الصافي المتبقي من الهدف
+PASS [T-SQ-G-3624-OK] عكس ضمن الصافي يُقبل — 
+PASS [T-SQ-G-UQ-REV] uq_mov_reversal_target: ازدواج عكس على نفس الهدف — UNIQUE constraint failed: stock_movements.reversal_target_id
+PASS [T-SQ-DELIVER] P1-08: التسليم ينشئ سلسلة استهلاك بمراجع فريدة — 
+PASS [T-SQ-G-3701] 3701: تسليم مزدوج مرفوض — E-GUARD-3701: حالة الشحنة delivered لا تسمح بالتسليم
+PASS [T-SQ-G-3706] P1-09/3706: تحرير بعد التسليم ممنوع — E-GUARD-3706: تحرير ممنوع — الشحنة ملغاة أو مسلَّمة
+PASS [T-SQ-G-3702] 3702: استهلاك بلا مرجع — E-GUARD-3702: consume_ref إلزامي لحركة الاستهلاك
+PASS [T-SQ-G-3704] 3704: لا تحرير متاح بعد الاستهلاك الكامل عبر السلسلة — E-GUARD-3704: الاستهلاك يتطلب تحريراً ملتزماً في السطر
+PASS [T-SQ-G-3703-PREP] استهلاك يدوي جزئي ضمن الصافي يُقبل — 
+PASS [T-SQ-G-3703] 3703: استهلاك يتجاوز الصافي المتبقي (6 من 10 مستهلكة) — E-GUARD-3703: الاستهلاك يتجاوز الصافي المتبقي
+PASS [T-SQ-UQ-CONSUME] uq_mov_consume_once: تكرار مرجع استهلاك فوق نطاق متبقٍ موجب — UNIQUE constraint failed: stock_movements.consume_ref
+PASS [T-SQ-G-3707] 3707: استهلاك على شحنة غير مسلَّمة — E-GUARD-3707: الاستهلاك يتطلب شحنة مسلَّمة
+PASS [T-SQ-FRZ-COUNT] P0-07: عدد مشغلات التجميد = 30 — العدد 30
+PASS [T-SQ-FRZ-03] E-FRZ-03: كتابة على نطاق مجمد — E-FRZ-03: النطاق catalog مجمد — الكتابة مرفوضة (INSERT)
+PASS [T-SQ-FRZ-02] E-FRZ-02: نطاق غير معرف (ترتيب NULL قبل المقارنة) — E-FRZ-02: النطاق warehouses غير معرف في integrity_freeze_scopes — البوابة مغلقة دوماً (INS
+PASS [T-SQ-FRZ-01] E-FRZ-01: نطاق NULL يغلق البوابة دوماً — E-FRZ-01: نطاق التجميد NULL — البوابة مغلقة دوماً (INSERT)
+PASS [T-SQ-G-3543] P1-03/3543: committed_by محصّن على الملتزمة — E-GUARD-3543: الخاصية الملتزمة committed_by محصّنة
+PASS [T-SQ-G-3530-STATE] P1-03/3530: قلب حالة الملتزمة ممنوع — E-GUARD-3530: الحركة الملتزمة غير قابلة للتعديل
+PASS [T-SQ-RIMM-01] P1-01/E-RIMM-01: code الشحنة محصّن — E-RIMM-01: العمود shipments.code محصّن
+PASS [T-SQ-MOVIMM-02] P1-03/E-MOV-IMM-02: حذف حركة ملتزمة — E-MOV-IMM-02: حذف حركة ملتزمة ممنوع
+PASS [T-SQ-RIMM-02] P1-01/E-RIMM-02: حذف جدول يحمل أعمدة محصّنة — E-RIMM-02: حذف ممنوع — shipments يحمل أعمدة محصّنة
+PASS [T-SQ-AUD-COUNT] P1-10: عدد مشغلات التدقيق = 30 — العدد 30
+PASS [T-SQ-AUD-ROWS] P1-10: عمليات الكتابة الموثقة > 0 — الصفوف 117
+PASS [T-SQ-ORPHAN-DETECT] P1-10: v_sqlite_orphan_writes يكشف الكتابة اليتيمة — المكتشفة 1
+PASS [T-SQ-ORPHAN-CLEAR] P1-10: الشريك داخل النافذة يزيل صف اليتيم — المتبقية 0
+PASS [T-SQ-CORR-10X] P1-04: كشف العشرة أضعاف (نص موحد للمحركين) — [{"group_code":"cg-child-up","tenfold_signature":"TENFOLD_UP"},{"group_code":"cg-child-down","tenfold_signature":"TENFOLD_DOWN"}]
+TOTAL: 46 PASS / 0 FAIL

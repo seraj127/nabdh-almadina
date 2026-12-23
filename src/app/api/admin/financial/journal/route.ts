@@ -1,9 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
+
+/**
+ * L-03 guard: the status checks below are UX-level; the authoritative guard
+ * against concurrent posting/voiding is the CAS `updateMany` (WHERE status =
+ * expected) inside the transaction. The loser gets 409 and NO balance effect.
+ */
+class JournalConcurrentUpdateError extends Error {
+  constructor() {
+    super('Journal entry status was changed by a concurrent request');
+    this.name = 'JournalConcurrentUpdateError';
+  }
+}
 
 /**
  * Auto-generate entry number in format: JE-YYYYMMDD-XXXX
@@ -231,7 +243,8 @@ export async function POST(request: NextRequest) {
     const entryNumber = await generateEntryNumber();
 
     // Get admin user ID from header if available
-    const createdBy = request.headers.get('x-user-id') || null;
+    // SEC-05: هوية المنشئ من الجلسة الموثّقة فقط — لا ترويسات موثوقة من العميل.
+    const createdBy = (await getSessionUser(request))?.userId ?? null;
 
     // Create the journal entry with all lines in a transaction
     const entry = await db.journalEntry.create({
@@ -376,10 +389,19 @@ export async function PATCH(request: NextRequest) {
     if (updateData.status === 'posted') {
       // Use a Prisma transaction to ensure atomicity
       const result = await db.$transaction(async (tx) => {
-        // Update the journal entry
-        const entry = await tx.journalEntry.update({
-          where: { id },
+        // L-03 CAS: only a DRAFT may be posted. A concurrent request that
+        // already posted this entry sees count=0 → the whole transaction
+        // aborts and the balance effect is applied EXACTLY ONCE.
+        const cas = await tx.journalEntry.updateMany({
+          where: { id, status: 'draft' },
           data: updateData,
+        });
+        if (cas.count !== 1) {
+          throw new JournalConcurrentUpdateError();
+        }
+
+        const entry = await tx.journalEntry.findUniqueOrThrow({
+          where: { id },
           include: {
             lines: {
               include: {
@@ -400,12 +422,8 @@ export async function PATCH(request: NextRequest) {
         // Update each account's balance
         // Debit increases asset/expense accounts, decreases liability/equity/revenue
         // Credit decreases asset/expense accounts, increases liability/equity/revenue
-        for (const line of existing.lines) {
-          const account = await tx.ledgerAccount.findUnique({
-            where: { id: line.accountId },
-          });
-
-          if (!account) continue;
+        for (const line of entry.lines) {
+          const account = line.account;
 
           const debitAmount = Number(line.debit);
           const creditAmount = Number(line.credit);
@@ -430,7 +448,8 @@ export async function PATCH(request: NextRequest) {
       });
 
       // Create AuditLog entry
-      const userId = request.headers.get('x-user-id');
+      // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+      const userId = (await getSessionUser(request))?.userId ?? null;
       await db.auditLog.create({
         data: {
           userId,
@@ -447,10 +466,18 @@ export async function PATCH(request: NextRequest) {
     // If status is changing to "voided", reverse the ledger account balances
     if (updateData.status === 'voided') {
       const result = await db.$transaction(async (tx) => {
-        // Update the journal entry
-        const entry = await tx.journalEntry.update({
-          where: { id },
+        // L-04/L-03 CAS: only a POSTED entry may be voided — a second void
+        // (or a concurrent one) sees count=0 → 409, reversal applied ONCE.
+        const cas = await tx.journalEntry.updateMany({
+          where: { id, status: 'posted' },
           data: updateData,
+        });
+        if (cas.count !== 1) {
+          throw new JournalConcurrentUpdateError();
+        }
+
+        const entry = await tx.journalEntry.findUniqueOrThrow({
+          where: { id },
           include: {
             lines: {
               include: {
@@ -469,12 +496,8 @@ export async function PATCH(request: NextRequest) {
         });
 
         // Reverse each account's balance (opposite of posting)
-        for (const line of existing.lines) {
-          const account = await tx.ledgerAccount.findUnique({
-            where: { id: line.accountId },
-          });
-
-          if (!account) continue;
+        for (const line of entry.lines) {
+          const account = line.account;
 
           const debitAmount = Number(line.debit);
           const creditAmount = Number(line.credit);
@@ -497,7 +520,8 @@ export async function PATCH(request: NextRequest) {
       });
 
       // Create AuditLog entry
-      const userId = request.headers.get('x-user-id');
+      // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+      const userId = (await getSessionUser(request))?.userId ?? null;
       await db.auditLog.create({
         data: {
           userId,
@@ -540,7 +564,8 @@ export async function PATCH(request: NextRequest) {
     });
 
     // Create AuditLog entry
-    const userId = request.headers.get('x-user-id');
+    // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+    const userId = (await getSessionUser(request))?.userId ?? null;
     const changedFields = Object.keys(updateData).join(', ');
     await db.auditLog.create({
       data: {
@@ -554,6 +579,12 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(entry));
   } catch (error) {
+    if (error instanceof JournalConcurrentUpdateError) {
+      return NextResponse.json(
+        { error: 'Journal entry was already updated by a concurrent request — balance effect applied exactly once' },
+        { status: 409 }
+      );
+    }
     console.error('[ADMIN_JOURNAL_PATCH]', error);
     return NextResponse.json(
       { error: 'Failed to update journal entry' },
@@ -602,7 +633,8 @@ export async function DELETE(request: NextRequest) {
     // Delete entry (lines will cascade)
     await db.journalEntry.delete({ where: { id } });
 
-    const userId = request.headers.get('x-user-id');
+    // SEC-05: هوية التدقيق من الجلسة الموثّقة فقط.
+    const userId = (await getSessionUser(request))?.userId ?? null;
     await db.auditLog.create({
       data: {
         userId,

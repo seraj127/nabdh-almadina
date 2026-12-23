@@ -1,0 +1,1 @@
+{"checkedAt":"2026-12-20T18:14:01.475Z","checkedOrders":0,"findings":[{"severity":"warning","code":"REC-09","detail":"حالة القاعدة فارغة (الجداول المرجعية صفرية) — users=0 products=0 orders=0 (إنشاء حديث)"}],"totals":{"ordersWithPaidPayments":0,"refundsLedgerTotal":0,"walletLedgerRefundsTotal":0,"codCollectedShipments":0,"codCollectedAmount":0,"stalePendingPayments":0}}

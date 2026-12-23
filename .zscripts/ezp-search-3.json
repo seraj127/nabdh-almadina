@@ -1,0 +1,56 @@
+[
+  {
+    "url": "https://wordpress.org/plugins/ezone-pay",
+    "name": "Ezone Pay – WordPress plugin",
+    "snippet": "To get a development API key, register or log in at https://demo.ezonepay.ly/ , then go to الإعدادات > مفاتيح API. ... The selected API key must have permission ...",
+    "host_name": "wordpress.org",
+    "rank": 0,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://docs.dojo.tech/development-resources/api-keys",
+    "name": "API keys | Dojo Developer Docs",
+    "snippet": "Learn how to manage your API keys. The Dojo API uses Basic HTTP authentication. To authenticate requests you'll need to provide your API key.",
+    "host_name": "docs.dojo.tech",
+    "rank": 1,
+    "date": "Nov 30, 2026",
+    "favicon": ""
+  },
+  {
+    "url": "https://developers.xe.com/docs/payments-api/sandbox",
+    "name": "Sandbox overview | Xe Payments API",
+    "snippet": "Request Xe Payments API sandbox access, generate test API keys, make your first authenticated call and see what you can test.",
+    "host_name": "developers.xe.com",
+    "rank": 2,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESZwHEIkXX0_0c53PemSG-kKCNdiyDetgtTIe10A_y-PFuCjRGsKvB6cMAK39uXxEhRv3_DVxAGZm3Z-hg330BcMQkf6VfPX5VXxpfYF75f3bbQABV4iwOCfxyWfdXDOpBqVpY6mCzD2g&gsessionid=j_v6n0KhknFPdodcZbErcrwykl5PwfqYfxyhoSsQPbS0OG6_d0CJZw",
+    "name": "Dev Lab - EpicPay Gateway Developer Portal",
+    "snippet": "To generate an API Key for a Sandbox Terminal, go to the EpicPay Gateway Sandbox Virtual Terminal and log in using your Sandbox User Account credentials (which ...",
+    "host_name": "www.google.com",
+    "rank": 3,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESnwEBxCJF16UCOnKzXYAU21nEmXhWsLq3a59iXs3n-tEBFMxB8IF0mx0dpPv4XoT_Y3LnGjjAmxWUIP8PIHs2JSrrZRehpDUEpnLtp7DTx1HxTtZROvvmWy6_sNfwgqkbkG7oIvCfpG86IcBKyQjihv_iSAhgWP6fuQpPya5jKpjJXQ80oDDysR0vNosubea3cnh7wGZtmOdVPmy01JjrF48&gsessionid=j_v6n0KhknFPdodcZbErcrwykl5PwfqYfxyhoSsQPbS0OG6_d0CJZw",
+    "name": "Developer Console Guide | IXOPAY Modules Docs",
+    "snippet": "The test-vector generator behind the sandbox scenarios always requires the PIN or the gateway API key, because it produces signed payloads.",
+    "host_name": "www.google.com",
+    "rank": 4,
+    "date": "Dec 2, 2026",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAEShwEBxCJF10Ns2ttbBt4q8UNVM__lvU-_AhnHlRD4pPNkzpYwh1xpOykr_ks2LGeZdWcnt4fTrsm_2XlBbCg8xBLuGOrzTZUt7g5UJSSdJ0d5IE4vYTo5QY9CoFr3LVabjvd6CQYGC39sYMA37XAX4mUvSDw0Y4yAIi0jsS1Sz8GNGzHvRkj_jYs&gsessionid=j_v6n0KhknFPdodcZbErcrwykl5PwfqYfxyhoSsQPbS0OG6_d0CJZw",
+    "name": "API Keys",
+    "snippet": "Watch this video to see how to generate API keys in the Live mode. ... Select the mode (Test or Live) for which you want to generate the API key.",
+    "host_name": "www.google.com",
+    "rank": 5,
+    "date": "Dec 4, 2026",
+    "favicon": ""
+  }
+]

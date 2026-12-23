@@ -1,0 +1,1983 @@
+     1→import { db } from '../src/lib/db'
+     2→import bcrypt from 'bcryptjs'
+     3→
+     4→async function main() {
+     5→  console.log('🗑️  Cleaning existing data...')
+     6→
+     7→  // Delete in order to respect foreign keys
+     8→  await db.notification.deleteMany()
+     9→  await db.auditLog.deleteMany()
+    10→  await db.orderStatusLog.deleteMany()
+    11→  await db.orderItem.deleteMany()
+    12→  await db.order.deleteMany()
+    13→  await db.cartItem.deleteMany()
+    14→  await db.favoriteItem.deleteMany()
+    15→  await db.review.deleteMany()
+    16→  await db.inventoryMovement.deleteMany()
+    17→  await db.loyaltyTransaction.deleteMany()
+    18→  await db.walletTransaction.deleteMany()
+    19→  await db.address.deleteMany()
+    20→  await db.oTPVerification.deleteMany()
+    21→  await db.vendorPayout.deleteMany()
+    22→  await db.product.deleteMany()
+    23→  await db.category.deleteMany()
+    24→  await db.vendor.deleteMany()
+    25→  await db.featureFlag.deleteMany()
+    26→  await db.journalEntryLine.deleteMany()
+    27→  await db.journalEntry.deleteMany()
+    28→  await db.ledgerAccount.deleteMany()
+    29→  await db.coupon.deleteMany()
+    30→  await db.deliveryZone.deleteMany()
+    31→  await db.user.deleteMany()
+    32→
+    33→  console.log('✅ Database cleaned')
+    34→
+    35→  // ─── Categories ─────────────────────────────────────────────
+    36→  console.log('📂 Creating categories...')
+    37→
+    38→  const categories = await Promise.all([
+    39→    db.category.create({
+    40→      data: {
+    41→        nameAr: 'أواني الطبخ',
+    42→        nameEn: 'Cookware',
+    43→        slug: 'cookware',
+    44→        description: 'مجموعة متنوعة من أواني الطبخ عالية الجودة',
+    45→        icon: '🍳',
+    46→        image: '/products/cookware.png',
+    47→        sortOrder: 1,
+    48→        phase: 'ACTIVE_MVP',
+    49→        isActive: true,
+    50→      },
+    51→    }),
+    52→    db.category.create({
+    53→      data: {
+    54→        nameAr: 'أدوات المطبخ',
+    55→        nameEn: 'Kitchen Tools',
+    56→        slug: 'kitchen-tools',
+    57→        description: 'أدوات مطبخية عملية ومتينة للاستخدام اليومي',
+    58→        icon: '🥄',
+    59→        image: '/products/kitchen-tools.png',
+    60→        sortOrder: 2,
+    61→        phase: 'ACTIVE_MVP',
+    62→        isActive: true,
+    63→      },
+    64→    }),
+    65→    db.category.create({
+    66→      data: {
+    67→        nameAr: 'أدوات التقديم',
+    68→        nameEn: 'Serving Ware',
+    69→        slug: 'serving-ware',
+    70→        description: 'أدوات تقديم أنيقة لكل مناسبة',
+    71→        icon: '🍽️',
+    72→        image: '/products/serving-ware.png',
+    73→        sortOrder: 3,
+    74→        phase: 'ACTIVE_MVP',
+    75→        isActive: true,
+    76→      },
+    77→    }),
+    78→    db.category.create({
+    79→      data: {
+    80→        nameAr: 'أكواب وأباريق',
+    81→        nameEn: 'Cups & Pitchers',
+    82→        slug: 'cups-pitchers',
+    83→        description: 'أكواب وأباريق بتصاميم عصرية وكلاسيكية',
+    84→        icon: '🥤',
+    85→        image: '/products/cups-pitchers.png',
+    86→        sortOrder: 4,
+    87→        phase: 'ACTIVE_MVP',
+    88→        isActive: true,
+    89→      },
+    90→    }),
+    91→    db.category.create({
+    92→      data: {
+    93→        nameAr: 'أدوات التحضير',
+    94→        nameEn: 'Preparation Tools',
+    95→        slug: 'preparation-tools',
+    96→        description: 'أدوات تحضير الطعام المثالية لكل طباخ',
+    97→        icon: '🔪',
+    98→        image: '/products/preparation-tools.png',
+    99→        sortOrder: 5,
+   100→        phase: 'ACTIVE_MVP',
+   101→        isActive: true,
+   102→      },
+   103→    }),
+   104→    db.category.create({
+   105→      data: {
+   106→        nameAr: 'تخزين الطعام',
+   107→        nameEn: 'Food Storage',
+   108→        slug: 'food-storage',
+   109→        description: 'حلول تخزين الطعام المحكمة الإغلاق',
+   110→        icon: '🫙',
+   111→        image: '/products/food-storage.png',
+   112→        sortOrder: 6,
+   113→        phase: 'ACTIVE_MVP',
+   114→        isActive: true,
+   115→      },
+   116→    }),
+   117→    db.category.create({
+   118→      data: {
+   119→        nameAr: 'ملابس رجالية',
+   120→        nameEn: "Men's Fashion",
+   121→        slug: 'fashion-men',
+   122→        description: 'أحدث صيحات الموضة الرجالية بأسعار منافسة',
+   123→        icon: '👔',
+   124→        image: '/products/fashion-men.png',
+   125→        sortOrder: 7,
+   126→        phase: 'PHASE_2',
+   127→        isActive: true,
+   128→      },
+   129→    }),
+   130→    db.category.create({
+   131→      data: {
+   132→        nameAr: 'ملابس نسائية',
+   133→        nameEn: "Women's Fashion",
+   134→        slug: 'fashion-women',
+   135→        description: 'تشكيلة واسعة من الملابس النسائية الأنيقة',
+   136→        icon: '👗',
+   137→        image: '/products/fashion-women.png',
+   138→        sortOrder: 8,
+   139→        phase: 'PHASE_2',
+   140→        isActive: true,
+   141→      },
+   142→    }),
+   143→    db.category.create({
+   144→      data: {
+   145→        nameAr: 'ملابس أطفال ومواليد',
+   146→        nameEn: 'Kids & Baby Fashion',
+   147→        slug: 'fashion-kids',
+   148→        description: 'ملابس أطفال ومواليد مريحة وعصرية',
+   149→        icon: '👶',
+   150→        image: '/products/fashion-kids.png',
+   151→        sortOrder: 9,
+   152→        phase: 'PHASE_2',
+   153→        isActive: true,
+   154→      },
+   155→    }),
+   156→    db.category.create({
+   157→      data: {
+   158→        nameAr: 'أحذية رجالية',
+   159→        nameEn: "Men's Footwear",
+   160→        slug: 'footwear-men',
+   161→        description: 'أحذية رجالية رسمية وكاجوال بجودة عالية',
+   162→        icon: '👞',
+   163→        image: '/products/footwear-men.png',
+   164→        sortOrder: 10,
+   165→        phase: 'PHASE_2',
+   166→        isActive: true,
+   167→      },
+   168→    }),
+   169→    db.category.create({
+   170→      data: {
+   171→        nameAr: 'أحذية نسائية',
+   172→        nameEn: "Women's Footwear",
+   173→        slug: 'footwear-women',
+   174→        description: 'أحذية نسائية أنيقة ومريحة لكل مناسبة',
+   175→        icon: '👠',
+   176→        image: '/products/footwear-women.png',
+   177→        sortOrder: 11,
+   178→        phase: 'PHASE_2',
+   179→        isActive: true,
+   180→      },
+   181→    }),
+   182→    db.category.create({
+   183→      data: {
+   184→        nameAr: 'أحذية أطفال',
+   185→        nameEn: 'Kids Footwear',
+   186→        slug: 'footwear-kids',
+   187→        description: 'أحذية أطفال متينة ومريحة لجميع الأعمار',
+   188→        icon: '🧒',
+   189→        image: '/products/footwear-kids.png',
+   190→        sortOrder: 12,
+   191→        phase: 'PHASE_2',
+   192→        isActive: true,
+   193→      },
+   194→    }),
+   195→    db.category.create({
+   196→      data: {
+   197→        nameAr: 'العطور والبخور',
+   198→        nameEn: 'Perfumes & Oud',
+   199→        slug: 'perfumes-oud',
+   200→        description: 'أفخر العطور والبخور الشرقي الأصيل',
+   201→        icon: '🪔',
+   202→        image: '/products/perfumes-oud.png',
+   203→        sortOrder: 13,
+   204→        phase: 'PHASE_2',
+   205→        isActive: true,
+   206→      },
+   207→    }),
+   208→    db.category.create({
+   209→      data: {
+   210→        nameAr: 'الإكسسوارات والساعات',
+   211→        nameEn: 'Accessories & Watches',
+   212→        slug: 'accessories',
+   213→        description: 'إكسسوارات وساعات فاخرة بتصاميم مميزة',
+   214→        icon: '⌚',
+   215→        image: '/products/accessories.png',
+   216→        sortOrder: 14,
+   217→        phase: 'PHASE_2',
+   218→        isActive: true,
+   219→      },
+   220→    }),
+   221→    db.category.create({
+   222→      data: {
+   223→        nameAr: 'مستلزمات الأم والطفل',
+   224→        nameEn: 'Mother & Baby',
+   225→        slug: 'mother-baby',
+   226→        description: 'كل ما تحتاجه الأم والطفل من مستلزمات آمنة',
+   227→        icon: '🍼',
+   228→        image: '/products/mother-baby.png',
+   229→        sortOrder: 15,
+   230→        phase: 'PHASE_3',
+   231→        isActive: true,
+   232→      },
+   233→    }),
+   234→    db.category.create({
+   235→      data: {
+   236→        nameAr: 'العناية بالبيت',
+   237→        nameEn: 'Home Care',
+   238→        slug: 'home-care',
+   239→        description: 'منتجات تنظيف وعناية بالمنزل فعالة وآمنة',
+   240→        icon: '🧹',
+   241→        image: '/products/home-care.png',
+   242→        sortOrder: 16,
+   243→        phase: 'PHASE_3',
+   244→        isActive: true,
+   245→      },
+   246→    }),
+   247→    db.category.create({
+   248→      data: {
+   249→        nameAr: 'الأدوات الكهربائية',
+   250→        nameEn: 'Electrical Appliances',
+   251→        slug: 'electrical-appliances',
+   252→        description: 'أدوات كهربائية منزلية موثوقة واقتصادية',
+   253→        icon: '⚡',
+   254→        image: '/products/electrical-appliances.png',
+   255→        sortOrder: 17,
+   256→        phase: 'PHASE_3',
+   257→        isActive: true,
+   258→      },
+   259→    }),
+   260→    db.category.create({
+   261→      data: {
+   262→        nameAr: 'الإلكترونيات',
+   263→        nameEn: 'Electronics',
+   264→        slug: 'electronics',
+   265→        description: 'أحدث الأجهزة الإلكترونية والتقنية',
+   266→        icon: '📱',
+   267→        image: '/products/electronics.png',
+   268→        sortOrder: 18,
+   269→        phase: 'PHASE_3',
+   270→        isActive: true,
+   271→      },
+   272→    }),
+   273→    db.category.create({
+   274→      data: {
+   275→        nameAr: 'ألعاب أطفال',
+   276→        nameEn: "Children's Toys",
+   277→        slug: 'children-toys',
+   278→        description: 'ألعاب تعليمية وترفيهية آمنة للأطفال بجميع الأعمار',
+   279→        icon: '🧸',
+   280→        image: '/products/children-toys.png',
+   281→        sortOrder: 19,
+   282→        phase: 'PHASE_4',
+   283→        isActive: true,
+   284→      },
+   285→    }),
+   286→    db.category.create({
+   287→      data: {
+   288→        nameAr: 'مستلزمات الحيوانات',
+   289→        nameEn: 'Pet Supplies',
+   290→        slug: 'pet-supplies',
+   291→        description: 'كل ما تحتاجه حيوانك الأليف من طعام ومستلزمات وعناية',
+   292→        icon: '🐾',
+   293→        image: '/products/pet-supplies.png',
+   294→        sortOrder: 20,
+   295→        phase: 'PHASE_4',
+   296→        isActive: true,
+   297→      },
+   298→    }),
+   299→    db.category.create({
+   300→      data: {
+   301→        nameAr: 'نباتات الزينة',
+   302→        nameEn: 'Ornamental Plants',
+   303→        slug: 'ornamental-plants',
+   304→        description: 'نباتات زينة داخلية وخارجية لتنسيق وتجميل منزلك',
+   305→        icon: '🌿',
+   306→        image: '/products/ornamental-plants.png',
+   307→        sortOrder: 21,
+   308→        phase: 'PHASE_4',
+   309→        isActive: true,
+   310→      },
+   311→    }),
+   312→    db.category.create({
+   313→      data: {
+   314→        nameAr: 'التحف والهدايا',
+   315→        nameEn: 'Antiques & Gifts',
+   316→        slug: 'gifts-antiques',
+   317→        description: 'تحف شرقية أصيلة وهدايا فاخرة لكل المناسبات',
+   318→        icon: '🎁',
+   319→        image: '/products/gifts-antiques.png',
+   320→        sortOrder: 22,
+   321→        phase: 'PHASE_4',
+   322→        isActive: true,
+   323→      },
+   324→    }),
+   325→    db.category.create({
+   326→      data: {
+   327→        nameAr: 'الجداريات',
+   328→        nameEn: 'Wall Art & Decor',
+   329→        slug: 'wall-art',
+   330→        description: 'لوحات جدارية وديكور حائط فني لتزيين مساحتك',
+   331→        icon: '🖼️',
+   332→        image: '/products/wall-art.png',
+   333→        sortOrder: 23,
+   334→        phase: 'PHASE_4',
+   335→        isActive: true,
+   336→      },
+   337→    }),
+   338→  ])
+   339→
+   340→  console.log(`✅ ${categories.length} categories created`)
+   341→
+   342→  // ─── Products ───────────────────────────────────────────────
+   343→  console.log('📦 Creating products...')
+   344→
+   345→  const [cookware, kitchenTools, servingWare, cupsPitchers, preparationTools, foodStorage, fashionMen, fashionWomen, fashionKids, footwearMen, footwearWomen, footwearKids, perfumesOud, accessoriesCat, motherBaby, homeCare, electricalAppliances, electronics, childrenToys, petSupplies, ornamentalPlants, giftsAntiques, wallArt] = categories
+   346→
+   347→  // Helper to build product data
+   348→  const product = (
+   349→    category: { id: string },
+   350→    sku: string,
+   351→    nameAr: string,
+   352→    nameEn: string,
+   353→    descriptionAr: string,
+   354→    descriptionEn: string,
+   355→    price: number,
+   356→    comparePrice: number | null,
+   357→    stock: number,
+   358→    badges: string[],
+   359→    rating: number,
+   360→    isFeatured: boolean,
+   361→    imageSlug: string,
+   362→  ) => ({
+   363→    categoryId: category.id,
+   364→    sku,
+   365→    nameAr,
+   366→    nameEn,
+   367→    descriptionAr,
+   368→    descriptionEn,
+   369→    price,
+   370→    comparePrice,
+   371→    mainImage: `/products/${imageSlug}.png`,
+   372→    images: JSON.stringify([
+   373→      `/products/${imageSlug}.png`,
+   374→    ]),
+   375→    stock,
+   376→    badges: badges.length > 0 ? JSON.stringify(badges) : null,
+   377→    rating,
+   378→    reviewCount: Math.floor(Math.random() * 50) + 1,
+   379→    isActive: true,
+   380→    isFeatured,
+   381→  })
+   382→
+   383→  // Cookware products (7)
+   384→  const cookwareProducts = [
+   385→    product(cookware, 'NBD-COOK-001', 'قدر ستانلس ستيل 5 لتر', 'Stainless Steel Pot 5L',
+   386→      'قدر ستانلس ستيل عالي الجودة بسعة 5 لتر مع مقبض مريح', 'High-quality stainless steel pot with 5L capacity and comfortable handle',
+   387→      120, 150, 45, ['bestseller'], 4.7, true, 'stainless-steel-pot-5l'),
+   388→    product(cookware, 'NBD-COOK-002', 'طقم أواني طبخ 7 قطع', '7-Piece Cookware Set',
+   389→      'طقم أواني طبخ كامل من 7 قطع بطبقة غير لاصقة', 'Complete 7-piece non-stick cookware set',
+   390→      350, 420, 20, ['sale'], 4.5, true, '7-piece-cookware-set'),
+   391→    product(cookware, 'NBD-COOK-003', 'مقلاة تيفال 28 سم', 'Tefal Frying Pan 28cm',
+   392→      'مقلاة تيفال بطبقة غير لاصقة وقطر 28 سم', 'Non-stick Tefal frying pan, 28cm diameter',
+   393→      85, 110, 60, ['bestseller'], 4.8, false, 'tefal-frying-pan-28cm'),
+   394→    product(cookware, 'NBD-COOK-004', 'قدر ضغط 6 لتر', 'Pressure Cooker 6L',
+   395→      'قدر ضغط ستانلس ستيل بسعة 6 لتر مع صمام أمان', 'Stainless steel pressure cooker, 6L capacity with safety valve',
+   396→      195, null, 30, [], 4.3, false, 'pressure-cooker-6l'),
+   397→    product(cookware, 'NBD-COOK-005', 'قدر نحاسي تقليدي 3 لتر', 'Traditional Copper Pot 3L',
+   398→      'قدر نحاسي ليبي تقليدي مصنوع يدوياً بسعة 3 لتر', 'Handcrafted traditional Libyan copper pot, 3L capacity',
+   399→      280, 320, 15, ['new'], 4.9, true, 'traditional-copper-pot-3l'),
+   400→    product(cookware, 'NBD-COOK-006', 'مقلاة غويطات 24 سم', 'Deep Frying Pan 24cm',
+   401→      'مقلاة غويطات مع غطاء زجاجي بقطر 24 سم', 'Deep frying pan with glass lid, 24cm diameter',
+   402→      95, 115, 40, [], 4.4, false, 'deep-frying-pan-24cm'),
+   403→    product(cookware, 'NBD-COOK-007', 'حلة أرز كبيرة 10 لتر', 'Large Rice Pot 10L',
+   404→      'حلة أرز ستانلس ستيل بسعة 10 لتر مثالية للمناسبات', 'Large stainless steel rice pot, 10L capacity, ideal for gatherings',
+   405→      165, 190, 25, [], 4.2, false, 'large-rice-pot-10l'),
+   406→  ]
+   407→
+   408→  // Kitchen Tools products (7)
+   409→  const kitchenToolsProducts = [
+   410→    product(kitchenTools, 'NBD-KT-001', 'طقم ملاعق طبخ 6 قطع', '6-Piece Cooking Spoon Set',
+   411→      'طقم ملاعق طبخ من الخشب الطبيعي 6 قطع', 'Natural wood cooking spoon set, 6 pieces',
+   412→      45, 55, 80, ['bestseller'], 4.6, false, 'cooking-spoon-set-6pc'),
+   413→    product(kitchenTools, 'NBD-KT-002', 'مصفاة مطبخ ستانلس ستيل', 'Stainless Steel Colander',
+   414→      'مصفاة مطبخ ستانلس ستيل متينة بفتحات دقيقة', 'Durable stainless steel colander with fine holes',
+   415→      35, null, 70, [], 4.3, false, 'stainless-steel-colander'),
+   416→    product(kitchenTools, 'NBD-KT-003', 'خلاط يدوي كهربائي', 'Electric Hand Mixer',
+   417→      'خلاط يدوي كهربائي بسرعات متعددة وملحقات متعددة', 'Electric hand mixer with multiple speeds and attachments',
+   418→      145, 175, 35, ['new'], 4.5, true, 'electric-hand-mixer'),
+   419→    product(kitchenTools, 'NBD-KT-004', 'مبشرة جبن متعددة الاستخدام', 'Multi-Purpose Grater',
+   420→      'مبشرة جبن بأربعة أسطح مختلفة للبشر وال تقطيع', 'Four-sided multi-purpose grater for shredding and slicing',
+   421→      28, null, 90, [], 4.1, false, 'multi-purpose-grater'),
+   422→    product(kitchenTools, 'NBD-KT-005', 'طقم سكاكين مطبخ 5 قطع', '5-Piece Kitchen Knife Set',
+   423→      'طقم سكاكين مطبخ ستانلس ستيل مع حامل خشبي', 'Stainless steel kitchen knife set with wooden block',
+   424→      195, 240, 25, ['sale'], 4.7, true, 'kitchen-knife-set-5pc'),
+   425→    product(kitchenTools, 'NBD-KT-006', 'ملعقة خشبية طويلة', 'Long Wooden Spatula',
+   426→      'ملعقة خشبية طويلة مثالية للتحريك والطبخ', 'Long wooden spatula ideal for stirring and cooking',
+   427→      15, null, 100, [], 4.0, false, 'long-wooden-spatula'),
+   428→    product(kitchenTools, 'NBD-KT-007', 'مقياس كوب جاف وسائل', 'Dry & Liquid Measuring Cup Set',
+   429→      'طقم أكواب قياس للسوائل والمكونات الجافة', 'Measuring cup set for liquids and dry ingredients',
+   430→      38, 45, 65, [], 4.4, false, 'measuring-cup-set'),
+   431→  ]
+   432→
+   433→  // Serving Ware products (7)
+   434→  const servingWareProducts = [
+   435→    product(servingWare, 'NBD-SW-001', 'صينية تقديم دائرية كبيرة', 'Large Round Serving Tray',
+   436→      'صينية تقديم دائرية أنيقة من الستانلس ستيل', 'Elegant round stainless steel serving tray',
+   437→      75, 90, 40, ['bestseller'], 4.5, false, 'round-serving-tray-lg'),
+   438→    product(servingWare, 'NBD-SW-002', 'طقم صحون تقديم 3 قطع', '3-Piece Serving Bowl Set',
+   439→      'طقم صحون تقديم بورسلين بتصاميم شرقية', '3-piece porcelain serving bowl set with oriental designs',
+   440→      110, 135, 30, ['new'], 4.6, true, 'serving-bowl-set-3pc'),
+   441→    product(servingWare, 'NBD-SW-003', 'طبق كسكس كبير', 'Large Couscous Plate',
+   442→      'طبق كسكس فخاري كبير تقليدي', 'Traditional large ceramic couscous plate',
+   443→      65, null, 35, [], 4.3, false, 'large-couscous-plate'),
+   444→    product(servingWare, 'NBD-SW-004', 'صينية تقديم مستطيلة مزخرفة', 'Decorated Rectangular Serving Tray',
+   445→      'صينية تقديم مستطيلة مزخرفة بالنقوش العربية', 'Rectangular serving tray decorated with Arabic patterns',
+   446→      95, 120, 20, [], 4.8, true, 'decorated-rectangular-tray'),
+   447→    product(servingWare, 'NBD-SW-005', 'طقم أطباق سفرة 12 قطعة', '12-Piece Dinner Plate Set',
+   448→      'طقم أطباق سفرة من البورسلين 12 قطعة', '12-piece porcelain dinner plate set',
+   449→      220, 270, 15, ['sale'], 4.4, false, 'dinner-plate-set-12pc'),
+   450→    product(servingWare, 'NBD-SW-006', 'زبدية تقديم خزفية', 'Ceramic Serving Bowl',
+   451→      'زبدية تقديم خزفية يدوية الصنع بألوان طبيعية', 'Handcrafted ceramic serving bowl with natural colors',
+   452→      55, null, 50, [], 4.2, false, 'ceramic-serving-bowl'),
+   453→    product(servingWare, 'NBD-SW-007', 'غطاء طعام مزخرف', 'Decorated Food Cover',
+   454→      'غطاء طعام معدني مزخرف للحفاظ على الطعام دافئاً', 'Decorated metal food cover to keep food warm',
+   455→      45, 55, 45, [], 4.1, false, 'decorated-food-cover'),
+   456→  ]
+   457→
+   458→  // Cups & Pitchers products (7)
+   459→  const cupsPitchersProducts = [
+   460→    product(cupsPitchers, 'NBD-CP-001', 'إبريق شاي زجاج مع منخل', 'Glass Teapot with Infuser',
+   461→      'إبريق شاي زجاجي مقاوم للحرارة مع منخل مدمج', 'Heat-resistant glass teapot with built-in infuser',
+   462→      85, 100, 35, ['bestseller'], 4.7, true, 'glass-teapot-infuser'),
+   463→    product(cupsPitchers, 'NBD-CP-002', 'طقم أكواب شاي زجاجية 6 قطع', '6-Piece Glass Tea Cup Set',
+   464→      'طقم أكواب شاي زجاجية مقاومة للحرارة', 'Heat-resistant glass tea cup set, 6 pieces',
+   465→      55, 65, 55, [], 4.4, false, 'glass-tea-cup-set-6pc'),
+   466→    product(cupsPitchers, 'NBD-CP-003', 'إبريق ماء نحاسي تقليدي', 'Traditional Copper Water Pitcher',
+   467→      'إبريق ماء نحاسي تقليدي مصنوع يدوياً', 'Handcrafted traditional copper water pitcher',
+   468→      180, 220, 10, ['new'], 4.9, true, 'traditional-copper-pitcher'),
+   469→    product(cupsPitchers, 'NBD-CP-004', 'كوب قهوة عربية فاخر', 'Premium Arabic Coffee Cup',
+   470→      'كوب قهوة عربية بورسلين مطلي بالذهب', 'Gold-trimmed porcelain Arabic coffee cup',
+   471→      25, null, 80, [], 4.3, false, 'premium-arabic-coffee-cup'),
+   472→    product(cupsPitchers, 'NBD-CP-005', 'طقم دلة قهوة عربية', 'Arabic Coffee Dallah Set',
+   473→      'طقم دلة قهوة عربية نحاسية مع فناجين', 'Brass Arabic coffee dallah set with cups',
+   474→      250, 300, 12, ['bestseller'], 4.8, true, 'arabic-coffee-dallah-set'),
+   475→    product(cupsPitchers, 'NBD-CP-006', 'إبريق عصير زجاج 1.5 لتر', 'Glass Juice Pitcher 1.5L',
+   476→      'إبريق عصير زجاجي شفاف بسعة 1.5 لتر مع غطاء', 'Transparent glass juice pitcher, 1.5L with lid',
+   477→      42, 50, 60, [], 4.2, false, 'glass-juice-pitcher-1.5l'),
+   478→    product(cupsPitchers, 'NBD-CP-007', 'طقم أكواب ماء كريستال 6 قطع', '6-Piece Crystal Water Glass Set',
+   479→      'طقم أكواب ماء كريستال أنيق 6 قطع', 'Elegant crystal water glass set, 6 pieces',
+   480→      95, 120, 25, ['sale'], 4.5, false, 'crystal-water-glass-set-6pc'),
+   481→  ]
+   482→
+   483→  // Preparation Tools products (7)
+   484→  const preparationToolsProducts = [
+   485→    product(preparationTools, 'NBD-PT-001', 'لوح تقطيع خشبي كبير', 'Large Wooden Cutting Board',
+   486→      'لوح تقطيع خشبي من خشب الزان الطبيعي', 'Natural beechwood cutting board',
+   487→      55, 70, 50, ['bestseller'], 4.5, false, 'large-wooden-cutting-board'),
+   488→    product(preparationTools, 'NBD-PT-002', 'خلاط طعام متعدد السرعات', 'Multi-Speed Food Processor',
+   489→      'خلاط طعام كهربائي متعدد السرعات مع ملحقات متعددة', 'Multi-speed electric food processor with attachments',
+   490→      320, 380, 15, ['new'], 4.6, true, 'multi-speed-food-processor'),
+   491→    product(preparationTools, 'NBD-PT-003', 'هاون ومدقة رخام', 'Marble Mortar and Pestle',
+   492→      'هاون ومدقة رخامي للبهارات والأعشاب', 'Marble mortar and pestle for spices and herbs',
+   493→      65, null, 40, [], 4.4, false, 'marble-mortar-pestle'),
+   494→    product(preparationTools, 'NBD-PT-004', 'طقم سكاكين تقطيع 3 قطع', '3-Piece Paring Knife Set',
+   495→      'طقم سكاكين تقطيع ستانلس ستيل بتصميم مريح', 'Stainless steel paring knife set with ergonomic design',
+   496→      75, 90, 55, [], 4.3, false, 'paring-knife-set-3pc'),
+   497→    product(preparationTools, 'NBD-PT-005', 'مقشرة خضار متعددة الوظائف', 'Multi-Function Vegetable Peeler',
+   498→      'مقشرة خضار ستانلس ستيل بشفرة مزدوجة', 'Stainless steel vegetable peeler with dual blade',
+   499→      18, null, 95, [], 4.1, false, 'multi-function-vegetable-peeler'),
+   500→    product(preparationTools, 'NBD-PT-006', 'وعاء خلط زجاجي 3 لتر', 'Glass Mixing Bowl 3L',
+   501→      'وعاء خلط زجاجي بسعة 3 لتر مع غطاء', '3L glass mixing bowl with lid',
+   502→      40, 48, 60, [], 4.2, false, 'glass-mixing-bowl-3l'),
+   503→    product(preparationTools, 'NBD-PT-007', 'قطاعة خضار يدوية 5 شفرات', 'Manual Vegetable Slicer 5 Blades',
+   504→      'قطاعة خضار يدوية مع 5 شفرات قابلة للتبديل', 'Manual vegetable slicer with 5 interchangeable blades',
+   505→      68, 85, 35, ['sale'], 4.3, false, 'manual-vegetable-slicer-5blades'),
+   506→  ]
+   507→
+   508→  // Food Storage products (6)
+   509→  const foodStorageProducts = [
+   510→    product(foodStorage, 'NBD-FS-001', 'طقم علب تخزين 5 قطع', '5-Piece Food Storage Container Set',
+   511→      'طقم علب تخزين الطعام محكمة الإغلاق 5 قطع', '5-piece airtight food storage container set',
+   512→      65, 80, 70, ['bestseller'], 4.5, false, 'food-storage-set-5pc'),
+   513→    product(foodStorage, 'NBD-FS-002', 'برطمانات زجاجية 3 قطع', '3-Piece Glass Jars',
+   514→      'برطمانات زجاجية محكمة الإغلاق لحفظ المكونات', 'Airtight glass jars for storing ingredients',
+   515→      42, null, 55, [], 4.3, false, 'glass-jars-3pc'),
+   516→    product(foodStorage, 'NBD-FS-003', 'صندوق غداء ستانلس ستيل 3 طبقات', '3-Tier Stainless Steel Lunch Box',
+   517→      'صندوق غداء ستانلس ستيل بثلاث طبقات', 'Three-tier stainless steel lunch box',
+   518→      95, 115, 30, ['new'], 4.6, true, '3tier-stainless-lunch-box'),
+   519→    product(foodStorage, 'NBD-FS-004', 'أكياس تفريز قابلة لإعادة الاستخدام', 'Reusable Freezer Bags Set',
+   520→      'طقم أكياس تفريز سيليكون قابلة لإعادة الاستخدام', 'Reusable silicone freezer bags set',
+   521→      35, 45, 80, [], 4.2, false, 'reusable-freezer-bags'),
+   522→    product(foodStorage, 'NBD-FS-005', 'علة أرز كبيرة 15 كجم', 'Large Rice Dispenser 15kg',
+   523→      'علة أرز بلاستيكية محكمة بسعة 15 كجم مع ميزان', 'Airtight plastic rice dispenser, 15kg capacity with measuring cup',
+   524→      125, 150, 25, [], 4.4, false, 'large-rice-dispenser-15kg'),
+   525→    product(foodStorage, 'NBD-FS-006', 'طقم علات توابل 6 قطع', '6-Piece Spice Container Set',
+   526→      'طقم علات توابل ستانلس ستيل مع حامل دوار', 'Stainless steel spice container set with rotating rack',
+   527→      85, 105, 40, ['sale'], 4.5, false, 'spice-container-set-6pc'),
+   528→  ]
+   529→
+   530→  // ─── PHASE 2: Fashion & Footwear Products ─────────────────
+   531→
+   532→  // Fashion Men products (6)
+   533→  const fashionMenProducts = [
+   534→    product(fashionMen, 'NBD-FM-001', 'ثوب ليبي فاخر', 'Premium Libyan Thobe',
+   535→      'ثوب ليبي فاخر مصنوع من أجود أنواع القماش بخياطة متقنة', 'Premium Libyan thobe made from finest fabric with expert tailoring',
+   536→      250, 300, 35, ['bestseller'], 4.8, true, 'fashion-men'),
+   537→    product(fashionMen, 'NBD-FM-002', 'بذلة رسمية', 'Formal Suit',
+   538→      'بذلة رسمية أنيقة بتصميم عصري وقماش إيطالي فاخر', 'Elegant formal suit with modern design and premium Italian fabric',
+   539→      650, 780, 20, [], 4.6, true, 'fashion-men'),
+   540→    product(fashionMen, 'NBD-FM-003', 'قميص كاجوال', 'Casual Shirt',
+   541→      'قميص كاجوال قطني مريح مناسب للاستخدام اليومي', 'Comfortable cotton casual shirt for daily wear',
+   542→      85, 100, 60, ['new'], 4.4, false, 'fashion-men'),
+   543→    product(fashionMen, 'NBD-FM-004', 'بنطلون جينز', 'Jeans Pants',
+   544→      'بنطلون جينز عالي الجودة بقصة مريحة وعصرية', 'High-quality jeans with comfortable modern fit',
+   545→      120, 150, 50, ['bestseller'], 4.5, false, 'fashion-men'),
+   546→    product(fashionMen, 'NBD-FM-005', 'جاكيت جلد', 'Leather Jacket',
+   547→      'جاكيت جلد طبيعي فاخر بتصميم كلاسيكي أنيق', 'Premium genuine leather jacket with classic elegant design',
+   548→      450, 550, 15, ['sale'], 4.7, true, 'fashion-men'),
+   549→    product(fashionMen, 'NBD-FM-006', 'طقم رياضي', 'Sportswear Set',
+   550→      'طقم رياضي مريح من القماش التقني الماص للعرق', 'Comfortable sportswear set made from moisture-wicking technical fabric',
+   551→      180, 220, 40, [], 4.3, false, 'fashion-men'),
+   552→  ]
+   553→
+   554→  // Fashion Women products (6)
+   555→  const fashionWomenProducts = [
+   556→    product(fashionWomen, 'NBD-FW-001', 'عباية مطرزة', 'Embroidered Abaya',
+   557→      'عباية مطرزة يدوياً بخيوط ذهبية وتصميم شرقي فاخر', 'Hand-embroidered abaya with golden threads and premium oriental design',
+   558→      320, 400, 30, ['bestseller'], 4.9, true, 'fashion-women'),
+   559→    product(fashionWomen, 'NBD-FW-002', 'فستان سهرة', 'Evening Dress',
+   560→      'فستان سهرة أنيق بتطريز راقي وقماش فاخر', 'Elegant evening dress with refined embroidery and premium fabric',
+   561→      550, 650, 15, [], 4.7, true, 'fashion-women'),
+   562→    product(fashionWomen, 'NBD-FW-003', 'بلوزة شيفون', 'Chiffon Blouse',
+   563→      'بلوزة شيفون أنيقة بتصميم عصري وألوان متنوعة', 'Elegant chiffon blouse with modern design in various colors',
+   564→      75, 95, 55, ['new'], 4.4, false, 'fashion-women'),
+   565→    product(fashionWomen, 'NBD-FW-004', 'تنورة أنيقة', 'Elegant Skirt',
+   566→      'تنورة أنيقة بقصة عصرية مناسبة للعمل والسهرات', 'Elegant skirt with modern cut suitable for work and occasions',
+   567→      110, 135, 40, [], 4.3, false, 'fashion-women'),
+   568→    product(fashionWomen, 'NBD-FW-005', 'حجاب قطني', 'Cotton Hijab',
+   569→      'حجاب قطني ناعم فاخر بألوان متنوعة وملمس مريح', 'Premium soft cotton hijab in various colors with comfortable texture',
+   570→      25, 35, 100, ['bestseller'], 4.6, false, 'fashion-women'),
+   571→    product(fashionWomen, 'NBD-FW-006', 'طقم رسمي', 'Formal Set',
+   572→      'طقم رسمي نسائي متكامل بتصميم أنيق وراقي', 'Complete women\'s formal set with elegant and refined design',
+   573→      420, 500, 20, ['sale'], 4.5, true, 'fashion-women'),
+   574→  ]
+   575→
+   576→  // Fashion Kids products (6)
+   577→  const fashionKidsProducts = [
+   578→    product(fashionKids, 'NBD-FK-001', 'فستان بناتي', 'Girls Dress',
+   579→      'فستان بناتي أنيق بألوان زاهية وتصميم عصري', 'Elegant girls dress with vibrant colors and modern design',
+   580→      65, 80, 45, ['bestseller'], 4.5, false, 'fashion-kids'),
+   581→    product(fashionKids, 'NBD-FK-002', 'طقم أولادي', 'Boys Outfit Set',
+   582→      'طقم أولادي متكامل بتصميم رياضي وألوان متنوعة', 'Complete boys outfit set with sporty design and various colors',
+   583→      55, 70, 50, [], 4.3, false, 'fashion-kids'),
+   584→    product(fashionKids, 'NBD-FK-003', 'بيجامة أطفال', 'Kids Pajamas',
+   585→      'بيجامة أطفال قطنية مريحة بتصاميم كرتونية محببة', 'Comfortable cotton kids pajamas with fun cartoon designs',
+   586→      35, 45, 70, [], 4.4, false, 'fashion-kids'),
+   587→    product(fashionKids, 'NBD-FK-004', 'جاكيت أطفال', 'Kids Jacket',
+   588→      'جاكيت أطفال دافئ بتصميم عصري مقاوم للرياح', 'Warm kids jacket with modern wind-resistant design',
+   589→      90, 110, 35, ['new'], 4.2, false, 'fashion-kids'),
+   590→    product(fashionKids, 'NBD-FK-005', 'حذاء رياضي أطفال', 'Kids Sports Shoes',
+   591→      'حذاء رياضي للأطفال خفيف الوزن ومريح للحركة', 'Lightweight and comfortable sports shoes for kids',
+   592→      75, 90, 40, [], 4.4, false, 'fashion-kids'),
+   593→    product(fashionKids, 'NBD-FK-006', 'فستان مواليد', 'Baby Dress',
+   594→      'فستان مواليد ناعم من القطن العضوي الآمن للبشرة الحساسة', 'Soft baby dress made from organic cotton safe for sensitive skin',
+   595→      45, null, 30, [], 4.6, true, 'fashion-kids'),
+   596→  ]
+   597→
+   598→  // Footwear Men products (6)
+   599→  const footwearMenProducts = [
+   600→    product(footwearMen, 'NBD-FWM-001', 'حذاء جلد رسمي', 'Formal Leather Shoes',
+   601→      'حذاء جلد طبيعي رسمي بتصميم كلاسيكي أنيق', 'Formal genuine leather shoes with classic elegant design',
+   602→      280, 350, 25, ['bestseller'], 4.7, true, 'footwear-men'),
+   603→    product(footwearMen, 'NBD-FWM-002', 'حذاء رياضي', 'Sports Shoes',
+   604→      'حذاء رياضي مريح بنعل طبي ممتص للصدمات', 'Comfortable sports shoes with shock-absorbing orthopedic sole',
+   605→      180, 220, 40, ['new'], 4.5, true, 'footwear-men'),
+   606→    product(footwearMen, 'NBD-FWM-003', 'نعل صحراوي', 'Desert Sandals',
+   607→      'نعل صحراوي جلدي تقليدي متين ومريح', 'Durable and comfortable traditional leather desert sandals',
+   608→      65, 80, 60, [], 4.3, false, 'footwear-men'),
+   609→    product(footwearMen, 'NBD-FWM-004', 'حذاء كاجوال', 'Casual Shoes',
+   610→      'حذاء كاجوال أنيق مناسب للاستخدام اليومي والخروج', 'Elegant casual shoes suitable for daily wear and outings',
+   611→      150, 180, 35, [], 4.4, false, 'footwear-men'),
+   612→    product(footwearMen, 'NBD-FWM-005', 'جزمة شتوية', 'Winter Boots',
+   613→      'جزمة شتوية مبطنة بالفرو مقاومة للماء والبرودة', 'Fur-lined winter boots resistant to water and cold',
+   614→      220, 270, 20, ['sale'], 4.6, false, 'footwear-men'),
+   615→    product(footwearMen, 'NBD-FWM-006', 'حذاء عمل', 'Work Shoes',
+   616→      'حذاء عمل متين بنعل مضاد للانزلاق وحماية للقدم', 'Durable work shoes with anti-slip sole and foot protection',
+   617→      130, null, 30, [], 4.2, false, 'footwear-men'),
+   618→  ]
+   619→
+   620→  // Footwear Women products (6)
+   621→  const footwearWomenProducts = [
+   622→    product(footwearWomen, 'NBD-FWW-001', 'حذاء كعب عالي', 'High Heel Shoes',
+   623→      'حذاء كعب عالي أنيق بتصميم عصري ونعل مريح', 'Elegant high heel shoes with modern design and comfortable sole',
+   624→      160, 200, 30, ['bestseller'], 4.5, true, 'footwear-women'),
+   625→    product(footwearWomen, 'NBD-FWW-002', 'صندال نسائي', 'Women Sandals',
+   626→      'صندال نسائي أنيق بتصميم مزخرف مناسب للصيف', 'Elegant women sandals with decorative design perfect for summer',
+   627→      75, 90, 50, [], 4.3, false, 'footwear-women'),
+   628→    product(footwearWomen, 'NBD-FWW-003', 'حذاء مسطح', 'Flat Shoes',
+   629→      'حذاء مسطح مريح بتصميم بسيط وأنيق للاستخدام اليومي', 'Comfortable flat shoes with simple elegant design for daily use',
+   630→      95, 120, 45, ['new'], 4.4, false, 'footwear-women'),
+   631→    product(footwearWomen, 'NBD-FWW-004', 'حذاء رياضي نسائي', 'Women Sports Shoes',
+   632→      'حذاء رياضي نسائي خفيف الوزن بتصميم عصري', 'Lightweight women sports shoes with modern design',
+   633→      140, 170, 35, [], 4.5, false, 'footwear-women'),
+   634→    product(footwearWomen, 'NBD-FWW-005', 'جزمة أنيقة', 'Elegant Boots',
+   635→      'جزمة نسائية أنيقة بتصميم عصري مبطنة للراحة', 'Elegant women boots with modern design and padded comfort',
+   636→      250, 300, 15, ['sale'], 4.6, true, 'footwear-women'),
+   637→    product(footwearWomen, 'NBD-FWW-006', 'شبشب منزلي', 'Home Slippers',
+   638→      'شبشب منزلي ناعم ومريح بفرش إسفنجي للراحة', 'Soft and comfortable home slippers with cushioned lining',
+   639→      30, null, 80, [], 4.1, false, 'footwear-women'),
+   640→  ]
+   641→
+   642→  // Footwear Kids products (6)
+   643→  const footwearKidsProducts = [
+   644→    product(footwearKids, 'NBD-FWK-001', 'حذاء رياضي أولادي', 'Boys Sports Shoes',
+   645→      'حذاء رياضي للأولاد متين ومريح مناسب للمدرسة واللعب', 'Durable and comfortable boys sports shoes for school and play',
+   646→      85, 100, 40, ['bestseller'], 4.4, false, 'footwear-kids'),
+   647→    product(footwearKids, 'NBD-FWK-002', 'صندال بناتي', 'Girls Sandals',
+   648→      'صندال بناتي أنيق بتصميم زهرية محببة ومريح', 'Elegant girls sandals with lovely pink design and comfortable fit',
+   649→      55, 70, 50, [], 4.3, false, 'footwear-kids'),
+   650→    product(footwearKids, 'NBD-FWK-003', 'حذاء مدرسي', 'School Shoes',
+   651→      'حذاء مدرسي رسمي متين بتصميم كلاسيكي للبنات والأولاد', 'Durable formal school shoes with classic design for boys and girls',
+   652→      70, 85, 45, [], 4.5, false, 'footwear-kids'),
+   653→    product(footwearKids, 'NBD-FWK-004', 'جزمة أطفال', 'Kids Boots',
+   654→      'جزمة أطفال دافئة مبطنة بالفرو مقاومة للماء', 'Warm kids boots fur-lined and water-resistant',
+   655→      95, 115, 25, ['new'], 4.2, false, 'footwear-kids'),
+   656→    product(footwearKids, 'NBD-FWK-005', 'نعل بحر', 'Beach Sandals',
+   657→      'نعل بحر للأطفال مقاوم للماء بتصميم ملون وممتع', 'Water-resistant kids beach sandals with colorful fun design',
+   658→      25, null, 70, [], 4.0, false, 'footwear-kids'),
+   659→    product(footwearKids, 'NBD-FWK-006', 'حذاء مواليد', 'Baby Shoes',
+   660→      'حذاء مواليد ناعم من الجلد الطبيعي آمن ومريح', 'Soft baby shoes from genuine leather, safe and comfortable',
+   661→      35, 45, 35, [], 4.7, true, 'footwear-kids'),
+   662→  ]
+   663→
+   664→  // Perfumes & Oud products (6)
+   665→  const perfumesOudProducts = [
+   666→    product(perfumesOud, 'NBD-PO-001', 'عود كمبودي فاخر', 'Premium Cambodian Oud',
+   667→      'عود كمبودي فاخر طبيعي برائحة عميقة ودافئة', 'Premium natural Cambodian oud with deep warm fragrance',
+   668→      450, 550, 20, ['bestseller'], 4.9, true, 'perfumes-oud'),
+   669→    product(perfumesOud, 'NBD-PO-002', 'بخور عود هندي', 'Indian Oud Incense',
+   670→      'بخور عود هندي أصيل بعبق شرقي فريد ومميز', 'Authentic Indian oud incense with unique oriental fragrance',
+   671→      120, 150, 40, [], 4.6, false, 'perfumes-oud'),
+   672→    product(perfumesOud, 'NBD-PO-003', 'عطر رجالي فاخر', 'Premium Men Perfume',
+   673→      'عطر رجالي فاخر بمزيج أخشاب العود والعنبر', 'Premium men perfume with oud and amber blend',
+   674→      180, 220, 35, ['new'], 4.7, true, 'perfumes-oud'),
+   675→    product(perfumesOud, 'NBD-PO-004', 'عطر نسائي', 'Women Perfume',
+   676→      'عطر نسائي أنيق بمزيج الزهور والفانيليا الشرقي', 'Elegant women perfume with oriental flowers and vanilla blend',
+   677→      160, 200, 30, [], 4.5, false, 'perfumes-oud'),
+   678→    product(perfumesOud, 'NBD-PO-005', 'دهن العود', 'Oud Oil',
+   679→      'دهن عود طبيعي مركز برائحة فاخرة ومميزة', 'Concentrated natural oud oil with premium distinctive fragrance',
+   680→      350, 420, 15, ['sale'], 4.8, true, 'perfumes-oud'),
+   681→    product(perfumesOud, 'NBD-PO-006', 'مسك أبيض', 'White Musk',
+   682→      'مسك أبيض طبيعي نقي برائحة ناعمة ودافئة', 'Pure natural white musk with soft warm fragrance',
+   683→      85, null, 50, [], 4.4, false, 'perfumes-oud'),
+   684→  ]
+   685→
+   686→  // Accessories products (6)
+   687→  const accessoriesProducts = [
+   688→    product(accessoriesCat, 'NBD-ACC-001', 'ساعة يد رجالية', "Men's Wristwatch",
+   689→      'ساعة يد رجالية فاخرة بتصميم كلاسيكي وإطار ستانلس ستيل', 'Premium men wristwatch with classic design and stainless steel frame',
+   690→      350, 420, 20, ['bestseller'], 4.7, true, 'accessories'),
+   691→    product(accessoriesCat, 'NBD-ACC-002', 'سوار ذهب', 'Gold Bracelet',
+   692→      'سوار ذهب عيار 18 بتصميم شرقي أنيق ومتين', '18K gold bracelet with elegant oriental design',
+   693→      1200, 1400, 10, [], 4.9, true, 'accessories'),
+   694→    product(accessoriesCat, 'NBD-ACC-003', 'نظارة شمسية', 'Sunglasses',
+   695→      'نظارة شمسية بتصميم عصري بعدسات مستقطبة للحماية من الشمس', 'Modern sunglasses with polarized lenses for sun protection',
+   696→      85, 110, 45, ['new'], 4.3, false, 'accessories'),
+   697→    product(accessoriesCat, 'NBD-ACC-004', 'حزام جلد', 'Leather Belt',
+   698→      'حزام جلد طبيعي بتصميم كلاسيكي وإبزيم ستانلس ستيل', 'Genuine leather belt with classic design and stainless steel buckle',
+   699→      65, 80, 55, [], 4.4, false, 'accessories'),
+   700→    product(accessoriesCat, 'NBD-ACC-005', 'عقد لؤلؤ', 'Pearl Necklace',
+   701→      'عقد لؤلؤ طبيعي بتصميم أنيق وفاخر للمناسبات', 'Natural pearl necklace with elegant premium design for occasions',
+   702→      450, 550, 12, ['sale'], 4.8, false, 'accessories'),
+   703→    product(accessoriesCat, 'NBD-ACC-006', 'خاتم فضة', 'Silver Ring',
+   704→      'خاتم فضة استرليني بتصميم شرقي مزخرف يدوي الصنع', 'Sterling silver ring with handcrafted ornate oriental design',
+   705→      120, 150, 30, [], 4.5, false, 'accessories'),
+   706→  ]
+   707→
+   708→  // ─── PHASE 3: Home, Baby & Electronics Products ───────────
+   709→
+   710→  // Mother & Baby products (6)
+   711→  const motherBabyProducts = [
+   712→    product(motherBaby, 'NBD-MB-001', 'حليب أطفال', 'Baby Formula',
+   713→      'حليب أطفال مرحلة أولى مدعم بالفيتامينات والمعادن الأساسية', 'Stage 1 baby formula enriched with essential vitamins and minerals',
+   714→      55, 65, 80, ['bestseller'], 4.6, false, 'mother-baby'),
+   715→    product(motherBaby, 'NBD-MB-002', 'حفاضات أطفال', 'Baby Diapers',
+   716→      'حفاضات أطفال فائقة الامتصاص بطبقة ناعمة للبشرة الحساسة', 'Super absorbent baby diapers with soft layer for sensitive skin',
+   717→      35, 42, 100, [], 4.5, false, 'mother-baby'),
+   718→    product(motherBaby, 'NBD-MB-003', 'عربة أطفال', 'Baby Stroller',
+   719→      'عربة أطفال خفيفة الوزن قابلة للطي بتصميم آمن ومريح', 'Lightweight foldable baby stroller with safe comfortable design',
+   720→      450, 550, 15, ['new'], 4.7, true, 'mother-baby'),
+   721→    product(motherBaby, 'NBD-MB-004', 'كرسي سيارة أطفال', 'Baby Car Seat',
+   722→      'كرسي سيارة أطفال آمن متوافق مع معايير السلامة الأوروبية', 'Safe baby car seat compliant with European safety standards',
+   723→      320, 380, 12, [], 4.8, true, 'mother-baby'),
+   724→    product(motherBaby, 'NBD-MB-005', 'ملابس مواليد', 'Newborn Clothes Set',
+   725→      'طقم ملابس مواليد قطنية ناعمة بتصاميم ملونة ومريحة', 'Soft cotton newborn clothes set with colorful comfortable designs',
+   726→      45, 55, 50, [], 4.3, false, 'mother-baby'),
+   727→    product(motherBaby, 'NBD-MB-006', 'رضاعة أطفال', 'Baby Bottle',
+   728→      'رضاعة أطفال مضادة للمغص بتصميم يحاكي الرضاعة الطبيعية', 'Anti-colic baby bottle with design mimicking natural breastfeeding',
+   729→      18, 22, 90, ['sale'], 4.4, false, 'mother-baby'),
+   730→  ]
+   731→
+   732→  // Home Care products (6)
+   733→  const homeCareProducts = [
+   734→    product(homeCare, 'NBD-HC-001', 'منظف أرضيات', 'Floor Cleaner',
+   735→      'منظف أرضيات فعال بعبعطر منعش وصيغة مضادة للبكتيريا', 'Effective floor cleaner with fresh scent and antibacterial formula',
+   736→      12, null, 120, ['bestseller'], 4.2, false, 'home-care'),
+   737→    product(homeCare, 'NBD-HC-002', 'غسيل ملابس', 'Laundry Detergent',
+   738→      'مسحوق غسيل ملابس مركز فعال في إزالة البقع العنيدة', 'Concentrated laundry detergent effective on stubborn stains',
+   739→      18, 22, 100, [], 4.4, false, 'home-care'),
+   740→    product(homeCare, 'NBD-HC-003', 'صابون أطباق', 'Dish Soap',
+   741→      'صابون أطباق سائل لطيف على اليدين وقوي على الدهون', 'Liquid dish soap gentle on hands and tough on grease',
+   742→      8, null, 150, [], 4.1, false, 'home-care'),
+   743→    product(homeCare, 'NBD-HC-004', 'معطر جو', 'Air Freshener',
+   744→      'معطر جو برائحة طبيعية منعشة تدوم طويلاً', 'Air freshener with natural refreshing long-lasting fragrance',
+   745→      15, 18, 80, ['new'], 4.3, false, 'home-care'),
+   746→    product(homeCare, 'NBD-HC-005', 'ملمع أثاث', 'Furniture Polish',
+   747→      'ملمع أثاث بتركيبة حماية مزدوجة تمنح لمعاناً وحماية', 'Furniture polish with dual protection formula for shine and protection',
+   748→      14, null, 65, [], 4.0, false, 'home-care'),
+   749→    product(homeCare, 'NBD-HC-006', 'مطهر عام', 'General Disinfectant',
+   750→      'مطهر عام قوي يقتل 99.9% من الجراثيم والبكتيريا', 'Strong general disinfectant killing 99.9% of germs and bacteria',
+   751→      10, null, 110, ['sale'], 4.2, false, 'home-care'),
+   752→  ]
+   753→
+   754→  // Electrical Appliances products (6)
+   755→  const electricalAppliancesProducts = [
+   756→    product(electricalAppliances, 'NBD-EA-001', 'خلاط كهربائي', 'Electric Blender',
+   757→      'خلاط كهربائي متعدد السرعات بوعاء زجاجي مقاوم للحرارة', 'Multi-speed electric blender with heat-resistant glass jar',
+   758→      120, 150, 35, ['bestseller'], 4.5, true, 'electrical-appliances'),
+   759→    product(electricalAppliances, 'NBD-EA-002', 'ماكينة قهوة', 'Coffee Machine',
+   760→      'ماكينة قهوة أوتوماتيكية بضغط 15 بار لتحضير إسبريسو مثالي', 'Automatic coffee machine with 15 bar pressure for perfect espresso',
+   761→      350, 420, 20, ['new'], 4.7, true, 'electrical-appliances'),
+   762→    product(electricalAppliances, 'NBD-EA-003', 'مكنسة كهربائية', 'Vacuum Cleaner',
+   763→      'مكنسة كهربائية قوية الشفط بفلتر HEPA لأنظف نتائج', 'Powerful vacuum cleaner with HEPA filter for cleanest results',
+   764→      280, 340, 15, [], 4.4, false, 'electrical-appliances'),
+   765→    product(electricalAppliances, 'NBD-EA-004', 'مكواة بخار', 'Steam Iron',
+   766→      'مكواة بخار بقوة تبخير عالية وبخزان ماء كبير', 'Steam iron with high steam power and large water tank',
+   767→      85, 100, 40, [], 4.3, false, 'electrical-appliances'),
+   768→    product(electricalAppliances, 'NBD-EA-005', 'سخان مياه', 'Water Heater',
+   769→      'سخان مياه كهربائي بسعة 50 لتر مع عزل حراري فعال', 'Electric water heater 50L capacity with effective thermal insulation',
+   770→      320, 380, 10, ['sale'], 4.5, false, 'electrical-appliances'),
+   771→    product(electricalAppliances, 'NBD-EA-006', 'مروحة كهربائية', 'Electric Fan',
+   772→      'مروحة كهربائية ذات ريش كبيرة بسرعات متعددة وميلان قابل للتعديل', 'Large blade electric fan with multiple speeds and adjustable tilt',
+   773→      65, 80, 50, [], 4.2, false, 'electrical-appliances'),
+   774→  ]
+   775→
+   776→  // Electronics products (6)
+   777→  const electronicsProducts = [
+   778→    product(electronics, 'NBD-EL-001', 'هاتف ذكي', 'Smartphone',
+   779→      'هاتف ذكي بشاشة AMOLED وكاميرا عالية الدقة وبطارية طويلة الأمد', 'Smartphone with AMOLED display, high-res camera, and long-lasting battery',
+   780→      850, 1000, 25, ['bestseller'], 4.6, true, 'electronics'),
+   781→    product(electronics, 'NBD-EL-002', 'سماعات بلوتوث', 'Bluetooth Headphones',
+   782→      'سماعات بلوتوث لاسلكية بجودة صوت استثنائية وعزل للضوضاء', 'Wireless Bluetooth headphones with exceptional sound quality and noise cancellation',
+   783→      180, 220, 40, ['new'], 4.5, true, 'electronics'),
+   784→    product(electronics, 'NBD-EL-003', 'تابلت', 'Tablet',
+   785→      'تابلت بشاشة عالية الدقة ومعالج قوي للاستخدام المتعدد', 'Tablet with high-res display and powerful processor for versatile use',
+   786→      550, 650, 20, [], 4.4, false, 'electronics'),
+   787→    product(electronics, 'NBD-EL-004', 'شاحن سريع', 'Fast Charger',
+   788→      'شاحن سريع بقوة 65 واط متوافق مع جميع الأجهزة الذكية', '65W fast charger compatible with all smart devices',
+   789→      35, 45, 80, ['bestseller'], 4.3, false, 'electronics'),
+   790→    product(electronics, 'NBD-EL-005', 'ساعة ذكية', 'Smartwatch',
+   791→      'ساعة ذكية متطورة بشاشة لمس ومراقبة صحية شاملة', 'Advanced smartwatch with touch screen and comprehensive health monitoring',
+   792→      280, 340, 30, ['sale'], 4.5, false, 'electronics'),
+   793→    product(electronics, 'NBD-EL-006', 'كاميرا', 'Camera',
+   794→      'كاميرا رقمية بعدسة عالية الدقة وتسجيل فيديو 4K', 'Digital camera with high-res lens and 4K video recording',
+   795→      1200, 1400, 8, [], 4.7, true, 'electronics'),
+   796→  ]
+   797→
+   798→  // ─── PHASE 4: Toys, Pets & Plants Products ────────────────
+   799→
+   800→  // Children's Toys products (6)
+   801→  const childrenToysProducts = [
+   802→    product(childrenToys, 'NBD-CT-001', 'مجموعة مكعبات بناء ملونة 100 قطعة', 'Colorful Building Blocks Set 100 Pieces',
+   803→      'مجموعة مكعبات بناء ملونة 100 قطعة لتعزيز مهارات الطفل الإبداعية والتفكير المنطقي، مناسبة من سن 3 سنوات', 'Colorful 100-piece building blocks set to enhance creative skills and logical thinking, suitable for ages 3+',
+   804→      45, 60, 50, ['bestseller'], 4.7, true, 'children-toys-2'),
+   805→    product(childrenToys, 'NBD-CT-002', 'دبدوب بلاش ناعم كبير', 'Large Soft Plush Teddy Bear',
+   806→      'دبدوب بلاش ناعم وفروي مصنوع من قطن عالي الجودة، آمن للأطفال، مقاس 60 سم', 'Soft and furry plush teddy bear made from high-quality cotton, child-safe, 60cm size',
+   807→      65, 85, 35, ['new'], 4.8, true, 'children-toys-3'),
+   808→    product(childrenToys, 'NBD-CT-003', 'سيارة سباق ريموت كنترول', 'Remote Control Racing Car',
+   809→      'سيارة سباق ريموت كنترول بتصميم رياضي، مقياس 1:16، مع جهاز تحكم عن بعد، بطارية قابلة للشحن', 'Remote control racing car with sporty design, 1:16 scale, with remote and rechargeable battery',
+   810→      120, 150, 25, ['sale'], 4.5, false, 'children-toys-4'),
+   811→    product(childrenToys, 'NBD-CT-004', 'بازل 500 قطعة مناظر طبيعية', '500-Piece Landscape Puzzle',
+   812→      'بازل 500 قطعة بصور مناظر طبيعية خلابة لتطوير التركيز والصبر عند الأطفال والكبار', '500-piece landscape puzzle to develop focus and patience for kids and adults',
+   813→      38, 48, 60, [], 4.3, false, 'puzzle-500pc'),
+   814→    product(childrenToys, 'NBD-CT-005', 'طائرة درون صغيرة', 'Mini Drone',
+   815→      'طائرة درون صغيرة مع كاميرا HD وتحكم عن بعد، مثالية للمبتدئين', 'Mini drone with HD camera and remote control, ideal for beginners',
+   816→      180, 220, 15, ['new'], 4.4, true, 'mini-drone'),
+   817→    product(childrenToys, 'NBD-CT-006', 'مجموعة حيوانات محشية', 'Stuffed Animals Collection',
+   818→      'مجموعة من 6 حيوانات محشية ناعمة بأشكال مختلفة، آمنة للأطفال من سن سنة', 'Set of 6 soft stuffed animals in various shapes, safe for children ages 1+',
+   819→      55, 70, 40, [], 4.6, false, 'stuffed-animals'),
+   820→  ]
+   821→
+   822→  // Pet Supplies products (6)
+   823→  const petSuppliesProducts = [
+   824→    product(petSupplies, 'NBD-PS-001', 'طعام قطط جاف بريميوم 2 كجم', 'Premium Dry Cat Food 2kg',
+   825→      'طعام قطط جاف بريميوم متوازن غذائياً غني بالبروتين والفيتامينات لصحة قطتك، وزن 2 كجم', 'Premium nutritionally balanced dry cat food rich in protein and vitamins, 2kg',
+   826→      55, 68, 80, ['bestseller'], 4.6, true, 'pet-supplies-2'),
+   827→    product(petSupplies, 'NBD-PS-002', 'سرير حيوانات أليف ناعم دائري', 'Soft Round Pet Bed',
+   828→      'سرير حيوانات أليف ناعم ودافئ بتصميم دائري مريح، مناسب للقطط والكلاب الصغيرة، لون رمادي', 'Soft and warm round pet bed with comfortable design, suitable for cats and small dogs, grey color',
+   829→      85, 110, 40, ['new'], 4.4, false, 'pet-supplies-3'),
+   830→    product(petSupplies, 'NBD-PS-003', 'حوض أسماك زجاج مع إضاءة LED وفلاتر', 'Glass Aquarium Tank with LED and Filter',
+   831→      'حوض أسماك زجاج 30 لتر مع إضاءة LED وفلاتر مدمجة وحصى زخرفي، مجموعة كاملة', '30-liter glass aquarium with LED lighting, built-in filter, and decorative gravel, complete set',
+   832→      180, 220, 15, [], 4.3, true, 'pet-supplies-4'),
+   833→    product(petSupplies, 'NBD-PS-004', 'طعام كلاب جاف 3 كجم', 'Premium Dry Dog Food 3kg',
+   834→      'طعام كلاب جاف بريميوم بحبوب لحم الدجاج والأرز، متوازن غذائياً، وزن 3 كجم', 'Premium dry dog food with chicken and rice, nutritionally balanced, 3kg',
+   835→      65, 80, 70, ['bestseller'], 4.5, false, 'pet-care'),
+   836→    product(petSupplies, 'NBD-PS-005', 'ألعاب تفاعلية للقطط', 'Interactive Cat Toys Set',
+   837→      'مجموعة ألعاب تفاعلية للقطط تشمل صيد الريش وكرة الليزر ونفق القطة', 'Interactive cat toy set including feather chase, laser ball, and cat tunnel',
+   838→      35, 45, 55, [], 4.2, false, 'pet-care-2'),
+   839→    product(petSupplies, 'NBD-PS-006', 'شامبو وعناية للحيوانات الأليفة', 'Pet Shampoo and Care Set',
+   840→      'طقم عناية للحيوانات الأليفة يشمل شامبو وفرشاة ومشط، مناسب للقطط والكلاب', 'Pet care set including shampoo, brush, and comb, suitable for cats and dogs',
+   841→      28, null, 90, ['sale'], 4.1, false, 'pet-care-3'),
+   842→  ]
+   843→
+   844→  // Ornamental Plants products (6)
+   845→  const ornamentalPlantsProducts = [
+   846→    product(ornamentalPlants, 'NBD-OP-001', 'نبتة مونستيرا داخلية في أصيص سيراميك', 'Indoor Monstera Plant in Ceramic Pot',
+   847→      'نبتة مونستيرا ديليسيوسا الاستوائية في أصيص سيراميك أبيض أنيق، سهلة العناية، تنقي الهواء', 'Tropical Monstera Deliciosa in elegant white ceramic pot, easy care, air purifying',
+   848→      75, 95, 20, ['bestseller'], 4.8, true, 'ornamental-plants-2'),
+   849→    product(ornamentalPlants, 'NBD-OP-002', 'مجموعة نباتات صبار وأشكال نضرة ملونة', 'Colorful Succulents and Cactus Set',
+   850→      'مجموعة من 4 نباتات صبار وأشكال نضرة ملونة في أصص سيراميك صغيرة، مثالية للديكور', 'Set of 4 colorful succulents and cactus in small ceramic pots, perfect for decor',
+   851→      35, 45, 45, ['new'], 4.6, false, 'ornamental-plants-3'),
+   852→    product(ornamentalPlants, 'NBD-OP-003', 'نبتة بوتوس معلقة في أصيص ماكrame', 'Hanging Pothos Plant in Macrame Planter',
+   853→      'نبتة بوتوس معلقة في أصيص ماكrame يدوي الصنع، نبتة متسلبة جميلة تنقي الهواء', 'Hanging Pothos in handcrafted macrame planter, beautiful climbing air-purifying plant',
+   854→      55, 70, 30, [], 4.5, true, 'ornamental-plants-4'),
+   855→    product(ornamentalPlants, 'NBD-OP-004', 'نبتة الثعبان (سانسيفيريا)', 'Snake Plant (Sansevieria)',
+   856→      'نبتة الثعبان المعمرة في أصيص حجري أنيق، مقاومة للإهمال، تنقي الهواء بشكل فعال', 'Hardy Snake Plant in elegant stone pot, neglect-resistant, effective air purifier',
+   857→      45, 55, 35, ['bestseller'], 4.7, false, 'snake-plant'),
+   858→    product(ornamentalPlants, 'NBD-OP-005', 'نبتة فيكوس ديكورا', 'Ficus Decora Plant',
+   859→      'نبتة فيكوس ديكورا بأوراقها الكبيرة اللامعة في أصيص سيراميك أبيض، رائعة للديكور الداخلي', 'Ficus Decora with large glossy leaves in white ceramic pot, great for interior decor',
+   860→      90, 110, 15, ['sale'], 4.4, false, 'ficus-decora'),
+   861→    product(ornamentalPlants, 'NBD-OP-006', 'وردة حمراء في أصيص زخرفي', 'Red Rose Plant in Decorative Pot',
+   862→      'نبتة وردة حمراء في أصيص زخرفي ملون، هدية مثالية ومظهر ساحر للمنزل', 'Red rose plant in colorful decorative pot, perfect gift and charming home appearance',
+   863→      60, 75, 25, [], 4.9, true, 'red-rose-plant'),
+   864→  ]
+   865→
+   866→  // Gifts & Antiques products (6)
+   867→  const giftsAntiquesProducts = [
+   868→    product(giftsAntiques, 'NBD-GA-001', 'صينية نحاسية مزخرفة يدوياً', 'Handcrafted Brass Tray',
+   869→      'صينية نحاسية مزخرفة بنقوش شرقية أصيلة مصنوعة يدوياً بإتقان', 'Handcrafted brass tray with authentic oriental patterns meticulously engraved',
+   870→      180, 220, 20, ['bestseller'], 4.8, true, 'gifts-antiques'),
+   871→    product(giftsAntiques, 'NBD-GA-002', 'طقم بخور عود فاخر مع مبخرة', 'Premium Oud Incense Set with Burner',
+   872→      'طقم بخور عود فاخر مع مبخرة نحاسية مزخرفة هدية مثالية', 'Premium oud incense set with ornate brass burner, perfect gift',
+   873→      120, 150, 35, ['new'], 4.7, true, 'gifts-antiques-2'),
+   874→    product(giftsAntiques, 'NBD-GA-003', 'مجسم حصان عربي برونزي', 'Bronze Arabian Horse Sculpture',
+   875→      'مجسم حصان عربي أصيل من البرونز المطلي بالذهب، قطعة ديكور فاخرة', 'Authentic Arabian horse sculpture in gold-plated bronze, luxury decor piece',
+   876→      350, 420, 10, [], 4.9, false, 'gifts-antiques-3'),
+   877→    product(giftsAntiques, 'NBD-GA-004', 'علبة هدايا فاخرة بالعطر والبخور', 'Luxury Gift Box with Perfume and Incense',
+   878→      'علبة هدايا فاخرة تحتوي على عطر شرقي وبخور عود ومبخرة صغيرة', 'Luxury gift box containing oriental perfume, oud incense, and small burner',
+   879→      95, 120, 45, ['bestseller'], 4.6, false, 'gift-perfume-set'),
+   880→    product(giftsAntiques, 'NBD-GA-005', 'إبريق شاي نحاسي تقليدي مع فناجين', 'Traditional Brass Teapot Set with Cups',
+   881→      'إبريق شاي نحاسي تقليدي مع 6 فناجين بتصميم شرقي أنيق', 'Traditional brass teapot with 6 cups in elegant oriental design',
+   882→      220, 270, 15, ['sale'], 4.5, true, 'gifts-antiques-2'),
+   883→    product(giftsAntiques, 'NBD-GA-006', 'صحن كريستال مزخرف بالذهب', 'Gold-Trimmed Crystal Decorative Plate',
+   884→      'صحن كريستال فاخر مزخرف بلمسات ذهبية للديكور والضيافة', 'Luxury crystal plate with gold trim for decor and hospitality',
+   885→      150, 185, 18, [], 4.4, false, 'gifts-antiques-3'),
+   886→  ]
+   887→
+   888→  // Wall Art & Decor products (6)
+   889→  const wallArtProducts = [
+   890→    product(wallArt, 'NBD-WA-001', 'لوحة جدارية خط عربي يدوي', 'Handwritten Arabic Calligraphy Wall Art',
+   891→      'لوحة جدارية بخط عربي أصيل مرسومة يدوياً على قماش كانفاس عالي الجودة', 'Authentic handwritten Arabic calligraphy on high-quality canvas',
+   892→      120, 150, 25, ['bestseller'], 4.8, true, 'wall-art'),
+   893→    product(wallArt, 'NBD-WA-002', 'لوحة زيتية مناظر طبيعية', 'Oil Painting Landscape',
+   894→      'لوحة زيتية رائعة لمناظر طبيعية خلابة مرسومة يدوياً بإطار خشبي فاخر', 'Stunning hand-painted oil landscape in premium wooden frame',
+   895→      280, 340, 12, ['new'], 4.7, true, 'wall-art-2'),
+   896→    product(wallArt, 'NBD-WA-003', 'مجموعة لوحات جدارية حديثة 3 قطع', 'Modern 3-Piece Wall Art Set',
+   897→      'مجموعة من 3 لوحات جدارية بتصميم عصري تجريدي بألوان هادئة', 'Set of 3 modern abstract wall art pieces in calming colors',
+   898→      180, 220, 20, [], 4.5, false, 'wall-art-3'),
+   899→    product(wallArt, 'NBD-WA-004', 'ساعة حائط خشبية بتصميم عربي', 'Arabic Design Wooden Wall Clock',
+   900→      'ساعة حائط خشبية بتصميم عربي تقليدي مع أرقام عربية وأطراف مزخرفة', 'Wooden wall clock with traditional Arabic design and ornate edges',
+   901→      95, 120, 30, ['bestseller'], 4.6, false, 'wall-art-4'),
+   902→    product(wallArt, 'NBD-WA-005', 'مرآة جدارية مزخرفة بإطار ذهبي', 'Ornate Wall Mirror with Gold Frame',
+   903→      'مرآة جدارية أنيقة بإطار ذهبي مزخرف بنقوش شرقية فاخرة', 'Elegant wall mirror with ornate gold frame featuring luxurious oriental patterns',
+   904→      160, 195, 15, ['sale'], 4.4, true, 'wall-art-5'),
+   905→    product(wallArt, 'NBD-WA-006', 'لوحة ميتال آرت مع إضاءة LED', 'Metal Art Panel with LED Lighting',
+   906→      'لوحة معدنية فنية بتصميم هندسي مع إضاءة LED خلفية لتأثير مذهل', 'Artistic metal panel with geometric design and backlit LED for stunning effect',
+   907→      220, 270, 10, [], 4.3, false, 'wall-art-6'),
+   908→  ]
+   909→
+   910→  const allProducts = [
+   911→    ...cookwareProducts,
+   912→    ...kitchenToolsProducts,
+   913→    ...servingWareProducts,
+   914→    ...cupsPitchersProducts,
+   915→    ...preparationToolsProducts,
+   916→    ...foodStorageProducts,
+   917→    ...fashionMenProducts,
+   918→    ...fashionWomenProducts,
+   919→    ...fashionKidsProducts,
+   920→    ...footwearMenProducts,
+   921→    ...footwearWomenProducts,
+   922→    ...footwearKidsProducts,
+   923→    ...perfumesOudProducts,
+   924→    ...accessoriesProducts,
+   925→    ...motherBabyProducts,
+   926→    ...homeCareProducts,
+   927→    ...electricalAppliancesProducts,
+   928→    ...electronicsProducts,
+   929→    ...childrenToysProducts,
+   930→    ...petSuppliesProducts,
+   931→    ...ornamentalPlantsProducts,
+   932→    ...giftsAntiquesProducts,
+   933→    ...wallArtProducts,
+   934→  ]
+   935→
+   936→  const createdProducts = []
+   937→  for (const p of allProducts) {
+   938→    const created = await db.product.create({ data: p })
+   939→    createdProducts.push(created)
+   940→  }
+   941→
+   942→  console.log(`✅ ${createdProducts.length} products created`)
+   943→
+   944→  // ─── Admin User ─────────────────────────────────────────────
+   945→  console.log('👤 Creating admin user...')
+   946→
+   947→  const seedAdminPassword = process.env.SEED_ADMIN_PASSWORD
+   948→  if (!seedAdminPassword || seedAdminPassword.length < 16) {
+   949→    throw new Error('SEED_ADMIN_PASSWORD must be provided and at least 16 characters long')
+   950→  }
+   951→  const adminHash = await bcrypt.hash(seedAdminPassword, 12)
+   952→  const admin = await db.user.create({
+   953→    data: {
+   954→      phone: '+218910000000',
+   955→      name: 'مدير النظام',
+   956→      role: 'admin',
+   957→      language: 'ar',
+   958→      isActive: true,
+   959→      loyaltyTier: 'platinum',
+   960→      loyaltyPoints: 0,
+   961→      walletBalance: 0,
+   962→      passwordHash: adminHash,
+   963→    },
+   964→  })
+   965→
+   966→  console.log('✅ Admin user created:', admin.phone)
+   967→
+   968→  // ─── Feature Flags ──────────────────────────────────────────
+   969→  console.log('🚩 Creating feature flags...')
+   970→
+   971→  const featureFlags = [
+   972→    { key: 'ENABLE_MOAMALAT', value: false, description: 'Enable Moamalat payment gateway integration' },
+   973→    { key: 'ENABLE_COD', value: true, description: 'Enable Cash on Delivery payment option' },
+   974→    { key: 'ENABLE_MULTI_VENDOR', value: false, description: 'Enable multi-vendor marketplace mode' },
+   975→    { key: 'ENABLE_ELASTICSEARCH', value: false, description: 'Enable Elasticsearch for product search' },
+   976→    { key: 'ENABLE_FASHION_CATEGORIES', value: true, description: 'Enable fashion product categories' },
+   977→    { key: 'ENABLE_KILL_SWITCHES', value: true, description: 'Enable kill switches for emergency feature disabling' },
+   978→    { key: 'ENABLE_SYSTEM_MODES', value: true, description: 'Enable system modes (maintenance, readonly, etc.)' },
+   979→    { key: 'ENABLE_ADVANCED_FRAUD', value: false, description: 'Enable advanced fraud detection system' },
+   980→    { key: 'ENABLE_A_B_TESTING', value: false, description: 'Enable A/B testing framework' },
+   981→    { key: 'ENABLE_COUPONS', value: true, description: 'Enable coupon/discount code system' },
+   982→    { key: 'ENABLE_REVIEWS', value: false, description: 'Enable product reviews and ratings' },
+   983→    { key: 'ENABLE_SIZE_GUIDES', value: false, description: 'Enable size guide for fashion products' },
+   984→    { key: 'ENABLE_PRODUCT_BADGES', value: true, description: 'Enable product badges (new, sale, bestseller)' },
+   985→    { key: 'ENABLE_WHATSAPP_NOTIFICATIONS', value: false, description: 'Enable WhatsApp notification channel' },
+   986→    { key: 'KILL_DISABLE_CHECKOUT', value: false, description: 'EMERGENCY: Disable all new checkouts' },
+   987→    { key: 'KILL_DISABLE_PAYMENTS', value: false, description: 'EMERGENCY: Disable payment processing' },
+   988→    { key: 'KILL_DISABLE_DELIVERY', value: false, description: 'EMERGENCY: Disable delivery scheduling' },
+   989→    { key: 'KILL_DISABLE_REGISTRATION', value: false, description: 'EMERGENCY: Disable new user registration' },
+   990→    { key: 'KILL_READONLY_MODE', value: false, description: 'EMERGENCY: Set system to read-only mode' },
+   991→    { key: 'ENABLE_ELECTRONICS_CATEGORIES', value: false, description: 'Enable electronics product categories' },
+   992→    { key: 'ENABLE_DYNAMIC_CATALOG', value: true, description: 'Enable dynamic catalog expansion with phase-based category activation' },
+   993→  ]
+   994→
+   995→  for (const flag of featureFlags) {
+   996→    await db.featureFlag.create({ data: flag })
+   997→  }
+   998→
+   999→  console.log(`✅ ${featureFlags.length} feature flags created`)
+  1000→
+  1001→  // ─── Notifications ──────────────────────────────────────────
+  1002→  console.log('🔔 Creating notifications...')
+  1003→
+  1004→  const notifications = [
+  1005→    {
+  1006→      userId: null,
+  1007→      titleAr: 'مرحباً بكم في نبض المدينة',
+  1008→      titleEn: 'Welcome to Nabd Al-Madina',
+  1009→      bodyAr: 'مرحباً بكم في متجر نبض المدينة الإلكتروني! اكتشفوا مجموعتنا المميزة من أدوات المطبخ عالية الجودة بأسعار تنافسية.',
+  1010→      bodyEn: 'Welcome to Nabd Al-Madina online store! Discover our premium collection of high-quality kitchenware at competitive prices.',
+  1011→      type: 'info',
+  1012→    },
+  1013→    {
+  1014→      userId: null,
+  1015→      titleAr: 'إطلاق كتالوج أدوات المطبخ',
+  1016→      titleEn: 'Kitchenware Catalog Launch',
+  1017→      bodyAr: 'تم إطلاق كتالوج أدوات المطبخ الجديد! تصفحوا أواني الطبخ وأدوات التحضير وأدوات التقديم بأفضل الأسعار.',
+  1018→      bodyEn: 'The new kitchenware catalog is now live! Browse cookware, preparation tools, and serving ware at the best prices.',
+  1019→      type: 'promo',
+  1020→    },
+  1021→    {
+  1022→      userId: null,
+  1023→      titleAr: 'توصيل مجاني للطلبات فوق 150 دينار',
+  1024→      titleEn: 'Free Delivery on Orders Over 150 LYD',
+  1025→      bodyAr: 'استمتعوا بالتوصيل المجاني على جميع الطلبات التي تتجاوز 150 دينار ليبي! العرض ساري لفترة محدودة.',
+  1026→      bodyEn: 'Enjoy free delivery on all orders over 150 LYD! Limited time offer.',
+  1027→      type: 'promo',
+  1028→    },
+  1029→    {
+  1030→      userId: null,
+  1031→      titleAr: 'عروض خاصة على طقم أواني الطبخ',
+  1032→      titleEn: 'Special Offers on Cookware Sets',
+  1033→      bodyAr: 'لا تفوتوا عروضنا الخاصة على طقم أواني الطبخ 7 قطع بسعر حصري! وفر أكثر من 70 دينار.',
+  1034→      bodyEn: "Don't miss our special offers on the 7-piece cookware set at an exclusive price! Save over 70 LYD.",
+  1035→      type: 'promo',
+  1036→    },
+  1037→  ]
+  1038→
+  1039→  for (const notification of notifications) {
+  1040→    await db.notification.create({ data: notification })
+  1041→  }
+  1042→
+  1043→  console.log(`✅ ${notifications.length} notifications created`)
+  1044→
+  1045→  // ─── Coupons ───────────────────────────────────────────────
+  1046→  console.log('🎟️ Creating coupons...')
+  1047→
+  1048→  const coupons = [
+  1049→    {
+  1050→      code: 'WELCOME10',
+  1051→      descriptionAr: 'خصم ترحيبي 10% على أول طلب',
+  1052→      descriptionEn: '10% welcome discount on your first order',
+  1053→      type: 'percentage',
+  1054→      value: 10,
+  1055→      minOrder: 50,
+  1056→      maxDiscount: 50,
+  1057→      usageLimit: 1000,
+  1058→      usageCount: 0,
+  1059→      perUserLimit: 1,
+  1060→      startsAt: new Date(),
+  1061→      expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), // 90 days
+  1062→      isActive: true,
+  1063→    },
+  1064→    {
+  1065→      code: 'KITCHEN25',
+  1066→      descriptionAr: 'خصم 25 دينار على الطلبات فوق 100 دينار',
+  1067→      descriptionEn: '25 LYD off orders above 100 LYD',
+  1068→      type: 'fixed',
+  1069→      value: 25,
+  1070→      minOrder: 100,
+  1071→      maxDiscount: null,
+  1072→      usageLimit: 500,
+  1073→      usageCount: 0,
+  1074→      perUserLimit: 2,
+  1075→      startsAt: new Date(),
+  1076→      expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days
+  1077→      isActive: true,
+  1078→    },
+  1079→    {
+  1080→      code: 'FREEDELIVERY',
+  1081→      descriptionAr: 'توصيل مجاني بدون حد أدنى',
+  1082→      descriptionEn: 'Free delivery with no minimum order',
+  1083→      type: 'fixed',
+  1084→      value: 10,
+  1085→      minOrder: 0,
+  1086→      maxDiscount: null,
+  1087→      usageLimit: 2000,
+  1088→      usageCount: 0,
+  1089→      perUserLimit: 3,
+  1090→      startsAt: new Date(),
+  1091→      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
+  1092→      isActive: true,
+  1093→    },
+  1094→  ]
+  1095→
+  1096→  for (const coupon of coupons) {
+  1097→    await db.coupon.create({ data: coupon })
+  1098→  }
+  1099→
+  1100→  console.log(`✅ ${coupons.length} coupons created`)
+  1101→
+  1102→  // ─── Delivery Zones ─────────────────────────────────────────
+  1103→  console.log('🚚 Creating delivery zones...')
+  1104→
+  1105→  const deliveryZones = [
+  1106→    { nameAr: 'طرابلس المركز', nameEn: 'Tripoli Central', city: 'طرابلس', area: 'المركز', fee: 8, freeAbove: 80, estimatedDays: 2, isActive: true },
+  1107→    { nameAr: 'طرابلس الضواحي', nameEn: 'Tripoli Suburbs', city: 'طرابلس', area: 'الضواحي', fee: 12, freeAbove: 120, estimatedDays: 3, isActive: true },
+  1108→    { nameAr: 'بنغازي', nameEn: 'Benghazi', city: 'بنغازي', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
+  1109→    { nameAr: 'مصراتة', nameEn: 'Misrata', city: 'مصراتة', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
+  1110→    { nameAr: 'سبها', nameEn: 'Sabha', city: 'سبها', fee: 20, freeAbove: 200, estimatedDays: 7, isActive: true },
+  1111→    { nameAr: 'باقي المدن', nameEn: 'Other Cities', city: 'أخرى', fee: 18, freeAbove: 180, estimatedDays: 5, isActive: true },
+  1112→  ]
+  1113→
+  1114→  for (const zone of deliveryZones) {
+  1115→    await db.deliveryZone.create({ data: zone })
+  1116→  }
+  1117→
+  1118→  console.log(`✅ ${deliveryZones.length} delivery zones created`)
+  1119→
+  1120→  // ─── Ledger Accounts ─────────────────────────────────────────
+  1121→  console.log('📊 Creating ledger accounts...')
+  1122→
+  1123→  const ledgerAccounts = [
+  1124→    { code: '1000', nameAr: 'النقد', nameEn: 'Cash', type: 'asset', category: 'current_asset', balance: 0 },
+  1125→    { code: '1100', nameAr: 'حساب البنك', nameEn: 'Bank Account', type: 'asset', category: 'current_asset', balance: 0 },
+  1126→    { code: '1200', nameAr: 'حسابات المدينين', nameEn: 'Accounts Receivable', type: 'asset', category: 'current_asset', balance: 0 },
+  1127→    { code: '1300', nameAr: 'المخزون', nameEn: 'Inventory', type: 'asset', category: 'current_asset', balance: 0 },
+  1128→    { code: '2000', nameAr: 'حسابات الدائنين', nameEn: 'Accounts Payable', type: 'liability', category: 'current_liability', balance: 0 },
+  1129→    { code: '2100', nameAr: 'إيرادات مقدمة', nameEn: 'Unearned Revenue', type: 'liability', category: 'current_liability', balance: 0 },
+  1130→    { code: '3000', nameAr: 'رأس المال', nameEn: 'Owner Equity', type: 'equity', category: 'owners_equity', balance: 0 },
+  1131→    { code: '3100', nameAr: 'الأرباح المحتجزة', nameEn: 'Retained Earnings', type: 'equity', category: 'owners_equity', balance: 0 },
+  1132→    { code: '4000', nameAr: 'إيرادات المبيعات', nameEn: 'Sales Revenue', type: 'revenue', category: 'operating_revenue', balance: 0 },
+  1133→    { code: '4100', nameAr: 'إيرادات التوصيل', nameEn: 'Delivery Revenue', type: 'revenue', category: 'operating_revenue', balance: 0 },
+  1134→    { code: '5000', nameAr: 'تكلفة البضاعة المباعة', nameEn: 'Cost of Goods Sold', type: 'expense', category: 'cost_of_sales', balance: 0 },
+  1135→    { code: '5100', nameAr: 'مصاريف التوصيل', nameEn: 'Delivery Expenses', type: 'expense', category: 'operating_expense', balance: 0 },
+  1136→    { code: '5200', nameAr: 'مصاريف إدارية', nameEn: 'Administrative Expenses', type: 'expense', category: 'operating_expense', balance: 0 },
+  1137→    { code: '5300', nameAr: 'خصومات ممنوحة', nameEn: 'Discounts Allowed', type: 'expense', category: 'operating_expense', balance: 0 },
+  1138→  ]
+  1139→
+  1140→  for (const account of ledgerAccounts) {
+  1141→    await db.ledgerAccount.create({ data: account })
+  1142→  }
+  1143→
+  1144→  console.log(`✅ ${ledgerAccounts.length} ledger accounts created`)
+  1145→
+  1146→  // ─── Sample Orders ────────────────────────────────────────────
+  1147→  console.log('📦 Creating sample orders...')
+  1148→
+  1149→  // First create a guest customer user
+  1150→  const demoHash = await bcrypt.hash('123456', 10)
+  1151→  const guestUser = await db.user.create({
+  1152→    data: {
+  1153→      phone: '+218911234567',
+  1154→      name: 'أحمد محمد',
+  1155→      role: 'customer',
+  1156→      language: 'ar',
+  1157→      isActive: true,
+  1158→      loyaltyTier: 'silver',
+  1159→      loyaltyPoints: 150,
+  1160→      walletBalance: 0,
+  1161→      passwordHash: demoHash,
+  1162→    },
+  1163→  })
+  1164→
+  1165→  const fatimaHash = await bcrypt.hash('123456', 10)
+  1166→  const guestUser2 = await db.user.create({
+  1167→    data: {
+  1168→      phone: '+218917654321',
+  1169→      name: 'فاطمة علي',
+  1170→      role: 'customer',
+  1171→      language: 'ar',
+  1172→      isActive: true,
+  1173→      loyaltyTier: 'gold',
+  1174→      loyaltyPoints: 500,
+  1175→      walletBalance: 50,
+  1176→      passwordHash: fatimaHash,
+  1177→    },
+  1178→  })
+  1179→
+  1180→  // Create unique addresses for each order (addressId is @unique on Order)
+  1181→  const orderAddresses = await Promise.all([
+  1182→    db.address.create({
+  1183→      data: {
+  1184→        userId: guestUser.id,
+  1185→        label: 'المنزل',
+  1186→        address: 'شارع الجمهورية، مبنى 15',
+  1187→        city: 'طرابلس',
+  1188→        area: 'المركز',
+  1189→        notes: 'الطابق الثاني',
+  1190→        isDefault: true,
+  1191→      },
+  1192→    }),
+  1193→    db.address.create({
+  1194→      data: {
+  1195→        userId: guestUser.id,
+  1196→        label: 'العمل',
+  1197→        address: 'شارع الحرية، حي الأندلس',
+  1198→        city: 'طرابلس',
+  1199→        area: 'الضواحي',
+  1200→        isDefault: false,
+  1201→      },
+  1202→    }),
+  1203→    db.address.create({
+  1204→      data: {
+  1205→        userId: guestUser2.id,
+  1206→        label: 'المنزل',
+  1207→        address: 'شارع النصر، بالقرب من المستشفى',
+  1208→        city: 'بنغازي',
+  1209→        area: 'المركز',
+  1210→        isDefault: true,
+  1211→      },
+  1212→    }),
+  1213→    db.address.create({
+  1214→      data: {
+  1215→        userId: guestUser2.id,
+  1216→        label: 'العمل',
+  1217→        address: 'شارع 1 سبتمبر، عمارة 5',
+  1218→        city: 'بنغازي',
+  1219→        isDefault: false,
+  1220→      },
+  1221→    }),
+  1222→    db.address.create({
+  1223→      data: {
+  1224→        userId: guestUser.id,
+  1225→        label: 'عنوان آخر',
+  1226→        address: 'شارع الوادي، بناية 4',
+  1227→        city: 'طرابلس',
+  1228→        area: 'المركز',
+  1229→        isDefault: false,
+  1230→      },
+  1231→    }),
+  1232→    db.address.create({
+  1233→      data: {
+  1234→        userId: admin.id,
+  1235→        label: 'العمل',
+  1236→        address: 'شارع السيول، برج التجارة',
+  1237→        city: 'طرابلس',
+  1238→        area: 'سيول',
+  1239→        isDefault: true,
+  1240→      },
+  1241→    }),
+  1242→    db.address.create({
+  1243→      data: {
+  1244→        userId: guestUser.id,
+  1245→        label: 'منزل العائلة',
+  1246→        address: 'شارع الكورنيش، فيلا 8',
+  1247→        city: 'طرابلس',
+  1248→        area: 'الضواحي',
+  1249→        isDefault: false,
+  1250→      },
+  1251→    }),
+  1252→    db.address.create({
+  1253→      data: {
+  1254→        userId: guestUser2.id,
+  1255→        label: 'عنوان آخر',
+  1256→        address: 'شارع المصنعة، بناية 12',
+  1257→        city: 'بنغازي',
+  1258→        isDefault: false,
+  1259→      },
+  1260→    }),
+  1261→  ])
+  1262→
+  1263→  // Get some products for orders
+  1264→  const sampleProducts = await db.product.findMany({ take: 10 })
+  1265→  if (sampleProducts.length >= 4) {
+  1266→    const sampleOrders = [
+  1267→      {
+  1268→        userId: guestUser.id,
+  1269→        orderNumber: 'NBD-20260301-1234',
+  1270→        status: 'delivered',
+  1271→        paymentMethod: 'cod',
+  1272→        paymentStatus: 'paid',
+  1273→        subtotal: 235,
+  1274→        deliveryFee: 0,
+  1275→        discount: 23.5,
+  1276→        total: 211.5,
+  1277→        currency: 'LYD',
+  1278→        notes: null,
+  1279→        fraudScore: 0,
+  1280→        fraudFlagged: false,
+  1281→        deliveredAt: new Date('2026-03-04'),
+  1282→        addressId: orderAddresses[0].id,
+  1283→        createdAt: new Date('2026-03-01'),
+  1284→        items: {
+  1285→          create: [
+  1286→            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+  1287→            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+  1288→          ],
+  1289→        },
+  1290→        statusLog: {
+  1291→          create: [
+  1292→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-01') },
+  1293→            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-01') },
+  1294→            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-02') },
+  1295→            { status: 'shipped', note: 'Order shipped via local carrier', createdAt: new Date('2026-03-02') },
+  1296→            { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-03-04') },
+  1297→          ],
+  1298→        },
+  1299→      },
+  1300→      {
+  1301→        userId: guestUser.id,
+  1302→        orderNumber: 'NBD-20260305-2345',
+  1303→        status: 'shipped',
+  1304→        paymentMethod: 'cod',
+  1305→        paymentStatus: 'pending',
+  1306→        subtotal: 350,
+  1307→        deliveryFee: 0,
+  1308→        discount: 0,
+  1309→        total: 350,
+  1310→        currency: 'LYD',
+  1311→        notes: 'يرجى التوصيل قبل الظهر',
+  1312→        fraudScore: 0,
+  1313→        fraudFlagged: false,
+  1314→        addressId: orderAddresses[1].id,
+  1315→        createdAt: new Date('2026-03-05'),
+  1316→        items: {
+  1317→          create: [
+  1318→            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
+  1319→          ],
+  1320→        },
+  1321→        statusLog: {
+  1322→          create: [
+  1323→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-05') },
+  1324→            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-05') },
+  1325→            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-06') },
+  1326→            { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-03-06') },
+  1327→          ],
+  1328→        },
+  1329→      },
+  1330→      {
+  1331→        userId: guestUser2.id,
+  1332→        orderNumber: 'NBD-20260307-3456',
+  1333→        status: 'processing',
+  1334→        paymentMethod: 'cod',
+  1335→        paymentStatus: 'pending',
+  1336→        subtotal: 120,
+  1337→        deliveryFee: 15,
+  1338→        discount: 12,
+  1339→        total: 123,
+  1340→        currency: 'LYD',
+  1341→        notes: null,
+  1342→        fraudScore: 10,
+  1343→        fraudFlagged: false,
+  1344→        addressId: orderAddresses[2].id,
+  1345→        createdAt: new Date('2026-03-07'),
+  1346→        items: {
+  1347→          create: [
+  1348→            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+  1349→            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+  1350→          ],
+  1351→        },
+  1352→        statusLog: {
+  1353→          create: [
+  1354→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-07') },
+  1355→            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-07') },
+  1356→            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-08') },
+  1357→          ],
+  1358→        },
+  1359→      },
+  1360→      {
+  1361→        userId: guestUser2.id,
+  1362→        orderNumber: 'NBD-20260309-4567',
+  1363→        status: 'confirmed',
+  1364→        paymentMethod: 'cod',
+  1365→        paymentStatus: 'pending',
+  1366→        subtotal: 85,
+  1367→        deliveryFee: 8,
+  1368→        discount: 0,
+  1369→        total: 93,
+  1370→        currency: 'LYD',
+  1371→        notes: null,
+  1372→        fraudScore: 0,
+  1373→        fraudFlagged: false,
+  1374→        addressId: orderAddresses[3].id,
+  1375→        createdAt: new Date('2026-03-09'),
+  1376→        items: {
+  1377→          create: [
+  1378→            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+  1379→          ],
+  1380→        },
+  1381→        statusLog: {
+  1382→          create: [
+  1383→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-09') },
+  1384→            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-09') },
+  1385→          ],
+  1386→        },
+  1387→      },
+  1388→      {
+  1389→        userId: guestUser.id,
+  1390→        orderNumber: 'NBD-20260310-5678',
+  1391→        status: 'pending',
+  1392→        paymentMethod: 'cod',
+  1393→        paymentStatus: 'pending',
+  1394→        subtotal: 530,
+  1395→        deliveryFee: 0,
+  1396→        discount: 53,
+  1397→        total: 477,
+  1398→        currency: 'LYD',
+  1399→        notes: null,
+  1400→        fraudScore: 35,
+  1401→        fraudFlagged: false,
+  1402→        addressId: orderAddresses[4].id,
+  1403→        createdAt: new Date('2026-03-10'),
+  1404→        items: {
+  1405→          create: [
+  1406→            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 2, total: sampleProducts[0].price * 2, image: sampleProducts[0].mainImage },
+  1407→            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
+  1408→          ],
+  1409→        },
+  1410→        statusLog: {
+  1411→          create: [
+  1412→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-10') },
+  1413→          ],
+  1414→        },
+  1415→      },
+  1416→      {
+  1417→        userId: admin.id,
+  1418→        orderNumber: 'NBD-20260310-6789',
+  1419→        status: 'pending',
+  1420→        paymentMethod: 'cod',
+  1421→        paymentStatus: 'pending',
+  1422→        subtotal: 750,
+  1423→        deliveryFee: 0,
+  1424→        discount: 0,
+  1425→        total: 750,
+  1426→        currency: 'LYD',
+  1427→        notes: 'طلب تجريبي',
+  1428→        fraudScore: 55,
+  1429→        fraudFlagged: true,
+  1430→        addressId: orderAddresses[5].id,
+  1431→        createdAt: new Date('2026-03-10'),
+  1432→        items: {
+  1433→          create: [
+  1434→            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 2, total: sampleProducts[2].price * 2, image: sampleProducts[2].mainImage },
+  1435→            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+  1436→          ],
+  1437→        },
+  1438→        statusLog: {
+  1439→          create: [
+  1440→            { status: 'pending', note: 'Order created - flagged for fraud review', createdAt: new Date('2026-03-10') },
+  1441→          ],
+  1442→        },
+  1443→      },
+  1444→      {
+  1445→        userId: guestUser.id,
+  1446→        orderNumber: 'NBD-20260225-7890',
+  1447→        status: 'cancelled',
+  1448→        paymentMethod: 'cod',
+  1449→        paymentStatus: 'pending',
+  1450→        subtotal: 45,
+  1451→        deliveryFee: 10,
+  1452→        discount: 0,
+  1453→        total: 55,
+  1454→        currency: 'LYD',
+  1455→        notes: null,
+  1456→        fraudScore: 0,
+  1457→        fraudFlagged: false,
+  1458→        cancelledAt: new Date('2026-02-26'),
+  1459→        addressId: orderAddresses[6].id,
+  1460→        createdAt: new Date('2026-02-25'),
+  1461→        items: {
+  1462→          create: [
+  1463→            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+  1464→          ],
+  1465→        },
+  1466→        statusLog: {
+  1467→          create: [
+  1468→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-25') },
+  1469→            { status: 'cancelled', note: 'Customer requested cancellation', createdAt: new Date('2026-02-26') },
+  1470→          ],
+  1471→        },
+  1472→      },
+  1473→      {
+  1474→        userId: guestUser2.id,
+  1475→        orderNumber: 'NBD-20260220-8901',
+  1476→        status: 'delivered',
+  1477→        paymentMethod: 'cod',
+  1478→        paymentStatus: 'paid',
+  1479→        subtotal: 180,
+  1480→        deliveryFee: 0,
+  1481→        discount: 18,
+  1482→        total: 162,
+  1483→        currency: 'LYD',
+  1484→        notes: null,
+  1485→        fraudScore: 0,
+  1486→        fraudFlagged: false,
+  1487→        deliveredAt: new Date('2026-02-24'),
+  1488→        addressId: orderAddresses[7].id,
+  1489→        createdAt: new Date('2026-02-20'),
+  1490→        items: {
+  1491→          create: [
+  1492→            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+  1493→            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+  1494→          ],
+  1495→        },
+  1496→        statusLog: {
+  1497→          create: [
+  1498→            { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-20') },
+  1499→            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-02-20') },
+  1500→            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-02-21') },
+  1501→            { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-02-22') },
+  1502→            { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-02-24') },
+  1503→          ],
+  1504→        },
+  1505→      },
+  1506→    ]
+  1507→
+  1508→    for (const orderData of sampleOrders) {
+  1509→      await db.order.create({ data: orderData })
+  1510→    }
+  1511→
+  1512→    console.log(`✅ ${sampleOrders.length} sample orders created`)
+  1513→  } else {
+  1514→    console.log('⚠️ Not enough products for sample orders')
+  1515→  }
+  1516→
+  1517→  // ─── Vendors ────────────────────────────────────────────────
+  1518→  console.log('🏪 Creating vendors...')
+  1519→
+  1520→  const vendors = [
+  1521→    {
+  1522→      nameAr: 'مطبخ ليبيا',
+  1523→      nameEn: 'Libya Kitchen',
+  1524→      type: 'RETAILER',
+  1525→      commission: 10,
+  1526→      phone: '+218912000001',
+  1527→      email: 'info@libyakitchen.ly',
+  1528→      descriptionAr: 'متجر متخصص في أواني المطبخ ولوازم الطبخ الليبية',
+  1529→      descriptionEn: 'Specialized store for Libyan kitchen cookware and supplies',
+  1530→      isActive: true,
+  1531→      isVerified: true,
+  1532→      rating: 4.5,
+  1533→      totalSales: 250,
+  1534→    },
+  1535→    {
+  1536→      nameAr: 'أواني الشرق',
+  1537→      nameEn: 'East Utensils',
+  1538→      type: 'BRAND_OFFICIAL',
+  1539→      commission: 5,
+  1540→      phone: '+218912000002',
+  1541→      email: 'sales@eastutensils.ly',
+  1542→      descriptionAr: 'الوكيل الرسمي لعلامة أواني الشرق التجارية في ليبيا',
+  1543→      descriptionEn: 'Official distributor of East Utensils brand in Libya',
+  1544→      isActive: true,
+  1545→      isVerified: true,
+  1546→      rating: 4.7,
+  1547→      totalSales: 500,
+  1548→    },
+  1549→    {
+  1550→      nameAr: 'صناع التراث',
+  1551→      nameEn: 'Heritage Makers',
+  1552→      type: 'LOCAL_ARTISAN',
+  1553→      commission: 15,
+  1554→      phone: '+218912000003',
+  1555→      email: 'crafts@heritagemakers.ly',
+  1556→      descriptionAr: 'حرفيون محليون متخصصون في الأواني النحاسية التقليدية المصنوعة يدوياً',
+  1557→      descriptionEn: 'Local artisans specializing in handcrafted traditional copper utensils',
+  1558→      isActive: true,
+  1559→      isVerified: false,
+  1560→      rating: 4.9,
+  1561→      totalSales: 80,
+  1562→    },
+  1563→  ]
+  1564→
+  1565→  const createdVendors = []
+  1566→  for (const vendor of vendors) {
+  1567→    const created = await db.vendor.create({ data: vendor })
+  1568→    createdVendors.push(created)
+  1569→  }
+  1570→
+  1571→  console.log(`✅ ${createdVendors.length} vendors created`)
+  1572→
+  1573→  // ─── Update Product Attributes ─────────────────────────────
+  1574→  console.log('🔧 Updating product attributes (comprehensive)...')
+  1575→
+  1576→  const allProductsWithCategories = await db.product.findMany({
+  1577→    include: { category: true },
+  1578→    orderBy: { createdAt: 'asc' },
+  1579→  })
+  1580→
+  1581→  // Category-specific attribute templates
+  1582→  const categoryAttributes: Record<string, Array<Record<string, unknown>>> = {
+  1583→    cookware: [
+  1584→      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 24, height: 18, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '5L', protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1585→      { sizes: undefined, colors: [{ nameAr: 'رمادي غامق', nameEn: 'Dark Gray', hex: '#4a4a4a' }, { nameAr: 'برونزي', nameEn: 'Bronze', hex: '#CD7F32' }], weight: 4.5, width: 35, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '7 قطع', protection: { ar: 'طبقة غير لاصقة', en: 'Non-stick coating' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1586→      { sizes: undefined, colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 1.2, width: 28, height: 6, depth: 28, countryOfOrigin: { ar: 'فرنسا', en: 'France' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '28سم', protection: { ar: 'طبقة تيتانيوم', en: 'Titanium coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1587→      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.5, width: 22, height: 22, depth: 22, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '6L', protection: { ar: 'صمام أمان', en: 'Safety valve' }, warranty: { ar: '3 سنوات', en: '3 Years' } },
+  1588→      { sizes: undefined, colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '3L', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1589→      { sizes: undefined, colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.0, width: 26, height: 5, depth: 26, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'سيراميك', en: 'Ceramic' }], capacity: '26سم', protection: { ar: 'طبقة سيراميك', en: 'Ceramic coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1590→      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 3.0, width: 30, height: 30, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '10L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1591→    ],
+  1592→    'kitchen-tools': [
+  1593→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 30, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب الزان', en: 'Beech Wood' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1594→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.2, width: 5, height: 25, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1595→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 10, height: 20, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], protection: { ar: 'آمن للطبخ', en: 'Cooking safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1596→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.8, width: 15, height: 35, depth: 15, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1597→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.4, width: 12, height: 28, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1598→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.6, width: 20, height: 25, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1599→    ],
+  1600→    'serving-ware': [
+  1601→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 35, height: 8, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1602→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 1.5, width: 30, height: 10, depth: 20, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], protection: { ar: 'مقاوم للكسر', en: 'Shatter resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1603→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.8, width: 40, height: 5, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1604→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#0066CC' }], weight: 3.0, width: 50, height: 12, depth: 35, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1605→      { colors: [{ nameAr: 'خشبي', nameEn: 'Wooden', hex: '#DEB887' }], weight: 1.2, width: 35, height: 3, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب الجوز', en: 'Walnut Wood' }], protection: { ar: 'مقاوم للرطوبة', en: 'Moisture resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1606→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#90EE90' }], weight: 0.8, width: 20, height: 15, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1607→    ],
+  1608→    'cups-pitchers': [
+  1609→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 8, height: 12, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '350ml', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1610→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.25, width: 7, height: 10, depth: 7, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '250ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1611→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.2, width: 7, height: 9, depth: 7, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '300ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1612→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.35, width: 9, height: 14, depth: 9, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '400ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1613→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.8, width: 12, height: 25, depth: 12, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], capacity: '1.5L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1614→      { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.6, width: 10, height: 20, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '800ml', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1615→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.4, width: 8, height: 18, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '500ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1616→    ],
+  1617→    'preparation-tools': [
+  1618→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.15, width: 5, height: 20, depth: 2, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1619→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '300W', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1620→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.3, width: 10, height: 25, depth: 10, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'شفارات حادة', en: 'Sharp blades' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1621→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.5, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1622→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 2.5, width: 25, height: 15, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'رخام', en: 'Marble' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1623→    ],
+  1624→    'food-storage': [
+  1625→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1626→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.5, width: 12, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '750ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1627→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.2, width: 15, height: 8, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '500ml', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1628→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.4, width: 20, height: 10, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '2L', protection: { ar: 'حافظ للبرودة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1629→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.6, width: 25, height: 15, depth: 15, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '1.5L', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1630→    ],
+  1631→    'fashion-men': [
+  1632→      { sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن 100%', en: '100% Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1633→      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }, { ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن مخلوط', en: 'Cotton Blend' }, protection: { ar: 'مقاوم للتجعد', en: 'Wrinkle resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1634→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1635→      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1636→      { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], fabric: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1637→      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.6, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للرياح', en: 'Wind resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1638→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'إيلاستين', en: 'Elastane' }], fabric: { ar: 'قطن مطاطي', en: 'Stretch Cotton' }, protection: { ar: 'مريح للحركة', en: 'Comfortable movement' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1639→    ],
+  1640→    'fashion-women': [
+  1641→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'شيفون', en: 'Chiffon' }], fabric: { ar: 'شيفون', en: 'Chiffon' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1642→      { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1643→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'جيرسي', en: 'Jersey' }, protection: { ar: 'مطاطي', en: 'Stretchy' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1644→      { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'حرير', en: 'Silk' }], fabric: { ar: 'حرير', en: 'Silk' }, protection: { ar: 'تنظيف جاف', en: 'Dry clean only' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1645→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1646→      { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'دانتيل', en: 'Lace' }], fabric: { ar: 'قطن مع دانتيل', en: 'Cotton with Lace' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1647→      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.6, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1648→    ],
+  1649→    'fashion-kids': [
+  1650→      { sizes: ['2-3', '4-5', '6-7', '8-9'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-9 سنوات', en: '2-9 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1651→      { sizes: ['4-5', '6-7', '8-9', '10-11'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '4-11 سنة', en: '4-11 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1652→      { sizes: ['3-4', '5-6', '7-8'], colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن عضوي', en: 'Organic Cotton' }, ageGroup: { ar: '3-8 سنوات', en: '3-8 years' }, protection: { ar: 'قطن عضوي', en: 'Organic cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1653→      { sizes: ['6-7', '8-9', '10-11', '12-13'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, ageGroup: { ar: '6-13 سنة', en: '6-13 years' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1654→      { sizes: ['2-3', '4-5', '6-7'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-7 سنوات', en: '2-7 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1655→    ],
+  1656→    'footwear-men': [
+  1657→      { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, width: 10, height: 12, depth: 30, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1658→      { sizes: ['39', '40', '41', '42', '43', '44', '45'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1659→      { sizes: ['40', '41', '42', '43'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.7, width: 10, height: 10, depth: 29, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1660→      { sizes: ['41', '42', '43', '44'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.9, width: 12, height: 14, depth: 32, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1661→      { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.75, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1662→    ],
+  1663→    'footwear-women': [
+  1664→      { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.4, width: 8, height: 8, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1665→      { sizes: ['37', '38', '39', '40'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 8, height: 5, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1666→      { sizes: ['36', '37', '38', '39'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.35, width: 7, height: 10, depth: 23, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1667→      { sizes: ['38', '39', '40'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.5, width: 9, height: 5, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1668→      { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, width: 8, height: 4, depth: 22, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'خفيف الوزن', en: 'Lightweight' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1669→    ],
+  1670→    'footwear-kids': [
+  1671→      { sizes: ['25', '26', '27', '28', '29', '30'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.2, width: 7, height: 5, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1672→      { sizes: ['28', '29', '30', '31', '32', '33'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.25, width: 8, height: 6, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '5-9 سنوات', en: '5-9 years' }, protection: { ar: 'مضاد للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1673→      { sizes: ['30', '31', '32', '33', '34', '35'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 9, height: 8, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '7-12 سنة', en: '7-12 years' }, protection: { ar: 'مريح للرياضة', en: 'Sports comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1674→      { sizes: ['26', '27', '28', '29', '30'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.2, width: 7, height: 4, depth: 17, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+  1675→    ],
+  1676→    'perfumes-oud': [
+  1677→      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.15, width: 5, height: 12, depth: 5, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'عود شرقي', en: 'Oriental Oud' }, capacity: '50ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1678→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, width: 6, height: 15, depth: 6, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود كمبودي', en: 'Cambodian Oud' }], fragrance: { ar: 'مسك وعنبر', en: 'Musk & Amber' }, capacity: '100ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1679→      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.1, width: 4, height: 10, depth: 4, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مركب عطري', en: 'Fragrance Compound' }], fragrance: { ar: 'فل وياسمين', en: 'Jasmine & Rose' }, capacity: '30ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1680→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 10, depth: 8, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'بخور عود', en: 'Oud Incense' }, capacity: '50g', protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1681→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.05, width: 3, height: 8, depth: 3, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مسك أبيض', en: 'White Musk' }], fragrance: { ar: 'مسك أبيض', en: 'White Musk' }, capacity: '15ml', protection: { ar: 'محكم الإغلاق', en: 'Sealed' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1682→      { colors: [{ nameAr: 'عنبري', nameEn: 'Amber', hex: '#FFBF00' }], weight: 0.25, width: 7, height: 14, depth: 7, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'مسك وعنبر', en: 'Musk & Amber' }], fragrance: { ar: 'عنبر ومسك', en: 'Amber & Musk' }, capacity: '75ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1683→    ],
+  1684→    accessories: [
+  1685→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.05, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للبهتان', en: 'Tarnish resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1686→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.1, width: 4, height: 8, depth: 2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1687→      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.03, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ذهب عيار 18', en: '18K Gold' }], protection: { ar: 'شهادة أصالة', en: 'Authenticity certificate' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1688→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 12, height: 18, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1689→      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.08, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1690→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.02, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي كربونات', en: 'Polycarbonate' }], protection: { ar: 'مقاوم للصدمات', en: 'Shock resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1691→    ],
+  1692→    'mother-baby': [
+  1693→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }], weight: 0.5, width: 20, height: 15, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن عضوي', en: 'Organic Cotton' }], ageGroup: { ar: '0-12 شهر', en: '0-12 months' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1694→      { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 2.0, width: 30, height: 40, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1695→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 25, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1696→      { colors: [{ nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], ageGroup: { ar: '3-12 شهر', en: '3-12 months' }, protection: { ar: 'آمن للمضغ', en: 'Chew safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1697→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.8, width: 22, height: 18, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1698→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.4, width: 18, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي بروبيلين', en: 'Polypropylene' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1699→      { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 1.0, width: 35, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'قطن طبيعي', en: 'Natural cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+  1700→    ],
+  1701→    'home-care': [
+  1702→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.2, width: 15, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'آمن للاستخدام المنزلي', en: 'Home use safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1703→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 3.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '5L', protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1704→      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 2.5, width: 30, height: 15, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], capacity: '2L', protection: { ar: 'فلتر HEPA', en: 'HEPA filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1705→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 12, height: 20, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '500ml', protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1706→      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '300ml', protection: { ar: 'رذاذ متين', en: 'Durable spray' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1707→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 20, height: 20, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '3L', protection: { ar: 'فلتر مدمج', en: 'Built-in filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1708→    ],
+  1709→    'electrical-appliances': [
+  1710→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.5, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '1000W', capacity: '1.7L', protection: { ar: 'حماية من الغليان الجاف', en: 'Dry boil protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1711→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 8.0, width: 40, height: 35, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '2200W', capacity: '10Kg', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1712→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 5.0, width: 45, height: 85, depth: 55, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], power: '150W', capacity: '320L', protection: { ar: 'ضاغط موفر للطاقة', en: 'Energy saving compressor' }, warranty: { ar: '5 سنوات', en: '5 Years' } },
+  1713→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.0, width: 30, height: 25, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '900W', capacity: '25L', protection: { ar: 'حماية من الإشعاع', en: 'Radiation protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1714→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 6.0, width: 35, height: 40, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '1800W', capacity: '8Kg', protection: { ar: 'فلتر ذاتي التنظيف', en: 'Self-cleaning filter' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+  1715→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.0, width: 15, height: 25, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '800W', capacity: '1L', protection: { ar: 'حماية من التسخين الزائد', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1716→      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.5, width: 25, height: 30, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }, { ar: 'بلاستيك', en: 'Plastic' }], power: '1200W', capacity: '2L', protection: { ar: 'شفرة أمان', en: 'Safety blade' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1717→    ],
+  1718→    electronics: [
+  1719→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 7, depth: 1, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '6.5 بوصة', connectivity: ['WiFi', 'Bluetooth', '4G'], protection: { ar: 'زجاج مقسى', en: 'Tempered glass' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1720→      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 30, height: 20, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '10.1 بوصة', connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شاشة مقاومة للخدش', en: 'Scratch resistant screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1721→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.5, width: 36, height: 24, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '15.6 بوصة', connectivity: ['WiFi', 'Bluetooth', 'USB-C', 'HDMI'], protection: { ar: 'حقيبة حماية', en: 'Protection bag' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1722→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.04, width: 5, height: 5, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['Bluetooth 5.0'], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1723→      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, width: 12, height: 8, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شحن ذكي', en: 'Smart charging' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1724→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 20, height: 20, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth', 'USB'], protection: { ar: 'شاشة IPS', en: 'IPS screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+  1725→    ],
+  1726→    'children-toys': [
+  1727→      { sizes: undefined, colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '3+ سنوات', en: '3+ years' }, protection: { ar: 'خالي من المواد السامة', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1728→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.8, width: 25, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب', en: 'Wood' }], ageGroup: { ar: '2+ سنوات', en: '2+ years' }, protection: { ar: 'ألوان آمنة', en: 'Safe paints' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1729→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 1.2, width: 30, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '1-3 سنوات', en: '1-3 years' }, protection: { ar: 'حواف مستديرة', en: 'Rounded edges' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1730→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1731→      { colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.6, width: 20, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '5+ سنوات', en: '5+ years' }, protection: { ar: 'بطارية آمنة', en: 'Safe battery' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1732→      { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.2, width: 10, height: 5, depth: 10, countryOfOrigin: { ar: 'بولندا', en: 'Poland' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '6+ سنوات', en: '6+ years' }, protection: { ar: 'قطع أصلية', en: 'Original pieces' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1733→    ],
+  1734→    'pet-supplies': [
+  1735→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 5.0, width: 40, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'حبوب ذرة', en: 'Corn Grains' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'غني بالفيتامينات', en: 'Vitamin enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
+  1736→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 8.0, width: 45, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'لحم وبقوليات', en: 'Meat & Legumes' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غني بالبروتين', en: 'Protein enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
+  1737→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], petType: { ar: 'قطط وكلاب', en: 'Cats & Dogs' }, protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+  1738→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'برتقالي', nameEn: 'Orange', hex: '#FF8C00' }], weight: 0.1, width: 8, height: 8, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'مطاط', en: 'Rubber' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غير سام', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1739→      { colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 1.0, width: 30, height: 20, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'مريح ودافئ', en: 'Warm & comfortable' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+  1740→    ],
+  1741→    'ornamental-plants': [
+  1742→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 2.0, width: 25, height: 40, depth: 25, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي', en: 'Indoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+  1743→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 1.5, width: 20, height: 35, depth: 20, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي مزهر', en: 'Indoor flowering' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+  1744→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.5, width: 15, height: 20, depth: 15, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'صبار طبيعي', en: 'Natural Cactus' }], plantType: { ar: 'صحراوي', en: 'Desert' }, protection: { ar: 'يتحمل الجفاف', en: 'Drought tolerant' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+  1745→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 3.0, width: 30, height: 50, depth: 30, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'خارجي', en: 'Outdoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+  1746→      { colors: [{ nameAr: 'أخضر فاتح', nameEn: 'Light Green', hex: '#90EE90' }], weight: 1.0, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'عطري', en: 'Aromatic' }, protection: { ar: 'طبيعي 100%', en: '100% Natural' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+  1747→    ],
+  1748→    'gifts-antiques': [
+  1749→      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'كريستال', en: 'Crystal' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف هدايا', en: 'Gift packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1750→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.0, width: 20, height: 30, depth: 15, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب زان', en: 'Beech Wood' }], finish: { ar: 'قديم', en: 'Antique' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1751→      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'رخام', en: 'Marble' }], finish: { ar: 'مصقول', en: 'Polished' }, protection: { ar: 'قاعدة مانعة للانزلاق', en: 'Anti-slip base' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1752→      { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.8, width: 12, height: 18, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], finish: { ar: 'مطروق', en: 'Hammered' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1753→      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], finish: { ar: 'مطلي', en: 'Painted' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1754→    ],
+  1755→    'wall-art': [
+  1756→      { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 1.0, width: 60, height: 40, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش كنفاس', en: 'Canvas' }], finish: { ar: 'مطلي بإطار', en: 'Framed' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1757→      { colors: [{ nameAr: 'أسود وأبيض', nameEn: 'Black & White', hex: '#808080' }], weight: 0.8, width: 50, height: 70, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ورق فاخر', en: 'Premium Paper' }], finish: { ar: 'بدون إطار', en: 'Unframed' }, protection: { ar: 'تغليف أسطواني', en: 'Roll packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1758→      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 80, height: 60, depth: 4, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب', en: 'Wood' }, { ar: 'معدن', en: 'Metal' }], finish: { ar: 'ثلاثي الأبعاد', en: '3D' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1759→      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.5, width: 40, height: 40, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'أكريليك', en: 'Acrylic' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1760→      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.5, width: 70, height: 50, depth: 3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'خشب', en: 'Wood' }], finish: { ar: 'حفر يدوي', en: 'Hand carved' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+  1761→    ],
+  1762→  }
+  1763→
+  1764→  let attributesUpdated = 0
+  1765→  for (const prod of allProductsWithCategories) {
+  1766→    const catSlug = prod.category?.slug
+  1767→    if (!catSlug || !categoryAttributes[catSlug]) continue
+  1768→    const catAttrs = categoryAttributes[catSlug]
+  1769→    // Find index within this category's products
+  1770→    const sameCategoryProducts = allProductsWithCategories.filter(p => p.category?.slug === catSlug)
+  1771→    const idxInCategory = sameCategoryProducts.indexOf(prod)
+  1772→    const attrTemplate = catAttrs[idxInCategory % catAttrs.length]
+  1773→    if (!attrTemplate) continue
+  1774→
+  1775→    await db.product.update({
+  1776→      where: { id: prod.id },
+  1777→      data: { attributes: JSON.stringify(attrTemplate) },
+  1778→    })
+  1779→    attributesUpdated++
+  1780→  }
+  1781→
+  1782→  console.log(`✅ ${attributesUpdated} products updated with comprehensive attributes`)
+  1783→
+  1784→  // ─── Reviews ───────────────────────────────────────────────
+  1785→  console.log('⭐ Creating reviews...')
+  1786→
+  1787→  const reviewProducts = await db.product.findMany({ take: 8 })
+  1788→
+  1789→  const reviews = [
+  1790→    {
+  1791→      productId: reviewProducts[0]?.id,
+  1792→      userId: guestUser.id,
+  1793→      rating: 5,
+  1794→      title: 'منتج ممتاز',
+  1795→      comment: 'قدر ستانلس ستيل عالي الجودة، أنصح به بشدة. الطبخ فيه متعة والتنظيف سهل جداً.',
+  1796→      isVerified: true,
+  1797→      isActive: true,
+  1798→      createdAt: new Date('2026-02-15'),
+  1799→    },
+  1800→    {
+  1801→      productId: reviewProducts[1]?.id,
+  1802→      userId: guestUser2.id,
+  1803→      rating: 4,
+  1804→      title: 'طقم جيد لكن السعر مرتفع',
+  1805→      comment: 'طقم أواني ممتاز وعملي، لكن السعر كان يمكن أن يكون أفضل. الجودة عالية والطبقة غير اللاصقة فعالة.',
+  1806→      isVerified: true,
+  1807→      isActive: true,
+  1808→      createdAt: new Date('2026-02-20'),
+  1809→    },
+  1810→    {
+  1811→      productId: reviewProducts[2]?.id,
+  1812→      userId: guestUser.id,
+  1813→      rating: 5,
+  1814→      title: 'أفضل مقلاة',
+  1815→      comment: 'مقلاة تيفال رائعة! الطبقة غير الاصقة ممتازة ولا تلتصق بها الأطعمة أبداً. أنصح بها لكل ربة بيت.',
+  1816→      isVerified: true,
+  1817→      isActive: true,
+  1818→      createdAt: new Date('2026-03-01'),
+  1819→    },
+  1820→    {
+  1821→      productId: reviewProducts[3]?.id,
+  1822→      userId: guestUser2.id,
+  1823→      rating: 3,
+  1824→      title: 'جودة متوسطة',
+  1825→      comment: 'المنتج جيد لكن لم يكن كما توقعت. يحتاج إلى تحسين في المقبض.',
+  1826→      isVerified: false,
+  1827→      isActive: true,
+  1828→      createdAt: new Date('2026-03-03'),
+  1829→    },
+  1830→    {
+  1831→      productId: reviewProducts[4]?.id,
+  1832→      userId: guestUser.id,
+  1833→      rating: 5,
+  1834→      title: 'تراث ليبي أصيل',
+  1835→      comment: 'قدر نحاسي تقليدي مصنوع بحرفية عالية! يعكس التراث الليبي الأصيل. قطعة فنية وعملية في نفس الوقت.',
+  1836→      isVerified: true,
+  1837→      isActive: true,
+  1838→      createdAt: new Date('2026-03-05'),
+  1839→    },
+  1840→    {
+  1841→      productId: reviewProducts[5]?.id,
+  1842→      userId: guestUser2.id,
+  1843→      rating: 4,
+  1844→      title: 'ملاعق خشبية مريحة',
+  1845→      comment: 'طقم ملاعق خشبية مريح جداً في الاستخدام. الخشب طبيعي ولا يخدش الأواني. سأشتري مرة أخرى.',
+  1846→      isVerified: false,
+  1847→      isActive: true,
+  1848→      createdAt: new Date('2026-03-06'),
+  1849→    },
+  1850→    {
+  1851→      productId: reviewProducts[6]?.id,
+  1852→      userId: guestUser.id,
+  1853→      rating: 4,
+  1854→      title: 'إبريق شاي أنيق',
+  1855→      comment: 'إبريق شاي زجاجي أنيق جداً. المنخل المدمج ميزة رائعة. فقط يحتاج عناية في الغسيل لأنه زجاج.',
+  1856→      isVerified: true,
+  1857→      isActive: true,
+  1858→      createdAt: new Date('2026-03-08'),
+  1859→    },
+  1860→    {
+  1861→      productId: reviewProducts[7]?.id,
+  1862→      userId: guestUser2.id,
+  1863→      rating: 3,
+  1864→      title: 'منتج عادي',
+  1865→      comment: 'المنتج يؤدي الغرض لكن لا يوجد شيء مميز. يمكن العثور على أفضل بسعر مشابه.',
+  1866→      isVerified: false,
+  1867→      isActive: true,
+  1868→      createdAt: new Date('2026-03-09'),
+  1869→    },
+  1870→  ]
+  1871→
+  1872→  let reviewsCreated = 0
+  1873→  for (const review of reviews) {
+  1874→    if (review.productId) {
+  1875→      await db.review.create({ data: review })
+  1876→      reviewsCreated++
+  1877→    }
+  1878→  }
+  1879→
+  1880→  console.log(`✅ ${reviewsCreated} reviews created`)
+  1881→
+  1882→  // ─── Inventory Movements ──────────────────────────────────
+  1883→  console.log('📋 Creating inventory movements...')
+  1884→
+  1885→  const inventoryProducts = await db.product.findMany({ take: 10 })
+  1886→
+  1887→  const inventoryMovements = [
+  1888→    { productId: inventoryProducts[0]?.id, type: 'in', quantity: 50, reference: 'PO-2026-001', note: 'Initial stock receipt from Libya Kitchen', createdBy: admin.id, createdAt: new Date('2026-02-01') },
+  1889→    { productId: inventoryProducts[0]?.id, type: 'out', quantity: 5, reference: 'NBD-20260301-1234', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-01') },
+  1890→    { productId: inventoryProducts[1]?.id, type: 'in', quantity: 30, reference: 'PO-2026-002', note: 'Restock from East Utensils', createdBy: admin.id, createdAt: new Date('2026-02-05') },
+  1891→    { productId: inventoryProducts[1]?.id, type: 'out', quantity: 3, reference: 'NBD-20260305-2345', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-05') },
+  1892→    { productId: inventoryProducts[2]?.id, type: 'in', quantity: 80, reference: 'PO-2026-003', note: 'Bulk stock from supplier', createdBy: admin.id, createdAt: new Date('2026-02-10') },
+  1893→    { productId: inventoryProducts[3]?.id, type: 'adjustment', quantity: -5, reference: 'ADJ-2026-001', note: 'Damaged items during transport', createdBy: admin.id, createdAt: new Date('2026-02-15') },
+  1894→    { productId: inventoryProducts[4]?.id, type: 'in', quantity: 20, reference: 'PO-2026-004', note: 'Heritage Makers artisan batch', createdBy: admin.id, createdAt: new Date('2026-02-20') },
+  1895→    { productId: inventoryProducts[5]?.id, type: 'out', quantity: 2, reference: 'NBD-20260307-3456', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-07') },
+  1896→    { productId: inventoryProducts[6]?.id, type: 'in', quantity: 60, reference: 'PO-2026-005', note: 'New stock arrival', createdBy: admin.id, createdAt: new Date('2026-02-25') },
+  1897→    { productId: inventoryProducts[7]?.id, type: 'adjustment', quantity: -3, reference: 'ADJ-2026-002', note: 'Inventory count correction', createdBy: admin.id, createdAt: new Date('2026-03-01') },
+  1898→    { productId: inventoryProducts[0]?.id, type: 'return', quantity: 2, reference: 'RET-2026-001', note: 'Customer return - wrong size', createdBy: admin.id, createdAt: new Date('2026-03-03') },
+  1899→    { productId: inventoryProducts[8]?.id, type: 'in', quantity: 40, reference: 'PO-2026-006', note: 'Seasonal restock', createdBy: admin.id, createdAt: new Date('2026-03-05') },
+  1900→    { productId: inventoryProducts[9]?.id, type: 'out', quantity: 4, reference: 'NBD-20260309-4567', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-09') },
+  1901→    { productId: inventoryProducts[3]?.id, type: 'return', quantity: 1, reference: 'RET-2026-002', note: 'Defective item returned by customer', createdBy: admin.id, createdAt: new Date('2026-03-08') },
+  1902→    { productId: inventoryProducts[5]?.id, type: 'adjustment', quantity: 2, reference: 'ADJ-2026-003', note: 'Found during warehouse audit', createdBy: admin.id, createdAt: new Date('2026-03-10') },
+  1903→  ]
+  1904→
+  1905→  let movementsCreated = 0
+  1906→  for (const movement of inventoryMovements) {
+  1907→    if (movement.productId) {
+  1908→      await db.inventoryMovement.create({ data: movement as { productId: string; type: string; quantity: number; reference: string; note: string; createdBy: string; createdAt: Date } })
+  1909→      movementsCreated++
+  1910→    }
+  1911→  }
+  1912→
+  1913→  console.log(`✅ ${movementsCreated} inventory movements created`)
+  1914→
+  1915→  // ─── Loyalty Transactions ─────────────────────────────────
+  1916→  console.log('🏅 Creating loyalty transactions...')
+  1917→
+  1918→  const loyaltyTransactions = [
+  1919→    { userId: guestUser.id, type: 'earn', points: 50, description: 'نقاط من الطلب NBD-20260301-1234', createdAt: new Date('2026-03-01') },
+  1920→    { userId: guestUser.id, type: 'earn', points: 35, description: 'نقاط من الطلب NBD-20260305-2345', createdAt: new Date('2026-03-05') },
+  1921→    { userId: guestUser.id, type: 'bonus', points: 25, description: 'مكافأة ترحيبية للعميل الجديد', createdAt: new Date('2026-02-20') },
+  1922→    { userId: guestUser.id, type: 'redeem', points: -20, description: 'استبدال نقاط بخصم على الطلب', createdAt: new Date('2026-03-10') },
+  1923→    { userId: guestUser2.id, type: 'earn', points: 75, description: 'نقاط من الطلب NBD-20260220-8901', createdAt: new Date('2026-02-20') },
+  1924→    { userId: guestUser2.id, type: 'earn', points: 60, description: 'نقاط من الطلب NBD-20260307-3456', createdAt: new Date('2026-03-07') },
+  1925→    { userId: guestUser2.id, type: 'bonus', points: 50, description: 'مكافأة عضوية ذهبية', createdAt: new Date('2026-02-01') },
+  1926→    { userId: guestUser2.id, type: 'redeem', points: -30, description: 'استبدال نقاط بخصم 30 دينار', createdAt: new Date('2026-03-05') },
+  1927→  ]
+  1928→
+  1929→  for (const txn of loyaltyTransactions) {
+  1930→    await db.loyaltyTransaction.create({ data: txn })
+  1931→  }
+  1932→
+  1933→  console.log(`✅ ${loyaltyTransactions.length} loyalty transactions created`)
+  1934→
+  1935→  // ─── Wallet Transactions ─────────────────────────────────
+  1936→  console.log('💰 Creating wallet transactions...')
+  1937→
+  1938→  const walletTransactions = [
+  1939→    { userId: guestUser.id, type: 'deposit', amount: 100, currency: 'LYD', reference: 'WALLET-DEP-001', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-15') },
+  1940→    { userId: guestUser.id, type: 'cashback', amount: 15, currency: 'LYD', reference: 'NBD-20260301-1234', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-03-04') },
+  1941→    { userId: guestUser.id, type: 'refund', amount: 55, currency: 'LYD', reference: 'NBD-20260225-7890', description: 'استرداد مبلغ الطلب الملغى', status: 'completed', createdAt: new Date('2026-02-26') },
+  1942→    { userId: guestUser2.id, type: 'deposit', amount: 200, currency: 'LYD', reference: 'WALLET-DEP-002', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-10') },
+  1943→    { userId: guestUser2.id, type: 'cashback', amount: 25, currency: 'LYD', reference: 'NBD-20260220-8901', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-02-24') },
+  1944→    { userId: guestUser2.id, type: 'refund', amount: 12, currency: 'LYD', reference: 'ADJ-REFUND-001', description: 'تعويض عن منتج تالف', status: 'completed', createdAt: new Date('2026-03-08') },
+  1945→  ]
+  1946→
+  1947→  for (const txn of walletTransactions) {
+  1948→    await db.walletTransaction.create({ data: txn })
+  1949→  }
+  1950→
+  1951→  console.log(`✅ ${walletTransactions.length} wallet transactions created`)
+  1952→
+  1953→  // ─── Summary ────────────────────────────────────────────────
+  1954→  console.log('\n🎉 Seed completed successfully!')
+  1955→  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
+  1956→  console.log(`📂 Categories:     ${categories.length} (6 ACTIVE_MVP + 8 PHASE_2 + 4 PHASE_3)`)
+  1957→  console.log(`📦 Products:       ${createdProducts.length} (41 kitchenware + 72 fashion/footwear + 24 home/electronics + 6 oud + 6 accessories)`)
+  1958→  console.log(`👤 Admin User:     ${admin.phone}`)
+  1959→  console.log(`👥 Guest Users:    2`)
+  1960→  console.log(`🏪 Vendors:        ${createdVendors.length}`)
+  1961→  console.log(`🚩 Feature Flags:  ${featureFlags.length}`)
+  1962→  console.log(`🔔 Notifications:  ${notifications.length}`)
+  1963→  console.log(`🎟️ Coupons:        ${coupons.length}`)
+  1964→  console.log(`🚚 Delivery Zones: ${deliveryZones.length}`)
+  1965→  console.log(`📊 Ledger Accounts:${ledgerAccounts.length}`)
+  1966→  console.log(`⭐ Reviews:        ${reviewsCreated}`)
+  1967→  console.log(`📋 Inv. Movements: ${movementsCreated}`)
+  1968→  console.log(`🏅 Loyalty Txns:   ${loyaltyTransactions.length}`)
+  1969→  console.log(`💰 Wallet Txns:    ${walletTransactions.length}`)
+  1970→  console.log(`🛒 Sample Orders:  8`)
+  1971→  console.log(`🔧 Product Attrs:  ${attributesUpdated}`)
+  1972→  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
+  1973→}
+  1974→
+  1975→main()
+  1976→  .catch((e) => {
+  1977→    console.error('❌ Seed failed:', e)
+  1978→    process.exit(1)
+  1979→  })
+  1980→  .finally(async () => {
+  1981→    await db.$disconnect()
+  1982→  })
+  1983→

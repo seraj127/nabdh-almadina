@@ -1,21 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
-import { verifySessionToken } from '@/lib/jwt-session';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
 const VALID_VENDOR_TYPES = ['RETAILER', 'BRAND_OFFICIAL', 'LOCAL_ARTISAN', 'SERVICE_PROVIDER'];
 
-/** Extract userId for audit logging — session identity wins over the spoofable header */
+/** Extract userId for audit logging — VERIFIED session identity ONLY
+ *  (SEC-05: the spoofable x-user-id header is never trusted). */
 async function getAuthUserId(request: NextRequest): Promise<string | undefined> {
-  const token = request.cookies.get('admin_session')?.value;
-  if (token) {
-    const payload = await verifySessionToken(token);
-    if (payload) return payload.userId;
-  }
-  return request.headers.get('x-user-id') || undefined;
+  return (await getSessionUser(request))?.userId;
 }
 
 // ─── GET: Get single vendor with full details ───

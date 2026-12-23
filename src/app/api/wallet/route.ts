@@ -2,20 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { requireAuth } from '@/lib/auth-utils';
 import { serializeDecimal } from '@/lib/serialize';
+import { checkRateLimitIdentity } from '@/lib/rate-limit';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 // ═══════════════════════════════════════════════════════════════════════
-// GET /api/wallet?userId=xxx
-// Fetch user's wallet balance and recent transactions
+// GET /api/wallet — fetch own wallet balance + recent transactions
 // ═══════════════════════════════════════════════════════════════════════
 export async function GET(request: NextRequest) {
   try {
     const authResult = await requireAuth(request);
     if (authResult instanceof NextResponse) return authResult;
-    const { userId: authUserId } = authResult;
-
-    const userId = authUserId;
+    const { userId } = authResult;
 
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -23,10 +21,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
     const transactions = await db.walletTransaction.findMany({
@@ -49,38 +44,66 @@ export async function GET(request: NextRequest) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// POST /api/wallet
-// Customer wallet deposit (top-up)
-// Body: { userId, amount, paymentMethod }
-// paymentMethod: "cash" | "bank_transfer"
+// POST /api/wallet — customer deposit REQUEST (cash or bank transfer)
+//
+// SECURITY (Phase 1 / C-01):
+// A deposit NEVER credits walletBalance here. Both cash and bank-transfer
+// deposits create a PENDING WalletTransaction only. The balance is credited
+// exclusively by an admin approval (POST /api/admin/users/wallet with
+// action=approve) inside ONE atomic conditional transaction that also
+// writes the authoritative AuditLog approval record.
+//
+// The `description` written here is display text for the customer — it is
+// NOT an approval record and must never be read as one.
+//
+// Interim per-instance rate limit: 5 deposit requests / hour / user.
+// (in-memory store — see src/lib/rate-limit.ts documented limitations)
 // ═══════════════════════════════════════════════════════════════════════
 export async function POST(request: NextRequest) {
   try {
     const session = await requireAuth(request);
     if (session instanceof NextResponse) return session;
+    const userId = session.userId;
 
-    const body = await request.json();
-    const { userId, amount, paymentMethod } = body;
+    // Interim per-instance rate limit (documented limitation — not a final
+    // shared solution; see src/lib/rate-limit.ts).
+    const limited = checkRateLimitIdentity(request, `wallet-deposit:${userId}`, {
+      limit: 5,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (limited) return limited;
 
-    // ── Verify the authenticated user matches the requested userId ────
-    if (userId !== session.userId) {
+    const body = await request.json().catch(() => null);
+    if (!body) {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+
+    const { userId: bodyUserId, amount, paymentMethod } = body as {
+      userId?: string;
+      amount?: unknown;
+      paymentMethod?: string;
+    };
+
+    // ── Ownership: deposit target must be the authenticated user ────
+    if (bodyUserId !== undefined && bodyUserId !== userId) {
       return NextResponse.json(
         { error: 'Forbidden – you can only deposit to your own wallet' },
         { status: 403 }
       );
     }
 
-    // ── Validate required fields ──────────────────────────────────────
-    if (!userId) {
+    // ── Validation ────────────────────────────────────────────────────
+    if (typeof amount !== 'number' || !Number.isFinite(amount)) {
       return NextResponse.json(
-        { error: 'userId is required' },
+        { error: 'amount is required and must be a finite number' },
         { status: 400 }
       );
     }
 
-    if (!amount || typeof amount !== 'number') {
+    // Amount must have at most 2 decimal places (LYD cents).
+    if (Math.round(amount * 100) / 100 !== amount) {
       return NextResponse.json(
-        { error: 'amount is required and must be a number' },
+        { error: 'amount may not have more than 2 decimal places' },
         { status: 400 }
       );
     }
@@ -113,21 +136,18 @@ export async function POST(request: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json(
-        { error: 'User not found' },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // ── Create wallet transaction ─────────────────────────────────────
-    const isCash = paymentMethod === 'cash';
-    const status = isCash ? 'completed' : 'pending';
-    const descriptionAr = isCash
-      ? `إيداع نقدي - ${amount} د.ل`
-      : `إيداع تحويل بنكي - ${amount} د.ل (بانتظار المراجعة)`;
-    const descriptionEn = isCash
-      ? `Cash deposit - ${amount} LYD`
-      : `Bank transfer deposit - ${amount} LYD (pending review)`;
+    // ── Create PENDING deposit request (NO balance change here) ───────
+    const descriptionAr =
+      paymentMethod === 'cash'
+        ? `طلب إيداع نقدي - ${amount} د.ل (بانتظار موافقة الإدارة)`
+        : `طلب إيداع تحويل بنكي - ${amount} د.ل (بانتظار المراجعة)`;
+    const descriptionEn =
+      paymentMethod === 'cash'
+        ? `Cash deposit request - ${amount} LYD (pending admin approval)`
+        : `Bank transfer deposit request - ${amount} LYD (pending review)`;
 
     const transaction = await db.walletTransaction.create({
       data: {
@@ -136,25 +156,17 @@ export async function POST(request: NextRequest) {
         amount,
         currency: 'LYD',
         description: descriptionAr,
-        status,
+        status: 'pending',
       },
     });
-
-    // ── Update user balance (only for cash; bank_transfer stays pending) ──
-    let newBalance = Number(user.walletBalance);
-
-    if (isCash) {
-      newBalance = Number(user.walletBalance) + amount;
-      await db.user.update({
-        where: { id: userId },
-        data: { walletBalance: newBalance },
-      });
-    }
 
     return NextResponse.json(
       {
         transaction: serializeDecimal(transaction),
-        balance: newBalance,
+        balance: serializeDecimal(user.walletBalance),
+        pendingApproval: true,
+        message:
+          'تم تسجيل طلب الإيداع وهو بانتظار موافقة الإدارة — لن يتغير رصيدك قبل الموافقة',
       },
       { status: 201 }
     );
