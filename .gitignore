@@ -102,6 +102,10 @@ public/assets/
 prisma/dev.db
 db/*.db
 *.db-journal
+# Runtime databases anywhere (mock stores, local caches) — never source
+*.db
+# Uploaded files served publicly must never enter git (financial documents privacy)
+public/uploads/
 
 # Development notes
 worklog.md
