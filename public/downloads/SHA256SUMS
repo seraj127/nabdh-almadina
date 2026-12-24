@@ -2,3 +2,7 @@
 d4bc8e76bbcb53e77c4fa526426d9b183ccffb99497d7c5cb5428fcc8a29c4f4  fix-docker-desktop.ps1
 d369a7f7fcca21c9423512728a052206faa37d71c2e73650bc5ae5db4ed6d2bd  docker-compose.postgres.yml
 6723851df0c2857a8b6948a6269cc8513bbb34c8e4b4a583fbe58f75b8d244de  DOCKER-REPAIR-GUIDE-AR.md
+c907c71a5e3d1a1a028f135dbc30dfa2168a282cb745a9fa65660115c5904ab1  recovery-financial-phase-2026-12-24.bundle
+ad20dfd0714168d7c334496cf9d01f4c26850ab49781ee997ac391da332f534a  workbench-full-archive-2026-12-24.bundle
+00e6229de9d31c3ea0c8759777e377c803ffa222b2b9a6f9dfc71ec9268b967b  feature-sms-otp-5commits-2026-12-24.bundle
+aebc4cc0d2e296e4e6135855578810fc6c9f571148c5c35bb2d72731eb605b8e  feature-sms-otp-5patches-2026-12-24.tar.gz
