@@ -12,6 +12,7 @@ import {
   COLORS,
   LoadingSkeleton,
 } from '@/components/admin/shared';
+import { IntegrationsCard } from './integrations-card';
 
 // ─── Settings View ───────────────────────────────────────────
 export function SettingsView() {
@@ -162,6 +163,9 @@ export function SettingsView() {
 
   return (
     <div className="space-y-6 max-w-5xl">
+      {/* ─── Commerce Integrations (read-only readiness) ─────────── */}
+      <IntegrationsCard />
+
       {/* ─── System Mode Section ──────────────────────────────── */}
       <Card
         className="border"
