@@ -120,3 +120,8 @@ e2e/screenshot.cjs
 
 # قاعدة لاحقة تلغي السابقة (git): أبقِ نموذج البيئة مقروءاً رغم .env* أعلاه
 !.env.example
+
+# قواعد بيانات مزودي المحاكاة وقت التشغيل (sms-mock / ezonepay-mock) — ليست مصدراً
+mini-services/*/mock.db
+mini-services/*/mock.db-shm
+mini-services/*/mock.db-wal
