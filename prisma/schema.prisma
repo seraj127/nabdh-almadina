@@ -25,6 +25,7 @@ model User {
   language      String   @default("ar")       // ar, en
   preferences   Json?    // syncable user preferences (notifications, etc.)
   isActive      Boolean  @default(true)
+  phoneVerified Boolean  @default(false) // توثيق OTP — يُفعّل بعد verify ناجح
   lastLoginAt   DateTime?  // آخر تسجيل دخول
   loginCount    Int      @default(0) // عدد مرات تسجيل الدخول
   createdAt     DateTime @default(now())
@@ -85,15 +86,39 @@ model Address {
 }
 
 model OTPVerification {
-  id        String   @id @default(cuid())
-  phone     String
-  code      String
-  verified  Boolean  @default(false)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  phone      String
+  code       String    // «purpose:hash» — لا يُخزّن الرمز نصاً أبداً (HMAC-SHA256)
+  purpose    String    @default("password_reset") // phone_verify | password_reset
+  attempts   Int       @default(0) // عدّاد محاولات التحقق (سقف OTP_MAX_ATTEMPTS)
+  verified   Boolean   @default(false)
+  consumedAt DateTime? // لحظة الاستهلاك — لا يعاد استخدامه
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
 
   @@index([phone])
+  @@index([phone, purpose])
   @@index([expiresAt])
+}
+
+// سجل تدقيق الرسائل الصادرة — لا يحتوي نص الرمز ولا PIN أبداً
+model SmsMessage {
+  id         String   @id @default(cuid())
+  phone      String   // 218XXXXXXXXX معيّن
+  purpose    String   // phone_verify | password_reset | order_update | ...
+  provider   String   // resala | mock | none
+  mode       String   // live | mock | disabled
+  status     String   // sent | failed
+  providerId String?  // معرّف الرسالة عند المزوّد
+  template   String?  // اسم القالب المرسل فقط (لا محتوى)
+  error      String?
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  @@index([phone])
+  @@index([purpose])
+  @@index([status])
+  @@index([createdAt])
 }
 
 // ─── Product Catalog ────────────────────────────────────────
