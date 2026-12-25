@@ -10,6 +10,7 @@ import {
   CreditCard,
   CheckCircle2,
   Circle,
+  ExternalLink,
   Plus,
   Home,
   Building2,
@@ -66,6 +67,18 @@ interface SavedAddress {
   notes: string;
   isDefault: boolean;
   zoneId?: string;
+}
+
+// ─── EzonePay payment session (مرآة عميلية لمسارات /api/payment/ezonepay) ────
+interface PaymentSession {
+  orderId: string;
+  transactionId: string;
+  reference: string;
+  token: string;
+  checkoutUrl: string;
+  gatewayName?: string;
+  mode?: string;
+  amount?: number;
 }
 
 // ─── Step Config ───────────────────────────────────────────────────────
@@ -159,15 +172,114 @@ export function CheckoutPage() {
   const [zoneSearch, setZoneSearch] = useState('');
   const [expandedRegion, setExpandedRegion] = useState<string>('');
 
-  // Payment state
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'card'>('cod');
+  // Payment state — Phase 2 (EzonePay): الدفع عند الاستلام أو الدفع الإلكتروني
+  // عبر بوابة EzonePay (رابط دفع موقّع + تأكيد بالاستقصاء).
+  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'ezonepay'>('cod');
+
+  // ─── EzonePay: صمود جلسة الدفع عبر إعادة التحميل ───
+  // في وضع dev قد يفرض Next.js إعادة تحميل كاملة (إخلاء onDemandEntries ثم
+  // إعادة ترجمة تُبث لكل التبويبات) فتُفقد حالة SPA قيد الانتظار؛ وحتى في
+  // الإنتاج قد يحدّث المستخدم التبويب أثناء الدفع. المكوّن يُركّب عميلياً فقط
+  // (authView لا يبدأ 'checkout' على الخادم) لذا القراءة الكسولة عند أول
+  // تركيب آمنة بلا تعارض تهييد، وتُغني عن setState داخل useEffect.
+  // حاجز: سياق بلا جلسة (نجاح سابق) مع سلة غير فارغة يُتجاهل — المستخدم
+  // بدأ طلباً جديداً فلا تُختطف شاشته بشاشة نجاح قديمة.
+  const EZP_CTX_KEY = 'nabdh_ezp_ctx_v1';
+  const EZP_CTX_TTL_MS = 30 * 60 * 1000; // نفس مهلة رابط الدفع
+
+  const ezpRestoredCtx = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.sessionStorage.getItem(EZP_CTX_KEY);
+      if (!raw) return null;
+      const ctx = JSON.parse(raw) as {
+        createdAt: number;
+        orderNumber: string;
+        orderId: string;
+        method: 'cod' | 'ezonepay';
+        result: 'none' | 'paid' | 'failed';
+        session: PaymentSession | null;
+      };
+      if (!ctx.createdAt || Date.now() - ctx.createdAt > EZP_CTX_TTL_MS) {
+        window.sessionStorage.removeItem(EZP_CTX_KEY);
+        return null;
+      }
+      const cartCount = useCartStore.getState().items.length;
+      if (!ctx.session && cartCount > 0) {
+        // طلب جديد بدأ (سلة فيها عناصر) وسياق سابق بلا انتظار — لا اختطاف
+        window.sessionStorage.removeItem(EZP_CTX_KEY);
+        return null;
+      }
+      return ctx;
+    } catch {
+      return null; // سياق تالف — تجاهل
+    }
+  }, [EZP_CTX_KEY]);
 
   // Order state
   const [orderNotes, setOrderNotes] = useState('');
   const [orderPlacing, setOrderPlacing] = useState(false);
-  const [orderSuccess, setOrderSuccess] = useState(false);
-  const [orderNumber, setOrderNumber] = useState('');
+  const [orderSuccess, setOrderSuccess] = useState(Boolean(ezpRestoredCtx));
+  const [orderNumber, setOrderNumber] = useState(ezpRestoredCtx?.orderNumber ?? '');
   const [orderError, setOrderError] = useState('');
+
+  // EzonePay session state
+  const [paymentSession, setPaymentSession] = useState<PaymentSession | null>(
+    ezpRestoredCtx?.session ?? null
+  );
+  const [paymentPollStatus, setPaymentPollStatus] = useState<'polling' | 'failed' | 'timeout'>('polling');
+  const [paymentRetryLoading, setPaymentRetryLoading] = useState(false);
+  const [paymentMethodUsed, setPaymentMethodUsed] = useState<'cod' | 'ezonepay'>(
+    ezpRestoredCtx?.method ?? 'cod'
+  );
+  const [paymentResult, setPaymentResult] = useState<'none' | 'paid' | 'failed'>(
+    ezpRestoredCtx?.result ?? 'none'
+  );
+  const [paymentInitError, setPaymentInitError] = useState('');
+  const [placedOrderId, setPlacedOrderId] = useState(ezpRestoredCtx?.orderId ?? '');
+
+  // حفظ السياق عند كل تغيّر ذي صلة
+  useEffect(() => {
+    if (paymentMethodUsed !== 'ezonepay' || !orderNumber) return;
+    try {
+      if (paymentResult === 'paid' && !paymentSession) {
+        // اكتمل الدفع — نحتفظ بالسياق لعرض شاشة النجاح بعد أي تحديث حتى ينتهي المستخدم
+        window.sessionStorage.setItem(
+          EZP_CTX_KEY,
+          JSON.stringify({
+            createdAt: Date.now(),
+            orderNumber,
+            orderId: placedOrderId,
+            method: 'ezonepay',
+            result: 'paid',
+            session: null,
+          })
+        );
+      } else if (paymentSession) {
+        window.sessionStorage.setItem(
+          EZP_CTX_KEY,
+          JSON.stringify({
+            createdAt: Date.now(),
+            orderNumber,
+            orderId: placedOrderId,
+            method: 'ezonepay',
+            result: paymentResult,
+            session: paymentSession,
+          })
+        );
+      }
+    } catch {
+      // التخزين أفضل جهد
+    }
+  }, [paymentSession, paymentResult, paymentMethodUsed, orderNumber, placedOrderId]);
+
+  const clearEzpCtx = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(EZP_CTX_KEY);
+    } catch {
+      // تجاهل
+    }
+  }, []);
 
   // Coupon state from shared store (carried from cart)
   const appliedCoupon = useCouponStore((s) => s.appliedCoupon);
@@ -473,8 +585,9 @@ export function CheckoutPage() {
         items: orderItems,
         paymentMethod,
         notes: orderNotes,
-        deliveryFee,
-        // Note: discount is NOT sent from client — server recalculates from couponCode
+        // NOTE (Phase 1 / C-FEE): deliveryFee is NOT sent from the client —
+        // the server derives it from the ACTIVE DeliveryZone. Discount is
+        // also server-side (from couponCode).
         address: addr ? {
           fullName: currentUser.name,
           phone: currentUser.phone,
@@ -496,9 +609,36 @@ export function CheckoutPage() {
       const data = await res.json();
       if (data.success && data.order) {
         setOrderNumber(data.order.orderNumber);
-        setOrderSuccess(true);
+        setPlacedOrderId(data.order.id ?? '');
+        setPaymentMethodUsed(paymentMethod);
+        setPaymentResult('none');
+        setPaymentInitError('');
         clearCart();
         removeCouponAction();
+
+        if (paymentMethod === 'ezonepay' && data.payment?.success && data.payment.checkoutUrl) {
+          // فتح صفحة دفع EzonePay في نافذة جديدة والانتظار هنا بالاستقصاء
+          const session: PaymentSession = {
+            orderId: data.order.id,
+            transactionId: data.payment.transactionId,
+            reference: data.payment.reference,
+            token: data.payment.token,
+            checkoutUrl: data.payment.checkoutUrl,
+            gatewayName: data.payment.gatewayName,
+            mode: data.payment.mode,
+            amount: data.payment.amount,
+          };
+          setPaymentSession(session);
+          setPaymentPollStatus('polling');
+          window.open(session.checkoutUrl, '_blank', 'noopener,noreferrer');
+        } else if (paymentMethod === 'ezonepay') {
+          // فشل بدء الدفع — الطلب موجود؛ إعادة المحاولة من شاشة النجاح
+          setPaymentResult('failed');
+          setPaymentInitError(data.payment?.error ?? '');
+          setOrderSuccess(true);
+        } else {
+          setOrderSuccess(true);
+        }
       } else {
         setOrderError(data.error || (isAr ? 'فشل إنشاء الطلب' : 'Failed to create order'));
       }
@@ -508,6 +648,88 @@ export function CheckoutPage() {
       setOrderPlacing(false);
     }
   };
+
+  // ─── EzonePay: إعادة محاولة الدفع لطلب أُنشئ ولم يُدفع بعد ───
+  const handleRetryPayment = async () => {
+    const orderId = placedOrderId || paymentSession?.orderId;
+    if (!orderId) return;
+    setPaymentRetryLoading(true);
+    try {
+      const res = await fetch('/api/payment/ezonepay/initiate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await res.json();
+      if (data.success && data.payment?.checkoutUrl) {
+        const session: PaymentSession = {
+          orderId,
+          transactionId: data.payment.transactionId,
+          reference: data.payment.reference,
+          token: data.payment.token,
+          checkoutUrl: data.payment.checkoutUrl,
+          gatewayName: data.payment.gatewayName,
+          mode: data.payment.mode,
+          amount: data.payment.amount,
+        };
+        setPaymentSession(session);
+        setPaymentPollStatus('polling');
+        setPaymentResult('none');
+        setPaymentInitError('');
+        setOrderSuccess(false);
+        window.open(session.checkoutUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        setPaymentInitError(data.error ?? 'تعذر بدء الدفع');
+        setPaymentResult('failed');
+        setPaymentSession(null);
+        setOrderSuccess(true);
+      }
+    } catch {
+      setPaymentInitError(isAr ? 'فشل الاتصال بالخادم' : 'Connection failed');
+      setPaymentResult('failed');
+      setPaymentSession(null);
+      setOrderSuccess(true);
+    } finally {
+      setPaymentRetryLoading(false);
+    }
+  };
+
+  // ─── EzonePay: استقصاء حالة الدفع كل 3.5 ثانية أثناء الانتظار ───
+  useEffect(() => {
+    if (!paymentSession || paymentPollStatus !== 'polling') return;
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(
+          `/api/payment/ezonepay/status/${encodeURIComponent(paymentSession.reference)}?t=${encodeURIComponent(paymentSession.token)}`,
+          { headers: { Accept: 'application/json' } }
+        );
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.success && data.paid) {
+          setPaymentSession(null);
+          setPaymentResult('paid');
+          setOrderSuccess(true);
+          clearEzpCtx();
+        } else if (data.success && data.status === 'failed') {
+          setPaymentPollStatus('failed');
+        }
+      } catch {
+        // خطأ شبكة عابر — نستمر في الاستقصاء
+      }
+    };
+    void poll();
+    const id = window.setInterval(poll, 3500);
+    // حد أقصى ~15 دقيقة ثم مهلة مهذبة (الطلب يبقى قائماً غير مدفوع)
+    const timeoutId = window.setTimeout(() => {
+      if (!cancelled) setPaymentPollStatus((s) => (s === 'polling' ? 'timeout' : s));
+    }, 15 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      window.clearTimeout(timeoutId);
+    };
+  }, [paymentSession, paymentPollStatus]);
 
   // ─── Step navigation ───
   const goToStep = (step: CheckoutStep) => setCurrentStep(step);
@@ -541,6 +763,113 @@ export function CheckoutPage() {
       setTimeout(() => setCopied(false), 2500);
     }
   };
+
+  // ═══════════════════════════════════════════════════════════════════
+  // EZONEPAY WAITING SCREEN — بانتظار تأكيد الدفع الإلكتروني
+  // ═══════════════════════════════════════════════════════════════════
+  if (paymentSession) {
+    const ezpFailed = paymentPollStatus === 'failed';
+    const ezpTimeout = paymentPollStatus === 'timeout';
+    return (
+      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4" dir={direction}>
+        <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="max-w-md w-full">
+          <div className="glass-card rounded-3xl p-8 text-center">
+            {/* Icon + spinner */}
+            <div className="relative mx-auto mb-6 w-fit">
+              <div className={cn('w-20 h-20 rounded-2xl flex items-center justify-center', ezpFailed ? 'bg-rose-500/10' : 'bg-nabdh-primary/10')}>
+                {ezpFailed ? (
+                  <AlertCircle size={38} className="text-rose-500" />
+                ) : (
+                  <CreditCard size={38} className="text-nabdh-primary" />
+                )}
+              </div>
+              {!ezpFailed && (
+                <motion.div
+                  className="absolute -top-1 -end-1 w-5 h-5"
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: 'linear' }}
+                >
+                  <Loader2 size={18} className="text-nabdh-accent" />
+                </motion.div>
+              )}
+            </div>
+
+            <h2 className="text-xl font-bold text-foreground">
+              {ezpFailed
+                ? (isAr ? 'لم تكتمل عملية الدفع' : 'Payment not completed')
+                : ezpTimeout
+                  ? (isAr ? 'ما زلنا بانتظار تأكيد الدفع' : 'Still waiting for confirmation')
+                  : (isAr ? 'بانتظار إتمام الدفع' : 'Waiting for payment')}
+            </h2>
+            <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
+              {ezpFailed
+                ? (isAr ? 'لم تُسدد قيمة الطلب. يمكنك إعادة المحاولة الآن أو لاحقاً من صفحة طلباتك.' : 'The order amount was not paid. Retry now or later from your orders.')
+                : (isAr
+                    ? 'اكتمل إنشاء طلبك وفتحنا صفحة الدفع في نافذة جديدة. أكمل الدفع هناك — وسنؤكد الحالة تلقائياً هنا.'
+                    : 'Your order was created and the payment page opened in a new tab. Complete the payment there — we confirm automatically here.')}
+            </p>
+
+            {paymentSession.gatewayName === 'ezonepay-mock' && !ezpFailed && (
+              <div className="mt-4 text-[11px] rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 px-3 py-2 leading-relaxed">
+                {isAr ? 'وضع محاكاة تجريبي — لن يُخصم أي مبلغ حقيقي' : 'Sandbox mock mode — no real money is charged'}
+              </div>
+            )}
+
+            {/* Order + amount + status */}
+            <div className="mt-5 rounded-2xl bg-muted/30 divide-y divide-muted/20">
+              <div className="flex items-center justify-between px-4 py-2.5 text-sm">
+                <span className="text-muted-foreground">{isAr ? 'رقم الطلب' : 'Order'}</span>
+                <span className="font-bold text-foreground tracking-wider" dir="ltr">{orderNumber}</span>
+              </div>
+              {typeof paymentSession.amount === 'number' && (
+                <div className="flex items-center justify-between px-4 py-2.5 text-sm">
+                  <span className="text-muted-foreground">{isAr ? 'المبلغ' : 'Amount'}</span>
+                  <span className="font-bold text-nabdh-price tabular-nums">{paymentSession.amount.toFixed(2)} {currency}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between px-4 py-2.5 text-sm">
+                <span className="text-muted-foreground">{isAr ? 'الحالة' : 'Status'}</span>
+                <span className={cn('font-medium', ezpFailed ? 'text-rose-500' : 'text-nabdh-accent')}>
+                  {ezpFailed
+                    ? (isAr ? 'فشلت' : 'Failed')
+                    : (isAr ? 'ننتظر البوابة…' : 'Waiting for gateway…')}
+                </span>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="mt-6 flex flex-col gap-2.5">
+              {ezpFailed ? (
+                <>
+                  <Button onClick={handleRetryPayment} disabled={paymentRetryLoading} className="w-full h-12 rounded-xl font-bold">
+                    {paymentRetryLoading ? <Loader2 size={16} className="animate-spin" /> : <RotateCcw size={16} />}
+                    {isAr ? 'إعادة محاولة الدفع' : 'Retry payment'}
+                  </Button>
+                  <Button variant="outline" onClick={() => { clearEzpCtx(); setPaymentSession(null); setOrderSuccess(true); }} className="w-full h-12 rounded-xl">
+                    {isAr ? 'متابعة — سأدفع لاحقاً' : 'Continue — pay later'}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" onClick={() => window.open(paymentSession.checkoutUrl, '_blank', 'noopener,noreferrer')} className="w-full h-12 rounded-xl">
+                    <ExternalLink size={15} />
+                    {isAr ? 'أعد فتح صفحة الدفع' : 'Reopen payment page'}
+                  </Button>
+                  <Button variant="ghost" onClick={() => { clearEzpCtx(); setPaymentSession(null); setOrderSuccess(true); }} className="w-full h-11 rounded-xl text-muted-foreground">
+                    {isAr ? 'متابعة من دون انتظار' : 'Continue without waiting'}
+                  </Button>
+                </>
+              )}
+            </div>
+
+            {paymentInitError && (
+              <p className="mt-3 text-xs text-rose-500 break-words" dir="auto">{paymentInitError}</p>
+            )}
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   // ═══════════════════════════════════════════════════════════════════════
   // ORDER SUCCESS SCREEN
@@ -833,6 +1162,46 @@ export function CheckoutPage() {
             </div>
           </motion.div>
 
+          {/* ─── EzonePay Payment Result Banner ─── */}
+          {paymentMethodUsed === 'ezonepay' && (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.85 }}
+              className={cn(
+                'mt-4 rounded-2xl p-4 border text-start',
+                paymentResult === 'paid'
+                  ? 'bg-emerald-500/10 border-emerald-500/20'
+                  : 'bg-amber-500/10 border-amber-500/20'
+              )}
+            >
+              {paymentResult === 'paid' ? (
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 size={20} className="text-emerald-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-bold text-emerald-600">{isAr ? 'تم تأكيد الدفع الإلكتروني' : 'Electronic payment confirmed'}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{isAr ? 'وصل مبلغ الطلب عبر بوابة Ezone Pay' : 'Order amount received via Ezone Pay'}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3">
+                  <AlertCircle size={20} className="text-amber-500 shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-bold text-amber-600">{isAr ? 'لم تُسدد قيمة الطلب بعد' : 'Order not paid yet'}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{isAr ? 'أكمل الدفع الآن عبر بوابة Ezone Pay' : 'Complete payment now via Ezone Pay'}</p>
+                    {paymentInitError && (
+                      <p className="text-[11px] text-rose-500 mt-1 break-words" dir="auto">{paymentInitError}</p>
+                    )}
+                    <Button onClick={handleRetryPayment} disabled={paymentRetryLoading} size="sm" className="mt-2.5 h-9 rounded-lg font-bold">
+                      {paymentRetryLoading ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                      {isAr ? 'إعادة محاولة الدفع' : 'Retry payment'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+
           {/* ─── Success Steps ─── */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}
@@ -872,7 +1241,7 @@ export function CheckoutPage() {
             <motion.button
               whileTap={{ scale: 0.97 }}
               whileHover={{ scale: 1.01 }}
-              onClick={() => clearAuthView()}
+              onClick={() => { clearEzpCtx(); clearAuthView(); }}
               className="w-full py-3.5 rounded-xl text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 relative overflow-hidden"
               style={{ background: 'linear-gradient(135deg, #004B63, #00897B)', boxShadow: '0 4px 20px rgba(0,75,99,0.3)' }}
             >
@@ -1669,7 +2038,7 @@ export function CheckoutPage() {
                     </div>
                   </div>
 
-                  <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as 'cod' | 'card')} className="space-y-3">
+                  <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as 'cod' | 'ezonepay')} className="space-y-3">
                     {/* Cash on Delivery */}
                     <motion.label
                       whileTap={{ scale: 0.99 }}
@@ -1689,21 +2058,24 @@ export function CheckoutPage() {
                       <Badge className="bg-emerald-500/10 text-emerald-600 border-0 text-[10px]">{isAr ? 'متاح' : 'Available'}</Badge>
                     </motion.label>
 
-                    {/* Card Payment - Coming Soon */}
-                    <div
+                    {/* Electronic Payment — EzonePay (Phase 2) */}
+                    <motion.label
+                      whileTap={{ scale: 0.99 }}
                       className={cn(
-                        'flex items-center gap-4 glass-card rounded-2xl p-5 transition-all opacity-50 cursor-not-allowed'
+                        'flex items-center gap-4 glass-card rounded-2xl p-5 cursor-pointer transition-all',
+                        paymentMethod === 'ezonepay' ? 'ring-2 ring-nabdh-primary shadow-lg shadow-nabdh-primary/10' : 'hover:border-nabdh-primary/30'
                       )}
                     >
-                      <RadioGroupItem value="card" id="card" disabled className="data-[state=checked]:border-nabdh-primary data-[state=checked]:text-nabdh-primary opacity-50" />
+                      <RadioGroupItem value="ezonepay" id="ezonepay" className="data-[state=checked]:border-nabdh-primary data-[state=checked]:text-nabdh-primary" />
                       <div className="w-12 h-12 rounded-xl bg-nabdh-accent/10 flex items-center justify-center shrink-0">
                         <CreditCard size={24} className="text-nabdh-accent" />
                       </div>
                       <div className="flex-1">
-                        <p className="font-bold text-foreground">{isAr ? 'الدفع بالبطاقة المصرفية' : 'Card Payment'}</p>
+                        <p className="font-bold text-foreground">{isAr ? 'الدفع الإلكتروني' : 'Electronic Payment'}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{isAr ? 'بطاقة مصرفية أو محفظة إلكترونية عبر بوابة Ezone Pay' : 'Bank card or e-wallet via Ezone Pay'}</p>
                       </div>
-                      <Badge className="bg-amber-500/10 text-amber-600 border-0 text-[10px]">{isAr ? 'قريباً' : 'Coming Soon'}</Badge>
-                    </div>
+                      <Badge className="bg-nabdh-primary/10 text-nabdh-primary border-0 text-[10px]">Ezone Pay</Badge>
+                    </motion.label>
                   </RadioGroup>
 
                   {/* Order Notes */}
@@ -1776,7 +2148,7 @@ export function CheckoutPage() {
                       <p className="text-sm text-muted-foreground">
                         {paymentMethod === 'cod'
                           ? (isAr ? 'الدفع عند الاستلام' : 'Cash on Delivery')
-                          : (isAr ? 'الدفع بالبطاقة المصرفية' : 'Card Payment')
+                          : (isAr ? 'الدفع الإلكتروني عبر Ezone Pay' : 'Electronic payment via Ezone Pay')
                         }
                       </p>
                     </div>
@@ -2197,7 +2569,7 @@ export function CheckoutPage() {
                 ) : (
                   <>
                     <CreditCard size={12} className="text-nabdh-accent shrink-0" />
-                    <span>{isAr ? 'الدفع بالبطاقة المصرفية' : 'Card Payment'}</span>
+                    <span>{isAr ? 'الدفع الإلكتروني — Ezone Pay' : 'Electronic payment — Ezone Pay'}</span>
                   </>
                 )}
               </div>

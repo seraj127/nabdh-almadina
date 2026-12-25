@@ -25,6 +25,7 @@ model User {
   language      String   @default("ar")       // ar, en
   preferences   Json?    // syncable user preferences (notifications, etc.)
   isActive      Boolean  @default(true)
+  phoneVerified Boolean  @default(false) // توثيق OTP — يُفعّل بعد verify ناجح
   lastLoginAt   DateTime?  // آخر تسجيل دخول
   loginCount    Int      @default(0) // عدد مرات تسجيل الدخول
   createdAt     DateTime @default(now())
@@ -85,15 +86,39 @@ model Address {
 }
 
 model OTPVerification {
-  id        String   @id @default(cuid())
-  phone     String
-  code      String
-  verified  Boolean  @default(false)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id         String    @id @default(cuid())
+  phone      String
+  code       String    // «purpose:hash» — لا يُخزّن الرمز نصاً أبداً (HMAC-SHA256)
+  purpose    String    @default("password_reset") // phone_verify | password_reset
+  attempts   Int       @default(0) // عدّاد محاولات التحقق (سقف OTP_MAX_ATTEMPTS)
+  verified   Boolean   @default(false)
+  consumedAt DateTime? // لحظة الاستهلاك — لا يعاد استخدامه
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
 
   @@index([phone])
+  @@index([phone, purpose])
   @@index([expiresAt])
+}
+
+// سجل تدقيق الرسائل الصادرة — لا يحتوي نص الرمز ولا PIN أبداً
+model SmsMessage {
+  id         String   @id @default(cuid())
+  phone      String   // 218XXXXXXXXX معيّن
+  purpose    String   // phone_verify | password_reset | order_update | ...
+  provider   String   // resala | mock | none
+  mode       String   // live | mock | disabled
+  status     String   // sent | failed
+  providerId String?  // معرّف الرسالة عند المزوّد
+  template   String?  // اسم القالب المرسل فقط (لا محتوى)
+  error      String?
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  @@index([phone])
+  @@index([purpose])
+  @@index([status])
+  @@index([createdAt])
 }
 
 // ─── Product Catalog ────────────────────────────────────────
@@ -192,7 +217,7 @@ model Order {
   orderNumber     String   @unique
   status          String   @default("pending") // pending, confirmed, processing, shipped, delivered, cancelled, refunded
   paymentMethod   String   @default("cod")     // cod, card, bank_transfer
-  paymentStatus   String   @default("pending") // pending, paid, failed, refunded
+  paymentStatus   String   @default("pending") // pending, paid, failed, refunded, partially_refunded
   subtotal        Decimal
   deliveryFee     Decimal  @default(0)
   discount        Decimal  @default(0)
@@ -218,6 +243,8 @@ model Order {
   shipment  Shipment?
   shippingCompany ShippingCompany? @relation(fields: [shippingCompanyId], references: [id])
   shippingCompanyId String?
+  refunds   Refund[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([userId])
   @@index([status])
@@ -777,6 +804,7 @@ model PaymentTransaction {
   bankReference   String?  // Bank transfer reference number
   receiptUrl      String?  // Receipt/bank transfer proof upload URL
   metadata        String?  // JSON: additional payment data
+  checkoutUrl     String?  // EzonePay: رابط صفحة الدفع (payment link URL) لإعادة الفتح
   refundReason    String?
   refundedAt      DateTime?
   paidAt          DateTime?
@@ -787,8 +815,40 @@ model PaymentTransaction {
   @@index([orderId])
   @@index([userId])
   @@index([status])
+  order   Order?   @relation(fields: [orderId], references: [id])
+  refunds Refund[]
+
   @@index([method])
   @@index([gatewayTxnId])
+  @@index([createdAt])
+}
+
+// ─── Refunds (formal refund ledger — enables partial refunds) ───────────────
+// كل استرداد قيد سجل مستقل، مع سقف تراكمي (Σ الاستردادات ≤ المدفوع − السابق)
+// وCAS يبقى خط الدفاع الثاني. paymentTransactionId يقبل NULL للاستردادات
+// الدفترية للدفع عند الاستلام.
+model Refund {
+  id                   String    @id @default(cuid())
+  orderId              String
+  paymentTransactionId String?   // nullable: bookkeeping refunds for cash-at-door
+  amount               Decimal
+  currency             String    @default("LYD")
+  method               String    // wallet, card, bank_transfer, cash
+  kind                 String    @default("partial") // partial | full
+  status               String    @default("completed") // pending, completed, failed
+  reason               String?
+  gatewayRefundId      String?   @unique // idempotency key from payment gateway
+  initiatedBy          String?   // admin userId or 'system'
+  items                String?   // JSON breakdown: [{itemId, qty, amount}]
+  createdAt            DateTime  @default(now())
+  completedAt          DateTime?
+
+  order              Order               @relation(fields: [orderId], references: [id])
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id])
+
+  @@index([orderId])
+  @@index([status])
+  @@index([method])
   @@index([createdAt])
 }
 

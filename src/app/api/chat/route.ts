@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import ZAI from 'z-ai-web-dev-sdk'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +20,10 @@ const SYSTEM_PROMPT_AR = `أنت مساعد ذكي لمتجر "نبض المدي
 معلومات المتجر:
 - الاسم: نبض المدينة | City Pulse
 - العملة: دينار ليبي (د.ل)
-- منطقة التوصيل: ليبيا (معظم المناطق)
-- رسوم التوصيل: 8-20 د.ل حسب المنطقة
+- مناطق التوصيل المعتمدة: طرابلس، تاجوراء، جنزور
+- رسوم التوصيل: 10 د.ل داخل طرابلس، 15 د.ل لتاجوراء وجنزور
 - مدة التوصيل: 2-5 أيام عمل
-- طرق الدفع: الدفع عند الاستلام (نقدي)، التحويل البنكي، المحفظة الإلكترونية
+- طرق الدفع: الدفع عند الاستلام (نقدي) فقط حالياً
 - سياسة الإرجاع: خلال 14 يومًا بشرط الحالة الأصلية
 - ساعات خدمة العملاء: 9 صباحًا - 9 مساءً بتوقيت ليبيا (السبت-الخميس)
 - المتجر الإلكتروني متاح 24/7
@@ -34,17 +35,18 @@ const SYSTEM_PROMPT_AR = `أنت مساعد ذكي لمتجر "نبض المدي
 4. إذا سُئلت عن شيء لا تعرفه، اعتذر بلطف واقترح التواصل مع خدمة العملاء
 5. استخدم العملة الليبية (د.ل) دائمًا
 6. لا تخترع معلومات غير موجودة أعلاه
-7. كن ودودًا واحترافيًا`;
+7. لا تعد العميل بأي طريقة دفع غير الدفع عند الاستلام ولا بأي رسوم توصيل غير المذكورة أعلاه
+8. كن ودودًا واحترافيًا`;
 
 const SYSTEM_PROMPT_EN = `You are a smart assistant for "City Pulse" (نبض المدينة), an e-commerce store in Libya. Your role is to help customers professionally and kindly.
 
 Store Information:
 - Name: City Pulse | نبض المدينة
 - Currency: Libyan Dinar (LYD)
-- Delivery area: Libya (most regions)
-- Delivery fees: 8-20 LYD depending on area
+- Delivery areas: Tripoli, Tajoura, Janzour
+- Delivery fees: 10 LYD in Tripoli, 15 LYD in Tajoura and Janzour
 - Delivery time: 2-5 business days
-- Payment methods: Cash on Delivery, Bank Transfer, E-Wallet
+- Payment method: Cash on Delivery only (currently)
 - Return policy: Within 14 days in original condition
 - Customer service hours: 9 AM - 9 PM Libya time (Sat-Thu)
 - Online store available 24/7
@@ -56,7 +58,8 @@ Important rules:
 4. If asked about something you don't know, apologize and suggest contacting customer service
 5. Always use Libyan Dinar (LYD)
 6. Do not make up information not provided above
-7. Be friendly and professional`;
+7. Never promise payment methods other than Cash on Delivery, or delivery fees other than those listed above
+8. Be friendly and professional`;
 
 // ─── Fallback Responses (when AI is unavailable) ───
 const fallbackResponses: { keywords: string[]; replyAr: string; replyEn: string }[] = [
@@ -67,8 +70,8 @@ const fallbackResponses: { keywords: string[]; replyAr: string; replyEn: string 
   },
   {
     keywords: ['توصيل', 'شحن', 'تسليم', 'منطقة', 'مناطق', 'رسوم', 'كم يوم', 'delivery', 'shipping'],
-    replyAr: 'التوصيل لمعظم مناطق ليبيا. الرسوم: 8-20 د.ل حسب المنطقة. المدة: 2-5 أيام عمل.',
-    replyEn: 'Delivery across most of Libya. Fees: 8-20 LYD depending on area. Time: 2-5 business days.',
+    replyAr: 'التوصيل داخل طرابلس وتاجوراء وجنزور. الرسوم: 10 د.ل داخل طرابلس، و15 د.ل لتاجوراء وجنزور. المدة: 2-5 أيام عمل.',
+    replyEn: 'Delivery in Tripoli, Tajoura and Janzour. Fees: 10 LYD in Tripoli, 15 LYD in Tajoura and Janzour. Time: 2-5 business days.',
   },
   {
     keywords: ['إرجاع', 'ارجاع', 'استرجاع', 'استرجع', 'رجوع', 'replace', 'return', 'refund', 'راجع'],
@@ -77,8 +80,8 @@ const fallbackResponses: { keywords: string[]; replyAr: string; replyEn: string 
   },
   {
     keywords: ['دفع', 'مبلغ', 'بطاقة', 'تحويل', 'نقدي', 'كاش', 'محفظة', 'pay', 'payment', 'card', 'cash'],
-    replyAr: 'طرق الدفع: نقدي عند الاستلام، تحويل بنكي، ومحفظة إلكترونية. يمكنك شحن محفظتك من "محفظتي".',
-    replyEn: 'Payment methods: Cash on delivery, bank transfer, and e-wallet. You can top up your wallet from "My Wallet".',
+    replyAr: 'طريقة الدفع المعتمدة حالياً: الدفع عند الاستلام (نقدي) فقط.',
+    replyEn: 'The currently supported payment method: Cash on Delivery only.',
   },
   {
     keywords: ['منتج', 'منتجات', 'سعر', 'أسعار', 'متوفر', 'مخزون', 'جديد', 'عرض', 'عروض', 'product', 'price'],
@@ -126,6 +129,11 @@ function getFallbackResponse(message: string, lang: 'ar' | 'en'): string {
 // ─── POST Handler ───
 export async function POST(request: NextRequest) {
   try {
+    // SEC-05/06: تحديد معدل لكل IP — بدون سقف كان المسار مكشوفاً
+    // لاستنزاف موارد النموذج (AI) وإغراقه برسائل ضخمة.
+    const limited = checkRateLimit(request, { limit: 20, windowMs: 60 * 1000 });
+    if (limited) return limited;
+
     const body = await request.json();
     const { message, language, history } = body as {
       message: string;
@@ -140,6 +148,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // سقف طول الرسالة — رسائل ضخمة تُرفض قبل بلوغ النموذج.
+    if (message.length > 2000) {
+      return NextResponse.json(
+        { error: 'الرسالة طويلة جداً — الحد الأقصى 2000 حرف', reply: 'الرسالة طويلة جداً — الحد الأقصى 2000 حرف' },
+        { status: 400 }
+      );
+    }
+
+    // سجل المحادثة من العميل — يُقيد عدده وطول كل رسالة فيه.
+    const sanitizedHistory = Array.isArray(history)
+      ? history
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+          .slice(-10)
+          .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
+      : [];
+
     const detectedLang = language === 'en' ? 'en' : detectLanguage(message);
     const systemPrompt = detectedLang === 'ar' ? SYSTEM_PROMPT_AR : SYSTEM_PROMPT_EN;
 
@@ -149,9 +173,8 @@ export async function POST(request: NextRequest) {
     ];
 
     // Add conversation history (last 10 messages max to keep context manageable)
-    if (history && Array.isArray(history) && history.length > 0) {
-      const recentHistory = history.slice(-10);
-      conversationMessages.push(...recentHistory);
+    if (sanitizedHistory.length > 0) {
+      conversationMessages.push(...sanitizedHistory);
     }
 
     // Add current user message

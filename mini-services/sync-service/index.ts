@@ -1,6 +1,41 @@
+/**
+ * sync-service — خادم WebSocket للمزامنة اللحظية (mini-service، منفذ 3005).
+ *
+ * [إصلاحات تنفيذية — أمر المالك «ابدأ تنفيذ كل الاصلاحات الآن»]
+ *  - E-14: كان الافتراضي `PORT || 3004` — تضارب كامن مع recon-scheduler (3004)
+ *    الذي تفحصه المهمة المجدولة Job 575868. الحل: انتقلت هذه الخدمة إلى 3005
+ *    (خطوات M-17 الأربع موثقة في config/ports.json)، وبقيت الواجهة الأمامية
+ *    متوافقة عبر io('/?XTransformPort=3005') في src/hooks/use-realtime-sync.ts.
+ *  - سبب موت الخدمة سابقاً: تعمل تحت tsx من مجلدها فلا ترى .env الخاص بجذر
+ *    المشروع → JWT_SECRET مفقود → throw. أضفنا محمّل بيئة صريحاً أدناه.
+ */
 import { createServer } from 'node:http'
+import { existsSync, readFileSync } from 'node:fs'
 import { jwtVerify } from 'jose'
 import { Server, type Socket } from 'socket.io'
+
+// ── محمّل بيئة صريح ─────────────────────────────────────────────────
+// tsx/node لا يحمّلان .env تلقائياً. نقرأ .env من جذر المشروع (أول مسار
+// موجود من المرشحين) ولا نطغو أبداً على قيمة موجودة مسبقاً في بيئة العملية.
+function loadProjectEnv(): void {
+  const candidates = [process.env.SYNC_ENV_FILE, '/home/z/my-project/.env']
+  for (const envPath of candidates) {
+    if (!envPath || !existsSync(envPath)) continue
+    for (const line of readFileSync(envPath, 'utf8').split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+      const eq = trimmed.indexOf('=')
+      if (eq <= 0) continue
+      const key = trimmed.slice(0, eq).trim()
+      const value = trimmed.slice(eq + 1).trim()
+      if (process.env[key] === undefined || process.env[key] === '') {
+        process.env[key] = value
+      }
+    }
+    break // ملف واحد فقط — .env الجذر هو المصدر المعتمد
+  }
+}
+loadProjectEnv()
 
 const jwtSecret = process.env.JWT_SECRET
 if (!jwtSecret || jwtSecret.length < 32) {
@@ -13,16 +48,24 @@ if (process.env.NODE_ENV === 'production' && !sessionCheckUrl) {
   throw new Error('SYNC_SESSION_CHECK_URL is required in production for revocation-aware sessions')
 }
 
-const allowedOrigins = (process.env.SYNC_ALLOWED_ORIGINS || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000')
+const isProduction = process.env.NODE_ENV === 'production'
+// الإنتاج: قائمة أصول صريحة إلزامية (إغلاق آمن — لا قيمة افتراضية صامتة؛
+// القيمة القديمة localhost:3000 كانت ترفض صمتاً كل أصل حقيقي خلف البوابة).
+// التطوير/الساندبوكس: نعكس أصل الطلب لأن البوابة تجلب أصل المعاينة العام،
+// والمصادقة تبقى بالرمز الموقّع — انعكاس الأصل لا يمنح أي صلاحية بذاته.
+const allowedOrigins = (process.env.SYNC_ALLOWED_ORIGINS || process.env.NEXT_PUBLIC_APP_URL || '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean)
+if (isProduction && allowedOrigins.length === 0) {
+  throw new Error('SYNC_ALLOWED_ORIGINS must be set in production (fail-safe: refusing to start with no explicit origins)')
+}
 
 const httpServer = createServer()
 const io = new Server(httpServer, {
   path: '/',
   cors: {
-    origin: allowedOrigins,
+    origin: isProduction ? allowedOrigins : true,
     methods: ['GET', 'POST'],
     credentials: true,
   },
@@ -141,7 +184,16 @@ io.on('connection', (socket) => {
   })
 })
 
-const port = Number(process.env.PORT || 3004)
+// E-14: تخصيص صريح — 3005 (كان `PORT || 3004`). سجل المنافذ: config/ports.json
+const port = Number(process.env.SYNC_PORT ?? 3005)
+httpServer.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(`FATAL: port ${port} already in use — consult config/ports.json for the registered owner before changing ports`)
+  } else {
+    console.error('FATAL: sync-service server error:', err)
+  }
+  process.exit(1)
+})
 httpServer.listen(port, () => {
   console.log(`Authenticated sync WebSocket server running on port ${port}`)
 })

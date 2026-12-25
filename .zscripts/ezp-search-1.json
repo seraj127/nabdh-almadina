@@ -1,0 +1,74 @@
+[
+  {
+    "url": "https://wordpress.org/plugins/ezone-pay",
+    "name": "Ezone Pay – WordPress plugin",
+    "snippet": "This plugin connects to the Ezone Pay API to create payment links, display the Ezone Pay checkout page, and confirm whether a payment has been completed.",
+    "host_name": "wordpress.org",
+    "rank": 0,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://docs.zuora.com/en/zuora-payments/manage-payment-gateway-integrations-and-payment-methods/define-and-set-up-payment-methods/set-up-apple-pay/set-up-apple-pay-through-the-api-approach/create-a-payment-method-api-approach",
+    "name": "Create a Payment Method API approach",
+    "snippet": "Create a Payment Method API approach · In your Zuora tenant, navigate to Settings > Payments > Payment Method . · Click Edit and then select Adyen ...",
+    "host_name": "docs.zuora.com",
+    "rank": 1,
+    "date": "Nov 2, 2026",
+    "favicon": ""
+  },
+  {
+    "url": "https://developer.elavon.com/products/xml-api/v1/overview",
+    "name": "XML API | Overview",
+    "snippet": "The XML API provides businesses the ability to accept multiple payment options, from credit and debit cards, to digital wallets, electronic checks, and gift ...",
+    "host_name": "developer.elavon.com",
+    "rank": 2,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESagHEIkXXleKxLWmtscuZdw9QUc_06FxEI4djXl8oPNuIbIWTvoak8w_MoCu_4CYE-IC_3RmlH5Yo34n9dMFF7h_mhQWtZ0fxCITXxK5B2Ar_Lk_liNp6g64shqjQ23fhhnwR20xTYyXSn1Q&gsessionid=T9xwLFUUlp5tePnxPYsReFXB636il5zz6tKJHDrSCriKNNAXZOOamg",
+    "name": "API Documentation :: IXOPAY Gateway",
+    "snippet": "The Schedule Gateway API expects (similar to the Transaction API) an HTTP POST request with XML Payload and an Authentication header containing a Hash HMAC ...",
+    "host_name": "www.google.com",
+    "rank": 3,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESWwHEIkXXgQ4BVZWPgUDFVN6It__sY_y-wS5GLMQV7UOppQ2A7cUzDylKywMKoWQP_YtoeFJIcPHxoGWganx7stZqSG-ECjA5IsxbVOoGIyP2cUWB0OGznfTNwoQ&gsessionid=T9xwLFUUlp5tePnxPYsReFXB636il5zz6tKJHDrSCriKNNAXZOOamg",
+    "name": "REST API Docs, Endpoints & Postman",
+    "snippet": "Use this page to find the API Gateway URL, how requests are authenticated and which API keys to use, and then try the APIs on Postman. Integrations. Looking to ...",
+    "host_name": "www.google.com",
+    "rank": 4,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESYwHEIkXX7x5qpAaCzf_H_4KgFnMROjuDHcnhpX7Y5ltNIr7_mcF3wQJMiLzxqL4e-Af7BNK4JLJW4hUeSyMkNe2aiWFAnRT9IXA7au1lTJPsvSveSU8VwfDH0nvoTfIii-H74Q&gsessionid=T9xwLFUUlp5tePnxPYsReFXB636il5zz6tKJHDrSCriKNNAXZOOamg",
+    "name": "Overview · DOCS",
+    "snippet": "Api gateway is a docking application provided by EPAY open platform. EPAY's payin and payout functions through the gateway API.",
+    "host_name": "www.google.com",
+    "rank": 5,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://docs.zaincash.iq",
+    "name": "ZainCash Payment Gateway API Documentation v2",
+    "snippet": "The ZainCash Payment Gateway v2 lets you accept payments from ZainCash wallets using a secure redirect flow, with real-time status updates via API and webhooks.",
+    "host_name": "docs.zaincash.iq",
+    "rank": 6,
+    "date": "",
+    "favicon": ""
+  },
+  {
+    "url": "https://www.google.com/goto?url=CAESVQHEIkXXGNwCb5B4nAMo9gh8lJSNCPUMeQC6QC5LOrZ-2FHtmilVATy9KA711KaQl_19S6i9y4jHSSA8s2DAzhNvl6EY-0jVfKy5DAre4anDMZDotpw&gsessionid=T9xwLFUUlp5tePnxPYsReFXB636il5zz6tKJHDrSCriKNNAXZOOamg",
+    "name": "Eway Rapid API Reference",
+    "snippet": "Eway's Rapid API includes multiple ways to interface with the gateway, fraud prevention, digital wallets and hosted payment solutions to help ...",
+    "host_name": "www.google.com",
+    "rank": 7,
+    "date": "Feb 2, 2015",
+    "favicon": ""
+  }
+]

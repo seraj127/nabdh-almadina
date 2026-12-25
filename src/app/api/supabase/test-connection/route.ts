@@ -1,11 +1,17 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { db } from '@/lib/db'
+import { requireAdmin } from '@/lib/auth-utils'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    // SEC-05/06: مسار تشخيصي يُجرّب اتصالاً فعلياً — للمشرفين فقط.
+    // كان مكشوفاً للعامة (منصة استطلاع حالة الإعداد).
+    const adminGate = await requireAdmin(request)
+    if (adminGate) return adminGate
+
     // Check if Supabase is configured
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

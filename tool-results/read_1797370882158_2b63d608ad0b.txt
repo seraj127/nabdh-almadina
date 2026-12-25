@@ -1,0 +1,1340 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useRef, useMemo } from 'react';
+     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→import {
+     6→  CheckCircle2,
+     7→  CreditCard,
+     8→  Truck,
+     9→  ClipboardList,
+    10→  ArrowLeft,
+    11→  ArrowRight,
+    12→  Loader2,
+    13→  Tag,
+    14→  X,
+    15→  MapPin,
+    16→  Building2,
+    17→  Wallet,
+    18→  Upload,
+    19→  Shield,
+    20→  AlertCircle,
+    21→} from 'lucide-react';
+    22→import {
+    23→  Dialog,
+    24→  DialogContent,
+    25→  DialogHeader,
+    26→  DialogTitle,
+    27→  DialogDescription,
+    28→} from '@/components/ui/dialog';
+    29→import { Button } from '@/components/ui/button';
+    30→import { Input } from '@/components/ui/input';
+    31→import { Textarea } from '@/components/ui/textarea';
+    32→import { Label } from '@/components/ui/label';
+    33→import { Separator } from '@/components/ui/separator';
+    34→import { Badge } from '@/components/ui/badge';
+    35→import {
+    36→  Select,
+    37→  SelectContent,
+    38→  SelectItem,
+    39→  SelectTrigger,
+    40→  SelectValue,
+    41→} from '@/components/ui/select';
+    42→import { useCartStore } from '@/stores/cart-store';
+    43→import { useLanguageStore } from '@/stores/language-store';
+    44→import { useUIStore } from '@/stores/ui-store';
+    45→import { useShallow } from 'zustand/react/shallow';
+    46→import { cn } from '@/lib/utils';
+    47→
+    48→type PaymentMethodType = 'cod' | 'card' | 'bank_transfer' | 'wallet';
+    49→
+    50→interface CheckoutDialogProps {
+    51→  open: boolean;
+    52→  onOpenChange: (open: boolean) => void;
+    53→}
+    54→
+    55→interface ShippingForm {
+    56→  fullName: string;
+    57→  phone: string;
+    58→  address: string;
+    59→  city: string;
+    60→  notes: string;
+    61→}
+    62→
+    63→interface FormErrors {
+    64→  fullName?: string;
+    65→  phone?: string;
+    66→  address?: string;
+    67→  city?: string;
+    68→}
+    69→
+    70→interface DeliveryZone {
+    71→  id: string;
+    72→  nameAr: string;
+    73→  nameEn: string;
+    74→  city: string;
+    75→  fee: number;
+    76→  estimatedDays: number;
+    77→}
+    78→
+    79→interface AppliedCoupon {
+    80→  id: string;
+    81→  code: string;
+    82→  type: string;
+    83→  value: number;
+    84→  minOrder: number;
+    85→  maxDiscount: number | null;
+    86→  /** Computed discount at time of validation — use calcCouponDiscount() for display */
+    87→  discount: number;
+    88→}
+    89→
+    90→interface CardForm {
+    91→  number: string;
+    92→  expiry: string;
+    93→  cvv: string;
+    94→  holderName: string;
+    95→}
+    96→
+    97→export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
+    98→  const { t, language, direction } = useLanguageStore(useShallow((s) => ({ t: s.t, language: s.language, direction: s.direction })));
+    99→  const items = useCartStore((s) => s.items);
+   100→  const getSubtotal = useCartStore((s) => s.getSubtotal);
+   101→  const clearCart = useCartStore((s) => s.clearCart);
+   102→  const openOrderTracking = useUIStore((s) => s.openOrderTracking);
+   103→  const { isLoggedIn, currentUser } = useUIStore(useShallow((s) => ({ isLoggedIn: s.isLoggedIn, currentUser: s.currentUser })));
+   104→
+   105→  const [step, setStep] = useState(1);
+   106→  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('cod');
+   107→  const [isSubmitting, setIsSubmitting] = useState(false);
+   108→  const [orderNumber, setOrderNumber] = useState('');
+   109→  const [orderSuccess, setOrderSuccess] = useState(false);
+   110→  const [orderError, setOrderError] = useState('');
+   111→  const [successMessage, setSuccessMessage] = useState('');
+   112→
+   113→  // Scroll dialog to top when step changes or order is confirmed
+   114→  useEffect(() => {
+   115→    const dialogContent = document.querySelector('[role="dialog"] .custom-scrollbar') as HTMLElement | null;
+   116→    if (dialogContent) {
+   117→      dialogContent.scrollTo({ top: 0, behavior: 'smooth' });
+   118→    }
+   119→    window.scrollTo({ top: 0, behavior: 'smooth' });
+   120→  }, [step, orderSuccess]);
+   121→
+   122→  const [shipping, setShipping] = useState<ShippingForm>({
+   123→    fullName: '',
+   124→    phone: '',
+   125→    address: '',
+   126→    city: '',
+   127→    notes: '',
+   128→  });
+   129→  const [errors, setErrors] = useState<FormErrors>({});
+   130→
+   131→  // Delivery zones
+   132→  const [deliveryZones, setDeliveryZones] = useState<DeliveryZone[]>([]);
+   133→  const [selectedZone, setSelectedZone] = useState<DeliveryZone | null>(null);
+   134→
+   135→  // Coupon
+   136→  const [couponCode, setCouponCode] = useState('');
+   137→  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+   138→  const [couponError, setCouponError] = useState('');
+   139→  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
+   140→
+   141→  // Card payment form
+   142→  const [cardForm, setCardForm] = useState<CardForm>({
+   143→    number: '',
+   144→    expiry: '',
+   145→    cvv: '',
+   146→    holderName: '',
+   147→  });
+   148→
+   149→  // Bank transfer
+   150→  const [bankReference, setBankReference] = useState('');
+   151→  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+   152→  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+   153→  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+   154→  const receiptInputRef = useRef<HTMLInputElement>(null);
+   155→
+   156→  // Wallet
+   157→  const [walletBalance, setWalletBalance] = useState<number>(0);
+   158→  const [isLoadingWallet, setIsLoadingWallet] = useState(false);
+   159→
+   160→  const subtotal = getSubtotal();
+   161→  const deliveryFee = selectedZone ? selectedZone.fee : 10;
+   162→  // IMPORTANT: coupon discount is dynamically recalculated from current subtotal
+   163→  const couponDiscount = useMemo(() => {
+   164→    if (!appliedCoupon || subtotal <= 0) return 0;
+   165→    if (appliedCoupon.minOrder > 0 && subtotal < appliedCoupon.minOrder) return 0;
+   166→    let d = 0;
+   167→    if (appliedCoupon.type === 'percentage') {
+   168→      d = (subtotal * appliedCoupon.value) / 100;
+   169→      if (appliedCoupon.maxDiscount !== null && appliedCoupon.maxDiscount > 0) d = Math.min(d, appliedCoupon.maxDiscount);
+   170→    } else {
+   171→      d = Math.min(appliedCoupon.value, subtotal);
+   172→    }
+   173→    return Math.max(0, Math.round(d * 100) / 100);
+   174→  }, [appliedCoupon, subtotal]);
+   175→  const total = Math.max(0, subtotal + deliveryFee - couponDiscount);
+   176→  const currency = t('product.currency');
+   177→  const hasSufficientBalance = walletBalance >= total;
+   178→
+   179→  // Auto-remove coupon if it becomes invalid (e.g. subtotal dropped below minOrder)
+   180→  useEffect(() => {
+   181→    if (appliedCoupon && appliedCoupon.minOrder > 0 && subtotal < appliedCoupon.minOrder) {
+   182→      setAppliedCoupon(null);
+   183→      setCouponError('');
+   184→    }
+   185→  }, [appliedCoupon, subtotal]);
+   186→
+   187→  // Clear coupon when cart becomes empty
+   188→  useEffect(() => {
+   189→    if (items.length === 0 && appliedCoupon) {
+   190→      setAppliedCoupon(null);
+   191→      setCouponError('');
+   192→    }
+   193→  }, [items.length, appliedCoupon]);
+   194→
+   195→  // Fetch delivery zones
+   196→  useEffect(() => {
+   197→    if (open) {
+   198→      fetch('/api/delivery-zones')
+   199→        .then((res) => res.json())
+   200→        .then((data) => {
+   201→          if (data.zones) {
+   202→            setDeliveryZones(data.zones);
+   203→          }
+   204→        })
+   205→        .catch(() => {
+   206→          // Silently fail, fallback to default delivery
+   207→        });
+   208→    }
+   209→  }, [open]);
+   210→
+   211→  // Fetch wallet balance when wallet payment is selected
+   212→  useEffect(() => {
+   213→    if (paymentMethod === 'wallet' && isLoggedIn && currentUser) {
+   214→      setIsLoadingWallet(true);
+   215→      fetch(`/api/wallet?userId=${currentUser.id}`)
+   216→        .then((res) => res.json())
+   217→        .then((data) => {
+   218→          if (data.balance !== undefined) {
+   219→            setWalletBalance(Number(data.balance));
+   220→          }
+   221→        })
+   222→        .catch(() => {
+   223→          setWalletBalance(0);
+   224→        })
+   225→        .finally(() => setIsLoadingWallet(false));
+   226→    }
+   227→  }, [paymentMethod, isLoggedIn, currentUser]);
+   228→
+   229→  const getItemName = (item: (typeof items)[0]) =>
+   230→    language === 'ar' ? item.nameAr : item.nameEn;
+   231→
+   232→  const getZoneName = (zone: DeliveryZone) =>
+   233→    language === 'ar' ? zone.nameAr : zone.nameEn;
+   234→
+   235→  const validateShipping = (): boolean => {
+   236→    const newErrors: FormErrors = {};
+   237→    if (!shipping.fullName.trim()) newErrors.fullName = t('validation.required');
+   238→    if (!shipping.phone.trim()) newErrors.phone = t('validation.required');
+   239→    if (!shipping.address.trim()) newErrors.address = t('validation.required');
+   240→    if (!shipping.city.trim()) newErrors.city = t('validation.required');
+   241→    setErrors(newErrors);
+   242→    return Object.keys(newErrors).length === 0;
+   243→  };
+   244→
+   245→  const handleNext = () => {
+   246→    if (step === 1 && !validateShipping()) return;
+   247→    setStep((s) => Math.min(s + 1, 3));
+   248→  };
+   249→
+   250→  const handleBack = () => {
+   251→    setStep((s) => Math.max(s - 1, 1));
+   252→  };
+   253→
+   254→  const handleApplyCoupon = async () => {
+   255→    if (!couponCode.trim()) return;
+   256→    setIsApplyingCoupon(true);
+   257→    setCouponError('');
+   258→    setAppliedCoupon(null);
+   259→
+   260→    try {
+   261→      const response = await fetch('/api/coupons/validate', {
+   262→        method: 'POST',
+   263→        headers: { 'Content-Type': 'application/json' },
+   264→        body: JSON.stringify({
+   265→          code: couponCode.trim(),
+   266→          subtotal,
+   267→          userId: currentUser?.id,
+   268→        }),
+   269→      });
+   270→
+   271→      const data = await response.json();
+   272→
+   273→      if (data.valid) {
+   274→        setAppliedCoupon({
+   275→          id: data.coupon.id,
+   276→          code: data.coupon.code,
+   277→          type: data.coupon.type,
+   278→          value: Number(data.coupon.value),
+   279→          minOrder: Number(data.coupon.minOrder) || 0,
+   280→          maxDiscount: data.coupon.maxDiscount != null ? Number(data.coupon.maxDiscount) : null,
+   281→          discount: Number(data.coupon.discount) || 0,
+   282→        });
+   283→        setCouponCode('');
+   284→      } else {
+   285→        const errorKey = data.error;
+   286→        if (errorKey === 'expired') {
+   287→          setCouponError(t('coupon.expired'));
+   288→        } else if (errorKey === 'limit_reached') {
+   289→          setCouponError(t('coupon.limitReached'));
+   290→        } else if (errorKey === 'min_order') {
+   291→          setCouponError(`${t('coupon.minOrder')}: ${data.minOrder} ${currency}`);
+   292→        } else {
+   293→          setCouponError(t('coupon.invalid'));
+   294→        }
+   295→      }
+   296→    } catch {
+   297→      setCouponError(t('coupon.invalid'));
+   298→    } finally {
+   299→      setIsApplyingCoupon(false);
+   300→    }
+   301→  };
+   302→
+   303→  const handleRemoveCoupon = () => {
+   304→    setAppliedCoupon(null);
+   305→    setCouponError('');
+   306→  };
+   307→
+   308→  const handleCitySelect = (zoneId: string) => {
+   309→    const zone = deliveryZones.find((z) => z.id === zoneId);
+   310→    if (zone) {
+   311→      setSelectedZone(zone);
+   312→      setShipping({ ...shipping, city: zone.city });
+   313→      setErrors({ ...errors, city: undefined });
+   314→    }
+   315→  };
+   316→
+   317→  // Format card number with spaces
+   318→  const formatCardNumber = (value: string) => {
+   319→    const cleaned = value.replace(/\D/g, '');
+   320→    const groups = cleaned.match(/.{1,4}/g);
+   321→    return groups ? groups.join(' ') : cleaned;
+   322→  };
+   323→
+   324→  // Format expiry MM/YY
+   325→  const formatExpiry = (value: string) => {
+   326→    const cleaned = value.replace(/\D/g, '');
+   327→    if (cleaned.length >= 2) {
+   328→      return cleaned.substring(0, 2) + '/' + cleaned.substring(2, 4);
+   329→    }
+   330→    return cleaned;
+   331→  };
+   332→
+   333→  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+   334→    const file = e.target.files?.[0];
+   335→    if (file) {
+   336→      setReceiptFile(file);
+   337→      const url = URL.createObjectURL(file);
+   338→      setReceiptPreview(url);
+   339→    }
+   340→  };
+   341→
+   342→  const handleSubmitOrder = async () => {
+   343→    setIsSubmitting(true);
+   344→    try {
+   345→      const userId = isLoggedIn && currentUser ? currentUser.id : 'guest-checkout';
+   346→
+   347→      const orderItems = items.map((item) => ({
+   348→        productId: item.productId,
+   349→        quantity: item.quantity,
+   350→      }));
+   351→
+   352→      // Step 1: Create the order first
+   353→      const orderResponse = await fetch('/api/orders', {
+   354→        method: 'POST',
+   355→        headers: { 'Content-Type': 'application/json' },
+   356→        body: JSON.stringify({
+   357→          userId: userId,
+   358→          items: orderItems,
+   359→          paymentMethod,
+   360→          fullName: shipping.fullName,
+   361→          phone: shipping.phone,
+   362→          address: shipping.address,
+   363→          city: shipping.city,
+   364→          notes: shipping.notes || undefined,
+   365→          couponCode: appliedCoupon?.code || undefined,
+   366→          deliveryFee,
+   367→          // Note: discount is NOT sent — server recalculates from couponCode
+   368→        }),
+   369→      });
+   370→
+   371→      if (!orderResponse.ok) {
+   372→        const errorData = await orderResponse.json();
+   373→        throw new Error(errorData.error || 'Failed to create order');
+   374→      }
+   375→
+   376→      const orderData = await orderResponse.json();
+   377→      const orderId = orderData.order?.id;
+   378→      const orderNum = orderData.order?.orderNumber || 'NBD-CONFIRMED';
+   379→
+   380→      // Step 2: Handle payment based on method
+   381→      if (paymentMethod === 'card') {
+   382→        // Initiate card payment
+   383→        const paymentResponse = await fetch('/api/payment/initiate', {
+   384→          method: 'POST',
+   385→          headers: { 'Content-Type': 'application/json' },
+   386→          body: JSON.stringify({
+   387→            orderId,
+   388→            userId,
+   389→            amount: total,
+   390→            method: 'card',
+   391→            cardDetails: {
+   392→              number: cardForm.number.replace(/\s/g, ''),
+   393→              expiry: cardForm.expiry,
+   394→              cvv: cardForm.cvv,
+   395→              holderName: cardForm.holderName,
+   396→            },
+   397→          }),
+   398→        });
+   399→
+   400→        const paymentResult = await paymentResponse.json();
+   401→
+   402→        if (paymentResult.status === 'failed') {
+   403→          throw new Error(paymentResult.message || 'Card payment failed');
+   404→        }
+   405→
+   406→        // In development, payment is simulated as completed
+   407→        if (paymentResult.requiresRedirect && paymentResult.paymentUrl) {
+   408→          // In production, redirect to 3D Secure
+   409→          // window.location.href = paymentResult.paymentUrl;
+   410→        }
+   411→
+   412→        setOrderNumber(orderNum);
+   413→        setSuccessMessage(t('payment.orderPlacedCard'));
+   414→        setOrderSuccess(true);
+   415→        clearCart();
+   416→      } else if (paymentMethod === 'bank_transfer') {
+   417→        // Upload receipt if provided
+   418→        let receiptUrl: string | null = null;
+   419→        if (receiptFile) {
+   420→          setIsUploadingReceipt(true);
+   421→          try {
+   422→            const formData = new FormData();
+   423→            formData.append('file', receiptFile);
+   424→            formData.append('userId', userId);
+   425→            const uploadResponse = await fetch('/api/payment/upload-receipt', {
+   426→              method: 'POST',
+   427→              body: formData,
+   428→            });
+   429→            const uploadData = await uploadResponse.json();
+   430→            if (uploadData.url) {
+   431→              receiptUrl = uploadData.url;
+   432→            }
+   433→          } catch {
+   434→            // Continue even if upload fails
+   435→          }
+   436→          setIsUploadingReceipt(false);
+   437→        }
+   438→
+   439→        // Initiate bank transfer payment
+   440→        await fetch('/api/payment/initiate', {
+   441→          method: 'POST',
+   442→          headers: { 'Content-Type': 'application/json' },
+   443→          body: JSON.stringify({
+   444→            orderId,
+   445→            userId,
+   446→            amount: total,
+   447→            method: 'bank_transfer',
+   448→            bankReference: bankReference || undefined,
+   449→            receiptFile: receiptUrl || undefined,
+   450→          }),
+   451→        });
+   452→
+   453→        setOrderNumber(orderNum);
+   454→        setSuccessMessage(t('payment.orderPlacedBank'));
+   455→        setOrderSuccess(true);
+   456→        clearCart();
+   457→      } else if (paymentMethod === 'wallet') {
+   458→        // Initiate wallet payment
+   459→        const paymentResponse = await fetch('/api/payment/initiate', {
+   460→          method: 'POST',
+   461→          headers: { 'Content-Type': 'application/json' },
+   462→          body: JSON.stringify({
+   463→            orderId,
+   464→            userId,
+   465→            amount: total,
+   466→            method: 'wallet',
+   467→          }),
+   468→        });
+   469→
+   470→        const paymentResult = await paymentResponse.json();
+   471→
+   472→        if (paymentResult.status === 'failed') {
+   473→          throw new Error(paymentResult.message || 'Wallet payment failed - insufficient balance');
+   474→        }
+   475→
+   476→        setOrderNumber(orderNum);
+   477→        setSuccessMessage(t('payment.orderPlacedWallet'));
+   478→        setOrderSuccess(true);
+   479→        clearCart();
+   480→      } else {
+   481→        // COD
+   482→        setOrderNumber(orderNum);
+   483→        setSuccessMessage(t('checkout.orderPlacedMessage'));
+   484→        setOrderSuccess(true);
+   485→        clearCart();
+   486→      }
+   487→    } catch (error) {
+   488→      // Order error handled via UI state
+   489→      setOrderError(error instanceof Error ? error.message : 'حدث خطأ أثناء إنشاء الطلب. يرجى المحاولة مرة أخرى.');
+   490→      setOrderSuccess(false);
+   491→    } finally {
+   492→      setIsSubmitting(false);
+   493→    }
+   494→  };
+   495→
+   496→  const handleClose = () => {
+   497→    onOpenChange(false);
+   498→    setTimeout(() => {
+   499→      setStep(1);
+   500→      setOrderSuccess(false);
+   501→      setOrderError('');
+   502→      setSuccessMessage('');
+   503→      setShipping({ fullName: '', phone: '', address: '', city: '', notes: '' });
+   504→      setErrors({});
+   505→      setPaymentMethod('cod');
+   506→      setSelectedZone(null);
+   507→      setAppliedCoupon(null);
+   508→      setCouponCode('');
+   509→      setCouponError('');
+   510→      setCardForm({ number: '', expiry: '', cvv: '', holderName: '' });
+   511→      setBankReference('');
+   512→      setReceiptFile(null);
+   513→      setReceiptPreview(null);
+   514→      setWalletBalance(0);
+   515→    }, 300);
+   516→  };
+   517→
+   518→  const handleTrackOrder = () => {
+   519→    handleClose();
+   520→    setTimeout(() => {
+   521→      openOrderTracking();
+   522→    }, 400);
+   523→  };
+   524→
+   525→  const stepIcons = [
+   526→    <Truck key="1" className="size-4" />,
+   527→    <CreditCard key="2" className="size-4" />,
+   528→    <ClipboardList key="3" className="size-4" />,
+   529→  ];
+   530→
+   531→  const stepLabels = [
+   532→    t('checkout.shippingInfo'),
+   533→    t('checkout.paymentMethod'),
+   534→    t('checkout.orderSummary'),
+   535→  ];
+   536→
+   537→  const getPaymentMethodLabel = (method: PaymentMethodType) => {
+   538→    switch (method) {
+   539→      case 'cod': return t('payment.cod');
+   540→      case 'card': return t('payment.card');
+   541→      case 'bank_transfer': return t('payment.bankTransfer');
+   542→      case 'wallet': return t('payment.wallet');
+   543→    }
+   544→  };
+   545→
+   546→  return (
+   547→    <Dialog open={open} onOpenChange={handleClose}>
+   548→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto custom-scrollbar">
+   549→        <DialogHeader>
+   550→          <DialogTitle className="text-xl gradient-text">
+   551→            {t('checkout.title')}
+   552→          </DialogTitle>
+   553→          <DialogDescription className="sr-only">
+   554→            {t('checkout.title')}
+   555→          </DialogDescription>
+   556→        </DialogHeader>
+   557→
+   558→        {/* Success State */}
+   559→        {orderSuccess ? (
+   560→          <motion.div
+   561→            initial={{ opacity: 0, scale: 0.9 }}
+   562→            animate={{ opacity: 1, scale: 1 }}
+   563→            className="flex flex-col items-center py-8 gap-4 text-center"
+   564→          >
+   565→            <div className="size-20 rounded-full bg-emerald-100 flex items-center justify-center">
+   566→              <CheckCircle2 className="size-10 text-emerald-600" />
+   567→            </div>
+   568→            <h3 className="text-xl font-bold">{t('checkout.orderPlaced')}</h3>
+   569→            <p className="text-muted-foreground">
+   570→              {successMessage || t('checkout.orderPlacedMessage')}
+   571→            </p>
+   572→            <div className="glass-card rounded-lg p-4 mt-2">
+   573→              <p className="text-sm text-muted-foreground">{t('order.number')}</p>
+   574→              <p className="text-lg font-bold text-nabdh-primary">{orderNumber}</p>
+   575→            </div>
+   576→            <div className="flex flex-col gap-2 w-full mt-2">
+   577→              <Button
+   578→                variant="outline"
+   579→                onClick={handleTrackOrder}
+   580→                className="w-full border-nabdh-primary text-nabdh-primary hover:bg-nabdh-primary/5"
+   581→              >
+   582→                {t('order.trackTitle')}
+   583→              </Button>
+   584→              <Button onClick={handleClose} className="nabdh-gradient text-white">
+   585→                {t('common.close')}
+   586→              </Button>
+   587→            </div>
+   588→          </motion.div>
+   589→        ) : orderError ? (
+   590→          <motion.div
+   591→            initial={{ opacity: 0, scale: 0.9 }}
+   592→            animate={{ opacity: 1, scale: 1 }}
+   593→            className="flex flex-col items-center py-8 gap-4 text-center"
+   594→          >
+   595→            <div className="size-20 rounded-full bg-red-100 flex items-center justify-center">
+   596→              <AlertCircle className="size-10 text-red-600" />
+   597→            </div>
+   598→            <h3 className="text-xl font-bold text-red-700">فشل إنشاء الطلب</h3>
+   599→            <p className="text-muted-foreground">{orderError}</p>
+   600→            <Button onClick={() => setOrderError('')} className="nabdh-gradient text-white mt-2">
+   601→              إعادة المحاولة
+   602→            </Button>
+   603→          </motion.div>
+   604→        ) : (
+   605→          <>
+   606→            {/* Step Indicator */}
+   607→            <div className="flex items-center justify-center gap-2 mb-4">
+   608→              {stepLabels.map((label, i) => (
+   609→                <div key={i} className="flex items-center gap-2">
+   610→                  <div
+   611→                    className={cn(
+   612→                      'size-8 rounded-full flex items-center justify-center transition-all text-xs font-bold',
+   613→                      step > i + 1
+   614→                        ? 'bg-emerald-500 text-white'
+   615→                        : step === i + 1
+   616→                          ? 'nabdh-gradient text-white'
+   617→                          : 'bg-muted text-muted-foreground'
+   618→                    )}
+   619→                  >
+   620→                    {step > i + 1 ? (
+   621→                      <CheckCircle2 className="size-4" />
+   622→                    ) : (
+   623→                      stepIcons[i]
+   624→                    )}
+   625→                  </div>
+   626→                  <span
+   627→                    className={cn(
+   628→                      'text-xs font-medium hidden sm:inline',
+   629→                      step === i + 1 ? 'text-foreground' : 'text-muted-foreground'
+   630→                    )}
+   631→                  >
+   632→                    {label}
+   633→                  </span>
+   634→                  {i < 2 && (
+   635→                    <div
+   636→                      className={cn(
+   637→                        'w-8 h-0.5',
+   638→                        step > i + 1 ? 'bg-emerald-500' : 'bg-muted'
+   639→                      )}
+   640→                    />
+   641→                  )}
+   642→                </div>
+   643→              ))}
+   644→            </div>
+   645→
+   646→            <AnimatePresence mode="wait">
+   647→              {/* Step 1: Shipping Info */}
+   648→              {step === 1 && (
+   649→                <motion.div
+   650→                  key="step1"
+   651→                  initial={{ opacity: 0, x: direction === 'rtl' ? -20 : 20 }}
+   652→                  animate={{ opacity: 1, x: 0 }}
+   653→                  exit={{ opacity: 0, x: direction === 'rtl' ? 20 : -20 }}
+   654→                  className="space-y-4"
+   655→                >
+   656→                  <div className="space-y-2">
+   657→                    <Label htmlFor="fullName">{t('checkout.fullName')} *</Label>
+   658→                    <Input
+   659→                      id="fullName"
+   660→                      value={shipping.fullName}
+   661→                      onChange={(e) =>
+   662→                        setShipping({ ...shipping, fullName: e.target.value })
+   663→                      }
+   664→                      placeholder={t('checkout.fullNamePlaceholder')}
+   665→                      className={cn(errors.fullName && 'border-destructive')}
+   666→                    />
+   667→                    {errors.fullName && (
+   668→                      <p className="text-xs text-destructive">{errors.fullName}</p>
+   669→                    )}
+   670→                  </div>
+   671→
+   672→                  <div className="space-y-2">
+   673→                    <Label htmlFor="phone">{t('checkout.phone')} *</Label>
+   674→                    <Input
+   675→                      id="phone"
+   676→                      type="tel"
+   677→                      value={shipping.phone}
+   678→                      onChange={(e) =>
+   679→                        setShipping({ ...shipping, phone: e.target.value })
+   680→                      }
+   681→                      placeholder="09XX XXX XXX"
+   682→                      dir="ltr"
+   683→                      className={cn(errors.phone && 'border-destructive')}
+   684→                    />
+   685→                    {errors.phone && (
+   686→                      <p className="text-xs text-destructive">{errors.phone}</p>
+   687→                    )}
+   688→                  </div>
+   689→
+   690→                  <div className="space-y-2">
+   691→                    <Label htmlFor="address">{t('checkout.address')} *</Label>
+   692→                    <Input
+   693→                      id="address"
+   694→                      value={shipping.address}
+   695→                      onChange={(e) =>
+   696→                        setShipping({ ...shipping, address: e.target.value })
+   697→                      }
+   698→                      placeholder={t('checkout.addressPlaceholder')}
+   699→                      className={cn(errors.address && 'border-destructive')}
+   700→                    />
+   701→                    {errors.address && (
+   702→                      <p className="text-xs text-destructive">{errors.address}</p>
+   703→                    )}
+   704→                  </div>
+   705→
+   706→                  {/* City Dropdown */}
+   707→                  <div className="space-y-2">
+   708→                    <Label htmlFor="city">{t('delivery.selectCity')} *</Label>
+   709→                    {deliveryZones.length > 0 ? (
+   710→                      <div className="space-y-2">
+   711→                        <Select
+   712→                          value={selectedZone?.id || ''}
+   713→                          onValueChange={handleCitySelect}
+   714→                        >
+   715→                          <SelectTrigger
+   716→                            className={cn(
+   717→                              'w-full',
+   718→                              errors.city && 'border-destructive'
+   719→                            )}
+   720→                          >
+   721→                            <MapPin className="size-4 text-muted-foreground me-2" />
+   722→                            <SelectValue
+   723→                              placeholder={t('checkout.selectDeliveryCity')}
+   724→                            />
+   725→                          </SelectTrigger>
+   726→                          <SelectContent>
+   727→                            {deliveryZones.map((zone) => (
+   728→                              <SelectItem key={zone.id} value={zone.id}>
+   729→                                <span className="flex items-center gap-2">
+   730→                                  {getZoneName(zone)}
+   731→                                  <span className="text-xs text-muted-foreground">
+   732→                                    ({zone.estimatedDays} {t('delivery.estimatedDays')})
+   733→                                  </span>
+   734→                                </span>
+   735→                              </SelectItem>
+   736→                            ))}
+   737→                          </SelectContent>
+   738→                        </Select>
+   739→                        {/* Delivery info for selected zone */}
+   740→                        {selectedZone && (
+   741→                          <div className="flex items-center gap-3 text-xs text-muted-foreground bg-nabdh-surface/50 rounded-md p-2">
+   742→                            <span>
+   743→                              {t('delivery.fee')}: {selectedZone.fee === 0 || subtotal >= 100 ? t('cart.deliveryFree') : `${selectedZone.fee} ${currency}`}
+   744→                            </span>
+   745→                            <span>•</span>
+   746→                            <span>
+   747→                              {selectedZone.estimatedDays} {t('delivery.estimatedDays')}
+   748→                            </span>
+   749→                          </div>
+   750→                        )}
+   751→                      </div>
+   752→                    ) : (
+   753→                      <Input
+   754→                        id="city"
+   755→                        value={shipping.city}
+   756→                        onChange={(e) =>
+   757→                          setShipping({ ...shipping, city: e.target.value })
+   758→                        }
+   759→                        placeholder={t('checkout.cityPlaceholder')}
+   760→                        className={cn(errors.city && 'border-destructive')}
+   761→                      />
+   762→                    )}
+   763→                    {errors.city && (
+   764→                      <p className="text-xs text-destructive">{errors.city}</p>
+   765→                    )}
+   766→                  </div>
+   767→
+   768→                  <div className="space-y-2">
+   769→                    <Label htmlFor="notes">{t('checkout.notes')}</Label>
+   770→                    <Textarea
+   771→                      id="notes"
+   772→                      value={shipping.notes}
+   773→                      onChange={(e) =>
+   774→                        setShipping({ ...shipping, notes: e.target.value })
+   775→                      }
+   776→                      placeholder={t('checkout.notesPlaceholder')}
+   777→                      rows={2}
+   778→                    />
+   779→                  </div>
+   780→                </motion.div>
+   781→              )}
+   782→
+   783→              {/* Step 2: Payment Method */}
+   784→              {step === 2 && (
+   785→                <motion.div
+   786→                  key="step2"
+   787→                  initial={{ opacity: 0, x: direction === 'rtl' ? -20 : 20 }}
+   788→                  animate={{ opacity: 1, x: 0 }}
+   789→                  exit={{ opacity: 0, x: direction === 'rtl' ? 20 : -20 }}
+   790→                  className="space-y-3"
+   791→                >
+   792→                  <p className="text-sm text-muted-foreground mb-4">
+   793→                    {t('checkout.paymentMethod')}
+   794→                  </p>
+   795→
+   796→                  {/* COD Option */}
+   797→                  <button
+   798→                    onClick={() => setPaymentMethod('cod')}
+   799→                    className={cn(
+   800→                      'w-full glass-card rounded-lg p-4 flex items-center gap-4 transition-all text-start',
+   801→                      paymentMethod === 'cod' && 'ring-2 ring-nabdh-primary bg-nabdh-primary/5'
+   802→                    )}
+   803→                  >
+   804→                    <div
+   805→                      className={cn(
+   806→                        'size-12 rounded-full flex items-center justify-center',
+   807→                        paymentMethod === 'cod'
+   808→                          ? 'nabdh-gradient text-white'
+   809→                          : 'bg-muted text-muted-foreground'
+   810→                      )}
+   811→                    >
+   812→                      <Truck className="size-5" />
+   813→                    </div>
+   814→                    <div className="flex-1">
+   815→                      <p className="font-semibold text-sm">{t('payment.cod')}</p>
+   816→                      <p className="text-xs text-muted-foreground">
+   817→                        {t('payment.codDesc')}
+   818→                      </p>
+   819→                    </div>
+   820→                    <div
+   821→                      className={cn(
+   822→                        'size-5 rounded-full border-2 flex items-center justify-center',
+   823→                        paymentMethod === 'cod'
+   824→                          ? 'border-nabdh-primary'
+   825→                          : 'border-muted-foreground/30'
+   826→                      )}
+   827→                    >
+   828→                      {paymentMethod === 'cod' && (
+   829→                        <div className="size-2.5 rounded-full nabdh-gradient" />
+   830→                      )}
+   831→                    </div>
+   832→                  </button>
+   833→
+   834→                  {/* Card Payment - Coming Soon */}
+   835→                  <div
+   836→                    className={cn(
+   837→                      'w-full glass-card rounded-lg p-4 flex items-center gap-4 transition-all text-start opacity-50 cursor-not-allowed'
+   838→                    )}
+   839→                  >
+   840→                    <div
+   841→                      className="size-12 rounded-full flex items-center justify-center bg-muted text-muted-foreground"
+   842→                    >
+   843→                      <CreditCard className="size-5" />
+   844→                    </div>
+   845→                    <div className="flex-1">
+   846→                      <div className="flex items-center gap-2">
+   847→                        <p className="font-semibold text-sm">{t('checkout.payByCard')}</p>
+   848→                        <Badge className="bg-amber-500/10 text-amber-600 border-0 text-[10px]">{t('checkout.comingSoon')}</Badge>
+   849→                      </div>
+   850→                    </div>
+   851→                  </div>
+   852→
+   853→                  {/* Wallet Option - Only for logged in users */}
+   854→                  {isLoggedIn && (
+   855→                    <button
+   856→                      onClick={() => setPaymentMethod('wallet')}
+   857→                      className={cn(
+   858→                        'w-full glass-card rounded-lg p-4 flex items-center gap-4 transition-all text-start',
+   859→                        paymentMethod === 'wallet' && 'ring-2 ring-nabdh-primary bg-nabdh-primary/5'
+   860→                      )}
+   861→                    >
+   862→                      <div
+   863→                        className={cn(
+   864→                          'size-12 rounded-full flex items-center justify-center',
+   865→                          paymentMethod === 'wallet'
+   866→                            ? 'nabdh-gradient text-white'
+   867→                            : 'bg-muted text-muted-foreground'
+   868→                        )}
+   869→                      >
+   870→                        <Wallet className="size-5" />
+   871→                      </div>
+   872→                      <div className="flex-1">
+   873→                        <p className="font-semibold text-sm">{t('payment.wallet')}</p>
+   874→                        <p className="text-xs text-muted-foreground">
+   875→                          {t('payment.walletDesc')}
+   876→                        </p>
+   877→                      </div>
+   878→                      <div
+   879→                        className={cn(
+   880→                          'size-5 rounded-full border-2 flex items-center justify-center',
+   881→                          paymentMethod === 'wallet'
+   882→                            ? 'border-nabdh-primary'
+   883→                            : 'border-muted-foreground/30'
+   884→                        )}
+   885→                      >
+   886→                        {paymentMethod === 'wallet' && (
+   887→                          <div className="size-2.5 rounded-full nabdh-gradient" />
+   888→                        )}
+   889→                      </div>
+   890→                    </button>
+   891→                  )}
+   892→
+   893→                  {/* Card Payment Form */}
+   894→                  {paymentMethod === 'card' && (
+   895→                    <motion.div
+   896→                      initial={{ opacity: 0, height: 0 }}
+   897→                      animate={{ opacity: 1, height: 'auto' }}
+   898→                      exit={{ opacity: 0, height: 0 }}
+   899→                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
+   900→                    >
+   901→                      <p className="text-sm font-semibold mb-2">{t('payment.enterCardDetails')}</p>
+   902→                      <div className="space-y-2">
+   903→                        <Label htmlFor="cardNumber">{t('payment.cardNumber')}</Label>
+   904→                        <Input
+   905→                          id="cardNumber"
+   906→                          value={cardForm.number}
+   907→                          onChange={(e) =>
+   908→                            setCardForm({
+   909→                              ...cardForm,
+   910→                              number: formatCardNumber(e.target.value),
+   911→                            })
+   912→                          }
+   913→                          placeholder={t('payment.cardNumberPlaceholder')}
+   914→                          dir="ltr"
+   915→                          maxLength={19}
+   916→                        />
+   917→                      </div>
+   918→                      <div className="grid grid-cols-2 gap-3">
+   919→                        <div className="space-y-2">
+   920→                          <Label htmlFor="expiry">{t('payment.expiry')}</Label>
+   921→                          <Input
+   922→                            id="expiry"
+   923→                            value={cardForm.expiry}
+   924→                            onChange={(e) =>
+   925→                              setCardForm({
+   926→                                ...cardForm,
+   927→                                expiry: formatExpiry(e.target.value),
+   928→                              })
+   929→                            }
+   930→                            placeholder={t('payment.expiryPlaceholder')}
+   931→                            dir="ltr"
+   932→                            maxLength={5}
+   933→                          />
+   934→                        </div>
+   935→                        <div className="space-y-2">
+   936→                          <Label htmlFor="cvv">{t('payment.cvv')}</Label>
+   937→                          <Input
+   938→                            id="cvv"
+   939→                            type="password"
+   940→                            value={cardForm.cvv}
+   941→                            onChange={(e) =>
+   942→                              setCardForm({
+   943→                                ...cardForm,
+   944→                                cvv: e.target.value.replace(/\D/g, '').substring(0, 4),
+   945→                              })
+   946→                            }
+   947→                            placeholder={t('payment.cvvPlaceholder')}
+   948→                            dir="ltr"
+   949→                            maxLength={4}
+   950→                          />
+   951→                        </div>
+   952→                      </div>
+   953→                      <div className="space-y-2">
+   954→                        <Label htmlFor="holderName">{t('payment.cardHolder')}</Label>
+   955→                        <Input
+   956→                          id="holderName"
+   957→                          value={cardForm.holderName}
+   958→                          onChange={(e) =>
+   959→                            setCardForm({ ...cardForm, holderName: e.target.value })
+   960→                          }
+   961→                          placeholder={t('payment.cardHolderPlaceholder')}
+   962→                        />
+   963→                      </div>
+   964→                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-2">
+   965→                        <Shield className="size-3.5 text-emerald-500" />
+   966→                        <span>{t('payment.secureNote')}</span>
+   967→                      </div>
+   968→                    </motion.div>
+   969→                  )}
+   970→
+   971→                  {/* Bank Transfer Details */}
+   972→                  {paymentMethod === 'bank_transfer' && (
+   973→                    <motion.div
+   974→                      initial={{ opacity: 0, height: 0 }}
+   975→                      animate={{ opacity: 1, height: 'auto' }}
+   976→                      exit={{ opacity: 0, height: 0 }}
+   977→                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
+   978→                    >
+   979→                      <p className="text-sm font-semibold mb-2">{t('payment.bankDetails')}</p>
+   980→                      <div className="bg-white dark:bg-gray-900 rounded-md p-3 space-y-2 text-sm">
+   981→                        <div className="flex justify-between">
+   982→                          <span className="text-muted-foreground">{t('payment.bankName')}:</span>
+   983→                          <span className="font-medium">{language === 'ar' ? 'مصرف الجمهورية' : 'Republic Bank'}</span>
+   984→                        </div>
+   985→                        <div className="flex justify-between">
+   986→                          <span className="text-muted-foreground">{t('payment.accountName')}:</span>
+   987→                          <span className="font-medium text-xs">{language === 'ar' ? 'نبض المدينة للتجارة الإلكترونية' : 'Nabd Al-Madina E-Commerce'}</span>
+   988→                        </div>
+   989→                        <div className="flex justify-between">
+   990→                          <span className="text-muted-foreground">{t('payment.accountNumber')}:</span>
+   991→                          <span className="font-medium font-mono" dir="ltr">0123456789</span>
+   992→                        </div>
+   993→                        <div className="flex justify-between">
+   994→                          <span className="text-muted-foreground">{t('payment.iban')}:</span>
+   995→                          <span className="font-medium font-mono text-xs" dir="ltr">LY83 0123 0000 0000 0123 4567 89</span>
+   996→                        </div>
+   997→                        <div className="flex justify-between">
+   998→                          <span className="text-muted-foreground">{t('payment.branch')}:</span>
+   999→                          <span className="font-medium">{language === 'ar' ? 'فرع طرابلس المركزي' : 'Tripoli Central Branch'}</span>
+  1000→                        </div>
+  1001→                      </div>
+  1002→
+  1003→                      <Separator />
+  1004→
+  1005→                      <div className="space-y-2">
+  1006→                        <Label htmlFor="bankRef">{t('payment.referenceNumber')}</Label>
+  1007→                        <Input
+  1008→                          id="bankRef"
+  1009→                          value={bankReference}
+  1010→                          onChange={(e) => setBankReference(e.target.value)}
+  1011→                          placeholder={t('payment.bankRefPlaceholder')}
+  1012→                          dir="ltr"
+  1013→                        />
+  1014→                      </div>
+  1015→
+  1016→                      <div className="space-y-2">
+  1017→                        <Label>{t('payment.uploadReceipt')}</Label>
+  1018→                        <input
+  1019→                          ref={receiptInputRef}
+  1020→                          type="file"
+  1021→                          accept="image/*"
+  1022→                          className="hidden"
+  1023→                          onChange={handleReceiptUpload}
+  1024→                        />
+  1025→                        {receiptPreview ? (
+  1026→                          <div className="relative rounded-md overflow-hidden border">
+  1027→                            <img
+  1028→                              src={receiptPreview}
+  1029→                              alt="Receipt"
+  1030→                              className="w-full max-h-32 object-contain bg-white"
+  1031→                            />
+  1032→                            <button
+  1033→                              onClick={() => {
+  1034→                                setReceiptFile(null);
+  1035→                                setReceiptPreview(null);
+  1036→                              }}
+  1037→                              className="absolute top-1 end-1 size-6 rounded-full bg-destructive text-white flex items-center justify-center"
+  1038→                            >
+  1039→                              <X className="size-3" />
+  1040→                            </button>
+  1041→                          </div>
+  1042→                        ) : (
+  1043→                          <button
+  1044→                            onClick={() => receiptInputRef.current?.click()}
+  1045→                            className="w-full border-2 border-dashed border-muted-foreground/30 rounded-md p-4 flex flex-col items-center gap-2 text-muted-foreground hover:border-nabdh-primary hover:text-nabdh-primary transition-colors"
+  1046→                          >
+  1047→                            <Upload className="size-6" />
+  1048→                            <span className="text-xs">
+  1049→                              {language === 'ar'
+  1050→                                ? 'اضغط لرفع صورة الإيصال'
+  1051→                                : 'Click to upload receipt image'}
+  1052→                            </span>
+  1053→                          </button>
+  1054→                        )}
+  1055→                      </div>
+  1056→
+  1057→                      <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
+  1058→                        <AlertCircle className="size-3.5" />
+  1059→                        <span>
+  1060→                          {language === 'ar'
+  1061→                            ? 'سيتم مراجعة التحويل خلال 24 ساعة عمل'
+  1062→                            : 'Transfer will be verified within 24 business hours'}
+  1063→                        </span>
+  1064→                      </div>
+  1065→                    </motion.div>
+  1066→                  )}
+  1067→
+  1068→                  {/* Wallet Payment Details */}
+  1069→                  {paymentMethod === 'wallet' && isLoggedIn && (
+  1070→                    <motion.div
+  1071→                      initial={{ opacity: 0, height: 0 }}
+  1072→                      animate={{ opacity: 1, height: 'auto' }}
+  1073→                      exit={{ opacity: 0, height: 0 }}
+  1074→                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
+  1075→                    >
+  1076→                      <div className="flex items-center justify-between">
+  1077→                        <span className="text-sm font-semibold">{t('payment.walletBalance')}</span>
+  1078→                        {isLoadingWallet ? (
+  1079→                          <Loader2 className="size-4 animate-spin text-muted-foreground" />
+  1080→                        ) : (
+  1081→                          <span className={cn(
+  1082→                            'text-lg font-bold',
+  1083→                            hasSufficientBalance ? 'text-emerald-600' : 'text-destructive'
+  1084→                          )}>
+  1085→                            {walletBalance.toFixed(2)} {currency}
+  1086→                          </span>
+  1087→                        )}
+  1088→                      </div>
+  1089→
+  1090→                      {!hasSufficientBalance && !isLoadingWallet && (
+  1091→                        <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 text-destructive text-sm">
+  1092→                          <AlertCircle className="size-4 shrink-0" />
+  1093→                          <div>
+  1094→                            <p className="font-medium">{t('payment.insufficientBalance')}</p>
+  1095→                            <p className="text-xs mt-0.5">
+  1096→                              {language === 'ar'
+  1097→                                ? `تحتاج ${(total - walletBalance).toFixed(2)} د.ل إضافية`
+  1098→                                : `You need ${(total - walletBalance).toFixed(2)} LYD more`}
+  1099→                            </p>
+  1100→                          </div>
+  1101→                        </div>
+  1102→                      )}
+  1103→
+  1104→                      {hasSufficientBalance && !isLoadingWallet && (
+  1105→                        <div className="flex items-center gap-2 p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 text-sm">
+  1106→                          <CheckCircle2 className="size-4 shrink-0" />
+  1107→                          <span>
+  1108→                            {language === 'ar'
+  1109→                              ? 'الرصيد كافٍ لإتمام الدفع'
+  1110→                              : 'Balance is sufficient for this payment'}
+  1111→                          </span>
+  1112→                        </div>
+  1113→                      )}
+  1114→                    </motion.div>
+  1115→                  )}
+  1116→                </motion.div>
+  1117→              )}
+  1118→
+  1119→              {/* Step 3: Order Summary */}
+  1120→              {step === 3 && (
+  1121→                <motion.div
+  1122→                  key="step3"
+  1123→                  initial={{ opacity: 0, x: direction === 'rtl' ? -20 : 20 }}
+  1124→                  animate={{ opacity: 1, x: 0 }}
+  1125→                  exit={{ opacity: 0, x: direction === 'rtl' ? 20 : -20 }}
+  1126→                  className="space-y-4"
+  1127→                >
+  1128→                  {/* Shipping Info Summary */}
+  1129→                  <div className="glass-card rounded-lg p-4 space-y-2">
+  1130→                    <div className="flex items-center justify-between">
+  1131→                      <h4 className="font-semibold text-sm">
+  1132→                        {t('checkout.shippingInfo')}
+  1133→                      </h4>
+  1134→                      <button
+  1135→                        onClick={() => setStep(1)}
+  1136→                        className="text-xs text-nabdh-accent hover:underline"
+  1137→                      >
+  1138→                        {t('common.edit')}
+  1139→                      </button>
+  1140→                    </div>
+  1141→                    <div className="text-sm text-muted-foreground space-y-1">
+  1142→                      <p>{shipping.fullName}</p>
+  1143→                      <p dir="ltr" className="text-start">{shipping.phone}</p>
+  1144→                      <p>{shipping.address}, {shipping.city}</p>
+  1145→                      {shipping.notes && <p className="italic">{shipping.notes}</p>}
+  1146→                    </div>
+  1147→                  </div>
+  1148→
+  1149→                  {/* Payment Summary */}
+  1150→                  <div className="glass-card rounded-lg p-4 space-y-2">
+  1151→                    <div className="flex items-center justify-between">
+  1152→                      <h4 className="font-semibold text-sm">
+  1153→                        {t('checkout.paymentMethod')}
+  1154→                      </h4>
+  1155→                      <button
+  1156→                        onClick={() => setStep(2)}
+  1157→                        className="text-xs text-nabdh-accent hover:underline"
+  1158→                      >
+  1159→                        {t('common.edit')}
+  1160→                      </button>
+  1161→                    </div>
+  1162→                    <p className="text-sm text-muted-foreground">
+  1163→                      {getPaymentMethodLabel(paymentMethod)}
+  1164→                    </p>
+  1165→                    {paymentMethod === 'wallet' && !hasSufficientBalance && (
+  1166→                      <p className="text-xs text-destructive">{t('payment.insufficientBalance')}</p>
+  1167→                    )}
+  1168→                  </div>
+  1169→
+  1170→                  {/* Order Items */}
+  1171→                  <div className="glass-card rounded-lg p-4 space-y-3">
+  1172→                    <h4 className="font-semibold text-sm">{t('checkout.orderSummary')}</h4>
+  1173→                    <div className="space-y-2">
+  1174→                      {items.map((item) => (
+  1175→                        <div
+  1176→                          key={item.productId}
+  1177→                          className="flex items-center justify-between text-sm"
+  1178→                        >
+  1179→                          <span className="flex-1 line-clamp-1">
+  1180→                            {getItemName(item)} x{item.quantity}
+  1181→                          </span>
+  1182→                          <span className="font-medium ms-2">
+  1183→                            {(item.price * item.quantity).toFixed(2)} {currency}
+  1184→                          </span>
+  1185→                        </div>
+  1186→                      ))}
+  1187→                    </div>
+  1188→
+  1189→                    <Separator />
+  1190→
+  1191→                    {/* Coupon Section */}
+  1192→                    <div className="space-y-2">
+  1193→                      <div className="flex items-center gap-2 text-sm font-semibold">
+  1194→                        <Tag className="size-4 text-nabdh-secondary" />
+  1195→                        {t('coupon.title')}
+  1196→                      </div>
+  1197→
+  1198→                      {appliedCoupon ? (
+  1199→                        <div className="flex items-center justify-between bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-md p-2.5">
+  1200→                          <div className="flex items-center gap-2">
+  1201→                            <Tag className="size-4 text-emerald-600" />
+  1202→                            <span className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+  1203→                              {appliedCoupon.code}
+  1204→                            </span>
+  1205→                            <Badge variant="outline" className="text-[10px] border-emerald-400 text-emerald-600">
+  1206→                              {appliedCoupon.type === 'percentage'
+  1207→                                ? `-${couponDiscount.toFixed(2)} ${currency} (${appliedCoupon.value}%)`
+  1208→                                : `-${couponDiscount.toFixed(2)} ${currency}`}
+  1209→                            </Badge>
+  1210→                          </div>
+  1211→                          <button
+  1212→                            onClick={handleRemoveCoupon}
+  1213→                            className="text-muted-foreground hover:text-destructive transition-colors"
+  1214→                          >
+  1215→                            <X className="size-4" />
+  1216→                          </button>
+  1217→                        </div>
+  1218→                      ) : (
+  1219→                        <div className="flex gap-2">
+  1220→                          <Input
+  1221→                            value={couponCode}
+  1222→                            onChange={(e) => {
+  1223→                              setCouponCode(e.target.value);
+  1224→                              setCouponError('');
+  1225→                            }}
+  1226→                            placeholder={t('coupon.placeholder')}
+  1227→                            className="flex-1 text-sm"
+  1228→                            onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
+  1229→                          />
+  1230→                          <Button
+  1231→                            size="sm"
+  1232→                            variant="outline"
+  1233→                            onClick={handleApplyCoupon}
+  1234→                            disabled={isApplyingCoupon || !couponCode.trim()}
+  1235→                            className="border-nabdh-primary text-nabdh-primary hover:bg-nabdh-primary/5"
+  1236→                          >
+  1237→                            {isApplyingCoupon ? (
+  1238→                              <Loader2 className="size-4 animate-spin" />
+  1239→                            ) : (
+  1240→                              t('coupon.apply')
+  1241→                            )}
+  1242→                          </Button>
+  1243→                        </div>
+  1244→                      )}
+  1245→
+  1246→                      {couponError && (
+  1247→                        <p className="text-xs text-destructive">{couponError}</p>
+  1248→                      )}
+  1249→                    </div>
+  1250→
+  1251→                    <Separator />
+  1252→
+  1253→                    <div className="space-y-1 text-sm">
+  1254→                      <div className="flex justify-between">
+  1255→                        <span className="text-muted-foreground">{t('cart.subtotal')}</span>
+  1256→                        <span>{subtotal.toFixed(2)} {currency}</span>
+  1257→                      </div>
+  1258→                      <div className="flex justify-between">
+  1259→                        <span className="text-muted-foreground">{t('cart.delivery')}</span>
+  1260→                        <span
+  1261→                          className={cn(
+  1262→                            deliveryFee === 0 && 'text-emerald-600'
+  1263→                          )}
+  1264→                        >
+  1265→                          {deliveryFee === 0
+  1266→                            ? t('cart.deliveryFree')
+  1267→                            : `${deliveryFee.toFixed(2)} ${currency}`}
+  1268→                        </span>
+  1269→                      </div>
+  1270→                      {couponDiscount > 0 && (
+  1271→                        <div className="flex justify-between text-emerald-600">
+  1272→                          <span>{t('coupon.discount')}</span>
+  1273→                          <span>-{couponDiscount.toFixed(2)} {currency}</span>
+  1274→                        </div>
+  1275→                      )}
+  1276→                    </div>
+  1277→
+  1278→                    <Separator />
+  1279→
+  1280→                    <div className="flex justify-between font-bold">
+  1281→                      <span>{t('cart.total')}</span>
+  1282→                      <span className="text-nabdh-price text-lg">
+  1283→                        {total.toFixed(2)} {currency}
+  1284→                      </span>
+  1285→                    </div>
+  1286→                  </div>
+  1287→                </motion.div>
+  1288→              )}
+  1289→            </AnimatePresence>
+  1290→
+  1291→            {/* Navigation Buttons */}
+  1292→            <div className="flex items-center justify-between mt-6 gap-3">
+  1293→              {step > 1 ? (
+  1294→                <Button variant="outline" onClick={handleBack}>
+  1295→                  {direction === 'rtl' ? (
+  1296→                    <ArrowRight className="size-4" />
+  1297→                  ) : (
+  1298→                    <ArrowLeft className="size-4" />
+  1299→                  )}
+  1300→                  {t('common.back')}
+  1301→                </Button>
+  1302→              ) : (
+  1303→                <div />
+  1304→              )}
+  1305→
+  1306→              {step < 3 ? (
+  1307→                <Button onClick={handleNext} className="nabdh-gradient text-white">
+  1308→                  {t('common.next')}
+  1309→                  {direction === 'rtl' ? (
+  1310→                    <ArrowLeft className="size-4" />
+  1311→                  ) : (
+  1312→                    <ArrowRight className="size-4" />
+  1313→                  )}
+  1314→                </Button>
+  1315→              ) : (
+  1316→                <Button
+  1317→                  onClick={handleSubmitOrder}
+  1318→                  disabled={isSubmitting || (paymentMethod === 'wallet' && !hasSufficientBalance)}
+  1319→                  className="nabdh-gradient text-white min-w-[140px]"
+  1320→                >
+  1321→                  {isSubmitting ? (
+  1322→                    <>
+  1323→                      <Loader2 className="size-4 animate-spin" />
+  1324→                      {paymentMethod === 'card'
+  1325→                        ? t('payment.processing')
+  1326→                        : t('common.loading')}
+  1327→                    </>
+  1328→                  ) : (
+  1329→                    t('checkout.placeOrder')
+  1330→                  )}
+  1331→                </Button>
+  1332→              )}
+  1333→            </div>
+  1334→          </>
+  1335→        )}
+  1336→      </DialogContent>
+  1337→    </Dialog>
+  1338→  );
+  1339→}
+  1340→

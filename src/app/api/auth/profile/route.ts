@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
         language: true,
         preferences: true,
         isActive: true,
+        phoneVerified: true,
         lastLoginAt: true,
         loginCount: true,
         createdAt: true,
@@ -135,6 +136,7 @@ export async function PATCH(request: NextRequest) {
         walletBalance: true,
         language: true,
         preferences: true,
+        phoneVerified: true,
       },
     });
 

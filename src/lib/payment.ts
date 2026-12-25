@@ -1,7 +1,33 @@
 /**
- * Payment Gateway Service for نبض المدينة (Nabd Al-Madina)
- * Supports: Card, Bank Transfer, Wallet, COD
- * Graceful fallback when gateway is not configured
+ * LEGACY PAYMENT MODULE — FAIL-CLOSED CONVERSION (Group 5, owner order
+ * 2026-12-20 §5.1: "إزالة سلوكه غير الآمن أو تحويله إلى مسار يفشل مغلقاً،
+ * مع إثبات عدم وجود مستدعين له قبل اتخاذ قرار بشأن حذفه").
+ *
+ * CALLER PROOF [E] (grep over the whole src tree, this round):
+ *   `from '@/lib/payment'`  → 0 matches
+ *   `require('.../lib/payment')` → 0 matches
+ * Every payment route that used to call it is 410-closed (Phase 1 lockdown):
+ *   POST /api/payment/initiate → 410, POST /api/payment/verify → 410.
+ * The module is therefore DEAD CODE. Deletion is an OWNER decision; per the
+ * owner's order the unsafe behavior is REMOVED NOW by converting every
+ * write path to fail-closed (explicit refusal, ZERO database writes) so a
+ * future re-wiring can never resurrect the old hazards:
+ *
+ * HAZARD 1 (removed): card payments were SIMULATED as successful when
+ *   PAYMENT_GATEWAY_URL was absent — fake money.
+ * HAZARD 2 (removed): wallet deductions used an unconditional decrement
+ *   (no CAS) — could drive balances negative under concurrency.
+ * HAZARD 3 (removed): refundPayment moved wallet money with NO Refund row,
+ *   NO per-payment CAS and NO cumulative ceiling — the exact F-3 pattern.
+ *
+ * The ONLY legitimate payment paths in the project are:
+ *   - COD (cash on delivery) — recorded on explicit collection evidence
+ *     (F-9) inside the shipping/webhook + admin confirmation flows.
+ *   - EzonePay — src/lib/payments/ezonepay.ts (amount/currency/reference
+ *     verified, single active session, fail-closed).
+ *   - Wallet refunds — the unified refund service in src/lib/refunds.ts
+ *     (createRefundWithGuards / refundOrderOnCancellation /
+ *     refundOrderViaStatusTransition).
  */
 
 import { db } from '@/lib/db';
@@ -16,7 +42,7 @@ export interface InitiatePaymentParams {
   method: PaymentMethod;
   currency?: string;
   cardLast4?: string;    // Only last 4 digits — never full card number
-  cardExpiry?: string;  // MM/YY only
+  cardExpiry?: string;   // MM/YY only
   cardBrand?: string;
   bankReference?: string;
   receiptUrl?: string;
@@ -26,13 +52,18 @@ export interface PaymentResult {
   success: boolean;
   transactionId: string;
   status: string;
-  paymentUrl?: string;       // For card 3D Secure redirect
-  reference?: string;        // For bank transfer reference
+  paymentUrl?: string;
+  reference?: string;
   gatewayTxnId?: string;
   error?: string;
 }
 
-// ─── Libyan Bank Info ──────────────────────────────────────
+export const LEGACY_PAYMENT_PATH_CLOSED =
+  'LEGACY_PAYMENT_PATH_CLOSED — هذا المسار القديم مغلق فشلاً مغلقاً ولا يكتب أي شيء. ' +
+  'المسارات الشرعية: COD (بتأكيد تحصيل صريح)، EzonePay (lib/payments/ezonepay)، ' +
+  'واستردادات المحفظة عبر الخدمة الموحدة (lib/refunds).';
+
+// ─── Libyan Bank Info (read-only reference data — kept) ────
 export const LIBYAN_BANKS = {
   nameAr: 'مصرف الجمهورية',
   nameEn: 'Republic Bank',
@@ -42,363 +73,49 @@ export const LIBYAN_BANKS = {
   swiftCode: 'JUMOLYLA',
 } as const;
 
-// ─── Generate Reference Number ─────────────────────────────
-function generatePaymentReference(): string {
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `PAY-${timestamp}-${random}`;
-}
-
-// ─── Initiate Payment ──────────────────────────────────────
+// ─── Initiate Payment — CLOSED (fail-closed, zero writes) ───
 export async function initiatePayment(params: InitiatePaymentParams): Promise<PaymentResult> {
-  const { orderId, userId, amount, method, currency = 'LYD' } = params;
-
-  // Validate user
-  const user = await db.user.findUnique({ where: { id: userId } });
-  if (!user) {
-    return { success: false, transactionId: '', status: 'failed', error: 'User not found' };
-  }
-
-  // Method-specific processing
-  switch (method) {
-    case 'cod': {
-      // Cash on delivery - no payment needed upfront
-      const txn = await db.paymentTransaction.create({
-        data: {
-          orderId,
-          userId,
-          amount,
-          currency,
-          method: 'cod',
-          status: 'pending',
-          gatewayName: 'cod',
-        },
-      });
-      return { success: true, transactionId: txn.id, status: 'pending' };
-    }
-
-    case 'wallet': {
-      return await processWalletPayment(userId, amount, orderId);
-    }
-
-    case 'card': {
-      return await processCardPayment(params);
-    }
-
-    case 'bank_transfer': {
-      return await processBankTransfer(params);
-    }
-
-    default:
-      return { success: false, transactionId: '', status: 'failed', error: `Unknown payment method: ${method}` };
-  }
-}
-
-// ─── Wallet Payment ────────────────────────────────────────
-async function processWalletPayment(
-  userId: string,
-  amount: number,
-  orderId: string
-): Promise<PaymentResult> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { walletBalance: true },
-  });
-
-  if (!user) {
-    return { success: false, transactionId: '', status: 'failed', error: 'User not found' };
-  }
-
-  const balance = Number(user.walletBalance);
-  if (balance < amount) {
-    return {
-      success: false,
-      transactionId: '',
-      status: 'failed',
-      error: `Insufficient wallet balance. Available: ${balance.toFixed(2)} LYD, Required: ${amount.toFixed(2)} LYD`,
-    };
-  }
-
-  // Create payment transaction
-  const txn = await db.paymentTransaction.create({
-    data: {
-      orderId,
-      userId,
-      amount,
-      currency: 'LYD',
-      method: 'wallet',
-      status: 'processing',
-      gatewayName: 'wallet',
-    },
-  });
-
-  try {
-    // Atomically deduct from wallet
-    const updatedUser = await db.user.update({
-      where: { id: userId },
-      data: { walletBalance: { decrement: amount } },
-    });
-
-    // Create wallet transaction
-    await db.walletTransaction.create({
-      data: {
-        userId,
-        type: 'withdrawal',
-        amount,
-        currency: 'LYD',
-        reference: orderId,
-        description: `دفعة من المحفظة للطلب #${orderId}`,
-        status: 'completed',
-      },
-    });
-
-    // Mark payment as completed
-    await db.paymentTransaction.update({
-      where: { id: txn.id },
-      data: {
-        status: 'completed',
-        paidAt: new Date(),
-      },
-    });
-
-    return {
-      success: true,
-      transactionId: txn.id,
-      status: 'completed',
-      gatewayTxnId: txn.id,
-    };
-  } catch (error) {
-    // Refund if something goes wrong
-    await db.paymentTransaction.update({
-      where: { id: txn.id },
-      data: { status: 'failed' },
-    });
-
-    return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
-  }
-}
-
-// ─── Card Payment ──────────────────────────────────────────
-async function processCardPayment(params: InitiatePaymentParams): Promise<PaymentResult> {
-  const { orderId, userId, amount, cardLast4: cardLast4Param, cardBrand } = params;
-  const cardLast4 = cardLast4Param || null;
-
-  // Create pending transaction
-  const txn = await db.paymentTransaction.create({
-    data: {
-      orderId,
-      userId,
-      amount,
-      currency: 'LYD',
-      method: 'card',
-      status: 'pending',
-      gatewayName: process.env.PAYMENT_GATEWAY || 'sadad',
-      cardLast4,
-      cardBrand: cardBrand || null,
-      expiresAt: new Date(Date.now() + 30 * 60 * 1000), // 30 min expiry
-    },
-  });
-
-  const gatewayUrl = process.env.PAYMENT_GATEWAY_URL;
-
-  if (gatewayUrl) {
-    // Real gateway integration
-    try {
-      const response = await fetch(gatewayUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.PAYMENT_GATEWAY_KEY}`,
-        },
-        body: JSON.stringify({
-          amount,
-          currency: 'LYD',
-          reference: txn.id,
-          returnUrl: `${process.env.NEXT_PUBLIC_BASE_URL || 'https://nabd-almadina.ly'}/api/payment/verify`,
-          metadata: { orderId, userId },
-        }),
-      });
-
-      if (!response.ok) {
-        await db.paymentTransaction.update({
-          where: { id: txn.id },
-          data: { status: 'failed' },
-        });
-        return { success: false, transactionId: txn.id, status: 'failed', error: 'Payment gateway error' };
-      }
-
-      const data = await response.json();
-      await db.paymentTransaction.update({
-        where: { id: txn.id },
-        data: {
-          status: 'processing',
-          gatewayTxnId: data.transactionId || data.id,
-        },
-      });
-
-      return {
-        success: true,
-        transactionId: txn.id,
-        status: 'processing',
-        paymentUrl: data.paymentUrl || data.redirectUrl,
-        gatewayTxnId: data.transactionId || data.id,
-      };
-    } catch (error) {
-      await db.paymentTransaction.update({
-        where: { id: txn.id },
-        data: { status: 'failed' },
-      });
-      return { success: false, transactionId: txn.id, status: 'failed', error: String(error) };
-    }
-  }
-
-  // Development mode: Simulate successful card payment
-  await db.paymentTransaction.update({
-    where: { id: txn.id },
-    data: {
-      status: 'completed',
-      gatewayTxnId: `SIM-${Date.now()}`,
-      paidAt: new Date(),
-    },
-  });
-
+  void params;
   return {
-    success: true,
-    transactionId: txn.id,
-    status: 'completed',
-    gatewayTxnId: `SIM-${Date.now()}`,
+    success: false,
+    transactionId: '',
+    status: 'failed',
+    error: LEGACY_PAYMENT_PATH_CLOSED,
   };
 }
 
-// ─── Bank Transfer ─────────────────────────────────────────
-async function processBankTransfer(params: InitiatePaymentParams): Promise<PaymentResult> {
-  const { orderId, userId, amount, bankReference, receiptUrl } = params;
-  const reference = generatePaymentReference();
-
-  const txn = await db.paymentTransaction.create({
-    data: {
-      orderId,
-      userId,
-      amount,
-      currency: 'LYD',
-      method: 'bank_transfer',
-      status: 'pending',
-      gatewayName: 'bank_transfer',
-      bankReference: bankReference || reference,
-      receiptUrl: receiptUrl || null,
-    },
-  });
-
-  return {
-    success: true,
-    transactionId: txn.id,
-    status: 'pending',
-    reference,
-  };
-}
-
-// ─── Verify Payment ────────────────────────────────────────
+// ─── Verify Payment — CLOSED (fail-closed, zero writes) ───
+// The old implementation trusted caller-supplied `status` and could flip a
+// transaction to completed — a customer could "verify" its own payment.
 export async function verifyPayment(
   transactionId: string,
   gatewayData?: { gatewayTxnId?: string; status?: string; cardLast4?: string; cardBrand?: string }
 ): Promise<PaymentResult> {
-  const txn = await db.paymentTransaction.findUnique({ where: { id: transactionId } });
-  if (!txn) {
-    return { success: false, transactionId: '', status: 'failed', error: 'Transaction not found' };
-  }
-
-  if (txn.status === 'completed') {
-    return { success: true, transactionId: txn.id, status: 'completed' };
-  }
-
-  // Update from gateway data
-  const updateData: Record<string, string | boolean | Date | null> = {};
-  if (gatewayData?.gatewayTxnId) updateData.gatewayTxnId = gatewayData.gatewayTxnId;
-  if (gatewayData?.cardLast4) updateData.cardLast4 = gatewayData.cardLast4;
-  if (gatewayData?.cardBrand) updateData.cardBrand = gatewayData.cardBrand;
-
-  const isSuccessful = gatewayData?.status === 'completed' || gatewayData?.status === 'paid';
-
-  updateData.status = isSuccessful ? 'completed' : 'failed';
-  if (isSuccessful) updateData.paidAt = new Date();
-
-  await db.paymentTransaction.update({
-    where: { id: transactionId },
-    data: updateData,
-  });
-
-  // If payment completed, update order payment status
-  if (isSuccessful && txn.orderId) {
-    await db.order.update({
-      where: { id: txn.orderId },
-      data: { paymentStatus: 'paid' },
-    }).catch(() => {});
-  }
-
+  void gatewayData;
   return {
-    success: isSuccessful,
-    transactionId: txn.id,
-    status: updateData.status,
+    success: false,
+    transactionId: transactionId ?? '',
+    status: 'failed',
+    error: LEGACY_PAYMENT_PATH_CLOSED,
   };
 }
 
-// ─── Refund Payment ────────────────────────────────────────
-export async function refundPayment(
-  transactionId: string,
-  reason: string
-): Promise<PaymentResult> {
-  const txn = await db.paymentTransaction.findUnique({ where: { id: transactionId } });
-  if (!txn) {
-    return { success: false, transactionId: '', status: 'failed', error: 'Transaction not found' };
-  }
-
-  if (txn.status !== 'completed') {
-    return { success: false, transactionId: txn.id, status: txn.status, error: 'Cannot refund non-completed transaction' };
-  }
-
-  const amount = Number(txn.amount);
-
-  // For wallet payments, return money to wallet
-  if (txn.method === 'wallet') {
-    await db.user.update({
-      where: { id: txn.userId },
-      data: { walletBalance: { increment: amount } },
-    });
-    await db.walletTransaction.create({
-      data: {
-        userId: txn.userId,
-        type: 'refund',
-        amount,
-        currency: 'LYD',
-        reference: txn.orderId,
-        description: `استرداد مبلغ من المحفظة - ${reason}`,
-        status: 'completed',
-      },
-    });
-  }
-
-  // Mark as refunded
-  await db.paymentTransaction.update({
-    where: { id: transactionId },
-    data: {
-      status: 'refunded',
-      refundReason: reason,
-      refundedAt: new Date(),
-    },
-  });
-
-  // Update order
-  if (txn.orderId) {
-    await db.order.update({
-      where: { id: txn.orderId },
-      data: { paymentStatus: 'refunded' },
-    }).catch(() => {});
-  }
-
-  return { success: true, transactionId, status: 'refunded' };
+// ─── Refund Payment — CLOSED (fail-closed, zero writes) ───
+// Refunds MUST go through the unified refund service (src/lib/refunds.ts):
+// order-state check + cumulative ceiling + duplicate prevention (per-payment
+// CAS) + formal Refund row + wallet ledger + roll-up + audit — all inside
+// ONE transaction. This legacy shortcut did none of that.
+export async function refundPayment(transactionId: string, reason: string): Promise<PaymentResult> {
+  void reason;
+  return {
+    success: false,
+    transactionId: transactionId ?? '',
+    status: 'failed',
+    error: LEGACY_PAYMENT_PATH_CLOSED,
+  };
 }
 
-// ─── Get Payment by Order ──────────────────────────────────
+// ─── Read-only helpers (kept — harmless, no writes) ────────
 export async function getPaymentByOrder(orderId: string) {
   return db.paymentTransaction.findFirst({
     where: { orderId },
@@ -406,7 +123,6 @@ export async function getPaymentByOrder(orderId: string) {
   });
 }
 
-// ─── Get User Payments ─────────────────────────────────────
 export async function getUserPayments(userId: string, limit: number = 20) {
   return db.paymentTransaction.findMany({
     where: { userId },

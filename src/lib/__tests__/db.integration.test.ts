@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 
 // Point the SQLite client at a dedicated throwaway DB created by
 // `prisma db push --skip-generate` (runs before the suite).
-process.env.DATABASE_URL = 'file:D:/temp/opencode/nabdh-db-test.db';
+// (Fix, Round-1: the original path was a Windows path `D:/temp/...` from
+// the author's machine — it could never open on Linux. Semantics of the
+// tests below are unchanged; only the throwaway file location is fixed.)
+process.env.DATABASE_URL = 'file:/home/z/my-project/db/r1-dbtest.db';
 delete process.env.SUPABASE_DATABASE_URL;
 
 import { db } from '@/lib/db';

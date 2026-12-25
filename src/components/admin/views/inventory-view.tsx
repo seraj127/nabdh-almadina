@@ -87,6 +87,9 @@ interface ProductsListResponse {
 }
 
 // ─── Movement type config ─────────────────────────────────────
+// Full vocabulary is used for DISPLAY and FILTERING of historical records.
+// The CREATE form only offers manual types (in/out/adjustment/return) —
+// reservation/release are system-only (Phase 1 owner constraint 6).
 const MOVEMENT_TYPE_CONFIG: Record<string, { labelKey: string; color: string; icon: React.ReactNode }> = {
   in: { labelKey: 'admin.movementTypeIn', color: COLORS.success, icon: <TrendingUp className="h-3.5 w-3.5" /> },
   out: { labelKey: 'admin.movementTypeOut', color: COLORS.danger, icon: <TrendingDown className="h-3.5 w-3.5" /> },
@@ -95,6 +98,9 @@ const MOVEMENT_TYPE_CONFIG: Record<string, { labelKey: string; color: string; ic
   adjustment: { labelKey: 'admin.adjustment', color: COLORS.purple, icon: <ArrowUpDown className="h-3.5 w-3.5" /> },
   return: { labelKey: 'admin.return', color: COLORS.orange, icon: <RefreshCw className="h-3.5 w-3.5" /> },
 };
+
+// Manual (creatable) types only — reservation/release are system-only.
+const MANUAL_TYPES = ['in', 'out', 'adjustment', 'return'] as const;
 
 // ─── Create form ──────────────────────────────────────────────
 interface CreateForm {
@@ -415,11 +421,16 @@ export function InventoryView() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border }}>
-                  {Object.entries(MOVEMENT_TYPE_CONFIG).map(([key, val]) => (
-                    <SelectItem key={key} value={key} style={{ color: COLORS.text }}>
-                      {t(val.labelKey)}
-                    </SelectItem>
-                  ))}
+                  {/* Manual types only — reservation/release are created by
+                      the order lifecycle, never by hand. */}
+                  {MANUAL_TYPES.map((key) => {
+                    const val = MOVEMENT_TYPE_CONFIG[key];
+                    return (
+                      <SelectItem key={key} value={key} style={{ color: COLORS.text }}>
+                        {t(val.labelKey)}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             </div>

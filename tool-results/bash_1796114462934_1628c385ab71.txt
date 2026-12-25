@@ -1,0 +1,1899 @@
+CONTENT-CHANGED-COUNT: 631
+===CONTENT-CHANGED LIST===
+.env
+.gitignore
+.zscripts/build.sh
+.zscripts/database-runtime-build.sh
+.zscripts/dev.sh
+.zscripts/mini-services-build.sh
+.zscripts/mini-services-install.sh
+.zscripts/mini-services-start.sh
+.zscripts/python-runtime-build.sh
+.zscripts/start.sh
+AGENTS.md
+CHANGELOG.md
+Caddyfile
+PROGRESS.md
+README.md
+bun.lock
+components.json
+docs/COMPLIANCE_MATRIX.md
+docs/adr/ADR-001-nextjs-supabase-single-codebase.md
+docs/adr/ADR-002-mobile-store-split.md
+docs/architecture.md
+docs/constitution/AI_ENGINEERING_CONSTITUTION.md
+docs/openapi.yaml
+docs/project/PROJECT_MAP.md
+docs/project/PROJECT_QUALITY_PROFILE.yaml
+eslint.config.mjs
+examples/websocket/frontend.tsx
+examples/websocket/server.ts
+mini-services/.gitkeep
+mini-services/download-service/index.ts
+mini-services/download-service/package.json
+mini-services/download-service/start.sh
+mini-services/sync-service/bun.lock
+mini-services/sync-service/index.ts
+mini-services/sync-service/package-lock.json
+mini-services/sync-service/package.json
+next.config.ts
+package.json
+playwright.config.ts
+postcss.config.mjs
+prisma/migrations/20260815000000_init/migration.sql
+prisma/migrations/MIGRATION_README.md
+prisma/migrations/migration_lock.toml
+prisma/schema.postgresql.prisma
+prisma/schema.prisma
+prisma/seed-shipping.ts
+prisma/seed.ts
+public/brand-logo.png
+public/categories/accessories.png
+public/categories/children-toys.png
+public/categories/cookware.png
+public/categories/cups-pitchers.png
+public/categories/electrical-appliances.png
+public/categories/electronics.png
+public/categories/fashion-kids.png
+public/categories/fashion-men.png
+public/categories/fashion-women.png
+public/categories/food-storage.png
+public/categories/footwear-kids.png
+public/categories/footwear-men.png
+public/categories/footwear-women.png
+public/categories/gifts-antiques.png
+public/categories/home-care.png
+public/categories/kids-toys.png
+public/categories/kitchen-tools.png
+public/categories/mother-baby.png
+public/categories/ornamental-plants.png
+public/categories/perfumes-oud.png
+public/categories/pet-care.png
+public/categories/pet-supplies.png
+public/categories/preparation-tools.png
+public/categories/serving-ware.png
+public/categories/wall-art.png
+public/favicon-16.png
+public/favicon-32.png
+public/favicon-48.png
+public/favicon.png
+public/firebase-messaging-sw.js
+public/hero-bg-sm.jpg
+public/hero-bg.jpg
+public/icon-128.png
+public/icon-192.png
+public/icon-512.png
+public/icon.png
+public/logo-128.png
+public/logo-192.png
+public/logo-512.png
+public/logo-circle-192.png
+public/logo-circle-512.png
+public/logo-circle-ring.png
+public/logo-circle-sm.png
+public/logo-circle-transparent.png
+public/logo-circle.png
+public/logo-padded.png
+public/logo-square.png
+public/logo-transparent.png
+public/logo-white.png
+public/logo.jpg
+public/logo.png
+public/manifest.json
+public/manifest.webmanifest
+public/products/3tier-stainless-lunch-box.png
+public/products/accessories-wallart-gifts.png
+public/products/accessories.png
+public/products/air-freshener.png
+public/products/arabic-wall-art.png
+public/products/attar-oil.png
+public/products/baby-bottle.png
+public/products/baby-car-seat.png
+public/products/baby-diapers.png
+public/products/baby-formula.png
+public/products/baby-stroller.png
+public/products/bluetooth-headphones.png
+public/products/body-spray.png
+public/products/brass-antique.png
+public/products/building-blocks.png
+public/products/calligraphy-wall-art.png
+public/products/camera.png
+public/products/cereal-dispenser.png
+public/products/children-toys-2.png
+public/products/children-toys-3.png
+public/products/children-toys-4.png
+public/products/children-toys.png
+public/products/coffee-machine.png
+public/products/coffee-mug-set.png
+public/products/colander.png
+public/products/cooking-pot.png
+public/products/cookware-2.png
+public/products/cookware-3.png
+public/products/cookware.png
+public/products/crystal-flower-vase.png
+public/products/cups-pitchers.png
+public/products/cutting-board.png
+public/products/decorative-cactus.png
+public/products/decorative-ceramic-pot.png
+public/products/dinner-plate-set.png
+public/products/dish-soap.png
+public/products/electric-blender.png
+public/products/electric-fan.png
+public/products/electrical-appliances.png
+public/products/electronics-2.png
+public/products/electronics-3.png
+public/products/electronics.png
+public/products/fashion-kids.png
+public/products/fashion-men-2.png
+public/products/fashion-men-3.png
+public/products/fashion-men.png
+public/products/fashion-women-2.png
+public/products/fashion-women-3.png
+public/products/fashion-women.png
+public/products/fast-charger.png
+public/products/ficus-decora.png
+public/products/floor-cleaner.png
+public/products/food-container-set.png
+public/products/food-processor.png
+public/products/food-storage-set-5pc.png
+public/products/food-storage.png
+public/products/footwear-kids.png
+public/products/footwear-men.png
+public/products/footwear-women.png
+public/products/frying-pan.png
+public/products/furniture-polish.png
+public/products/general-disinfectant.png
+public/products/gift-perfume-set-premium.png
+public/products/gift-perfume-set.png
+public/products/gifts-antiques-2.png
+public/products/gifts-antiques-3.png
+public/products/gifts-antiques.png
+public/products/glass-cup-set.png
+public/products/glass-jar-set.png
+public/products/glass-jars-3pc.png
+public/products/glass-mixing-bowl-3l.png
+public/products/glass-pitcher.png
+public/products/gold-bracelet.png
+public/products/golden-mosque-model.png
+public/products/grater.png
+public/products/hanging-pothos.png
+public/products/home-care.png
+public/products/incense-burner.png
+public/products/kids-boots.png
+public/products/kids-cooking-set.png
+public/products/kids-dress.png
+public/products/kids-flip-flops.png
+public/products/kids-jacket.png
+public/products/kids-pajama.png
+public/products/kids-romper.png
+public/products/kids-sandals.png
+public/products/kids-school-shoes.png
+public/products/kids-shorts.png
+public/products/kids-slippers.png
+public/products/kids-sneakers.png
+public/products/kids-toys-2.png
+public/products/kids-toys-3.png
+public/products/kids-toys.png
+public/products/kids-tshirt.png
+public/products/kitchen-knife-set.png
+public/products/kitchen-scissors.png
+public/products/kitchen-tools-2.png
+public/products/kitchen-tools-3.png
+public/products/kitchen-tools.png
+public/products/large-rice-dispenser-15kg.png
+public/products/laundry-detergent.png
+public/products/leather-belt.png
+public/products/lunch-box.png
+public/products/manual-vegetable-slicer-5blades.png
+public/products/measuring-cup-set.png
+public/products/mens-boots.png
+public/products/mens-dress-shoes.png
+public/products/mens-hoodie.png
+public/products/mens-jacket.png
+public/products/mens-loafers.png
+public/products/mens-pants.png
+public/products/mens-running-shoes.png
+public/products/mens-sandals.png
+public/products/mens-shirt.png
+public/products/mens-sneakers.png
+public/products/mens-suit.png
+public/products/mens-tshirt.png
+public/products/mens-wristwatch.png
+public/products/mini-drone.png
+public/products/mixing-bowl-set.png
+public/products/mortar-pestle.png
+public/products/mosaic-wall-art.png
+public/products/mother-baby.png
+public/products/multi-function-vegetable-peeler.png
+public/products/newborn-clothes.png
+public/products/ornamental-plants-2.png
+public/products/ornamental-plants-3.png
+public/products/ornamental-plants-4.png
+public/products/ornamental-plants.png
+public/products/oud-wood.png
+public/products/paring-knife-set-3pc.png
+public/products/pearl-necklace.png
+public/products/peeler.png
+public/products/perfume-bottle.png
+public/products/perfumes-oud-2.png
+public/products/perfumes-oud-3.png
+public/products/perfumes-oud.png
+public/products/pet-care-2.png
+public/products/pet-care-3.png
+public/products/pet-care.png
+public/products/pet-supplies-2.png
+public/products/pet-supplies-3.png
+public/products/pet-supplies-4.png
+public/products/pet-supplies.png
+public/products/placeholder.png
+public/products/preparation-tools.png
+public/products/puzzle-500pc.png
+public/products/red-rose-plant.png
+public/products/remote-control-car.png
+public/products/reusable-freezer-bags.png
+public/products/saucepan.png
+public/products/serving-bowl.png
+public/products/serving-platter.png
+public/products/serving-ware.png
+public/products/silver-ring.png
+public/products/smartphone.png
+public/products/smartwatch.png
+public/products/snake-plant.png
+public/products/soup-tureen.png
+public/products/spatula-set.png
+public/products/spice-container-set-6pc.png
+public/products/spice-rack.png
+public/products/steam-iron.png
+public/products/steamer-pot.png
+public/products/stockpot.png
+public/products/stuffed-animals.png
+public/products/sunglasses.png
+public/products/tablet.png
+public/products/tea-glass-set.png
+public/products/tea-set.png
+public/products/thermal-flask.png
+public/products/travel-mug.png
+public/products/vacuum-cleaner.png
+public/products/vacuum-sealer.png
+public/products/wall-art-2.png
+public/products/wall-art-3.png
+public/products/wall-art-4.png
+public/products/wall-art-5.png
+public/products/wall-art-6.png
+public/products/wall-art.png
+public/products/water-heater.png
+public/products/water-pitcher.png
+public/products/whisk.png
+public/products/wok-pan.png
+public/products/womens-abaya.png
+public/products/womens-blouse.png
+public/products/womens-boots.png
+public/products/womens-cardigan.png
+public/products/womens-dress.png
+public/products/womens-flats.png
+public/products/womens-heels.png
+public/products/womens-hijab.png
+public/products/womens-sandals.png
+public/products/womens-skirt.png
+public/products/womens-sneakers.png
+public/products/womens-wedges.png
+public/products/wooden-keepsake-box.png
+public/robots.txt
+scripts/fix-attrs.ts
+scripts/generate-category-images.ts
+scripts/import-delivery-zones.ts
+scripts/package-project.ts
+scripts/seed-carriers.ts
+src/app/api/addresses/route.ts
+src/app/api/admin/audit-log/route.ts
+src/app/api/admin/categories/[id]/route.ts
+src/app/api/admin/categories/route.ts
+src/app/api/admin/coupons/[id]/route.ts
+src/app/api/admin/coupons/route.ts
+src/app/api/admin/coupons/validate/route.ts
+src/app/api/admin/dashboard/route.ts
+src/app/api/admin/delivery-zones/route.ts
+src/app/api/admin/email/logs/route.ts
+src/app/api/admin/feature-flags/route.ts
+src/app/api/admin/financial/journal/route.ts
+src/app/api/admin/financial/ledger/route.ts
+src/app/api/admin/financial/route.ts
+src/app/api/admin/inventory/route.ts
+src/app/api/admin/loyalty/route.ts
+src/app/api/admin/notifications/route.ts
+src/app/api/admin/orders/[id]/route.ts
+src/app/api/admin/orders/route.ts
+src/app/api/admin/products/[id]/route.ts
+src/app/api/admin/products/route.ts
+src/app/api/admin/reviews/route.ts
+src/app/api/admin/seed-categories/route.ts
+src/app/api/admin/seed-subcategories/route.ts
+src/app/api/admin/seed/route.ts
+src/app/api/admin/settings/route.ts
+src/app/api/admin/shipping/carriers/route.ts
+src/app/api/admin/shipping/shipments/route.ts
+src/app/api/admin/stats/route.ts
+src/app/api/admin/users/[id]/route.ts
+src/app/api/admin/users/loyalty/route.ts
+src/app/api/admin/users/route.ts
+src/app/api/admin/users/wallet/route.ts
+src/app/api/admin/vendors/[id]/route.ts
+src/app/api/admin/vendors/route.ts
+src/app/api/auth/change-password/route.ts
+src/app/api/auth/forgot-password/route.ts
+src/app/api/auth/google/route.ts
+src/app/api/auth/login/__tests__/route.test.ts
+src/app/api/auth/login/route.ts
+src/app/api/auth/logout/route.ts
+src/app/api/auth/profile/__tests__/route.test.ts
+src/app/api/auth/profile/route.ts
+src/app/api/auth/register/route.ts
+src/app/api/auth/session/route.ts
+src/app/api/cart/route.ts
+src/app/api/cart/sync/route.ts
+src/app/api/categories/__tests__/route.test.ts
+src/app/api/categories/route.ts
+src/app/api/chat/route.ts
+src/app/api/contact/route.ts
+src/app/api/coupons/validate/__tests__/route.test.ts
+src/app/api/coupons/validate/route.ts
+src/app/api/delivery-zones/[id]/route.ts
+src/app/api/delivery-zones/route.ts
+src/app/api/download-apk/route.ts
+src/app/api/download-mobile/route.ts
+src/app/api/download-project/route.ts
+src/app/api/download/route.ts
+src/app/api/favorites/__tests__/route.test.ts
+src/app/api/favorites/route.ts
+src/app/api/favorites/toggle/route.ts
+src/app/api/loyalty/route.ts
+src/app/api/newsletter/route.ts
+src/app/api/notifications/route.ts
+src/app/api/orders/[id]/cancel/route.ts
+src/app/api/orders/[id]/route.ts
+src/app/api/orders/route.ts
+src/app/api/payment/[id]/route.ts
+src/app/api/payment/initiate/route.ts
+src/app/api/payment/upload-receipt/route.ts
+src/app/api/payment/verify/route.ts
+src/app/api/payment/webhook/route.ts
+src/app/api/products/[id]/route.ts
+src/app/api/products/__tests__/contract.test.ts
+src/app/api/products/__tests__/route.test.ts
+src/app/api/products/route.ts
+src/app/api/push-tokens/route.ts
+src/app/api/reviews/eligibility/route.ts
+src/app/api/reviews/route.ts
+src/app/api/route.ts
+src/app/api/search-by-image/route.ts
+src/app/api/search/image/route.ts
+src/app/api/search/voice/route.ts
+src/app/api/shipping-companies/[id]/route.ts
+src/app/api/shipping-companies/[id]/zones/[zoneId]/route.ts
+src/app/api/shipping-companies/[id]/zones/route.ts
+src/app/api/shipping-companies/route.ts
+src/app/api/shipping/calculate/route.ts
+src/app/api/shipping/cancel-shipment/route.ts
+src/app/api/shipping/create-shipment/route.ts
+src/app/api/shipping/label/route.ts
+src/app/api/shipping/sync/route.ts
+src/app/api/shipping/track/route.ts
+src/app/api/shipping/webhook/route.ts
+src/app/api/stats/route.ts
+src/app/api/supabase/health/route.ts
+src/app/api/supabase/test-connection/route.ts
+src/app/api/sync/route.ts
+src/app/api/user/profile/route.ts
+src/app/api/users/[id]/route.ts
+src/app/api/wallet/route.ts
+src/app/download-apk/route.ts
+src/app/globals.css
+src/app/icon.svg
+src/app/icon.tsx
+src/app/layout.tsx
+src/app/page.tsx
+src/app/robots.ts
+src/app/sitemap.ts
+src/components/admin/admin-login.tsx
+src/components/admin/command-center.tsx
+src/components/admin/print-dialog.tsx
+src/components/admin/shared/components.tsx
+src/components/admin/shared/constants.ts
+src/components/admin/shared/index.ts
+src/components/admin/shared/types.ts
+src/components/admin/views/analytics-view.tsx
+src/components/admin/views/audit-log-view.tsx
+src/components/admin/views/coupons-view.tsx
+src/components/admin/views/customers-view.tsx
+src/components/admin/views/dashboard-view.tsx
+src/components/admin/views/financial-view.tsx
+src/components/admin/views/index.ts
+src/components/admin/views/inventory-view.tsx
+src/components/admin/views/logistics-view.tsx
+src/components/admin/views/notifications-view.tsx
+src/components/admin/views/orders-view.tsx
+src/components/admin/views/products-view.tsx
+src/components/admin/views/reviews-view.tsx
+src/components/admin/views/settings-view.tsx
+src/components/admin/views/shipping-view.tsx
+src/components/admin/views/subcategories-view.tsx
+src/components/admin/views/wallet-loyalty-view.tsx
+src/components/apk-download-page.tsx
+src/components/mobile/components/advanced-search.tsx
+src/components/mobile/components/back-button.tsx
+src/components/mobile/components/chat-widget.tsx
+src/components/mobile/components/nav-3d-icons.tsx
+src/components/mobile/components/nav-cart-icon.tsx
+src/components/mobile/components/offers-countdown.tsx
+src/components/mobile/components/offline-banner.tsx
+src/components/mobile/components/product-card.tsx
+src/components/mobile/components/skeleton-loader.tsx
+src/components/mobile/lib/__tests__/helpers.test.ts
+src/components/mobile/lib/__tests__/mobile-store.test.ts
+src/components/mobile/lib/constants.ts
+src/components/mobile/lib/delivery-zones.ts
+src/components/mobile/lib/design-tokens.ts
+src/components/mobile/lib/helpers.ts
+src/components/mobile/lib/libya-delivery-data.ts
+src/components/mobile/lib/mobile-store.ts
+src/components/mobile/lib/types.ts
+src/components/mobile/mobile-app.tsx
+src/components/mobile/product-detail-overlay.tsx
+src/components/mobile/screens/address-management.tsx
+src/components/mobile/screens/cart-tab.tsx
+src/components/mobile/screens/categories-tab.tsx
+src/components/mobile/screens/chat-screen.tsx
+src/components/mobile/screens/checkout-flow.tsx
+src/components/mobile/screens/contact-screen.tsx
+src/components/mobile/screens/delivery-zones-screen.tsx
+src/components/mobile/screens/favorites-screen.tsx
+src/components/mobile/screens/home-tab.tsx
+src/components/mobile/screens/notifications-screen.tsx
+src/components/mobile/screens/order-tracking.tsx
+src/components/mobile/screens/privacy-policy-screen.tsx
+src/components/mobile/screens/product-detail-screen.tsx
+src/components/mobile/screens/profile-overlays.tsx
+src/components/mobile/screens/profile-tab.tsx
+src/components/mobile/screens/return-policy-screen.tsx
+src/components/mobile/screens/search-screen.tsx
+src/components/mobile/screens/settings-overlays.tsx
+src/components/mobile/screens/settings-screen.tsx
+src/components/mobile/screens/terms-screen.tsx
+src/components/mobile/screens/webview-screen.tsx
+src/components/project-download-page.tsx
+src/components/store/auth-login-page.tsx
+src/components/store/auth-register-page.tsx
+src/components/store/back-to-top.tsx
+src/components/store/cart-page.tsx
+src/components/store/cart-sheet.tsx
+src/components/store/category-page.tsx
+src/components/store/chat-widget.tsx
+src/components/store/checkout-dialog.tsx
+src/components/store/checkout-page.tsx
+src/components/store/contact-page.tsx
+src/components/store/contact-section.tsx
+src/components/store/delivery-zones-page.tsx
+src/components/store/downloads-page.tsx
+src/components/store/expandable-search.tsx
+src/components/store/favorites-page.tsx
+src/components/store/featured-section.tsx
+src/components/store/footer.tsx
+src/components/store/header.tsx
+src/components/store/hero.tsx
+src/components/store/lib/shared.tsx
+src/components/store/mobile-download-page.tsx
+src/components/store/notification-bell.tsx
+src/components/store/offers-section.tsx
+src/components/store/order-tracking-dialog.tsx
+src/components/store/order-tracking-page.tsx
+src/components/store/points-rewards-page.tsx
+src/components/store/policy-pages.tsx
+src/components/store/product-card.tsx
+src/components/store/product-catalog.tsx
+src/components/store/product-detail-dialog.tsx
+src/components/store/product-detail-page.tsx
+src/components/store/product-reviews-section.tsx
+src/components/store/search-dialog.tsx
+src/components/store/settings-page.tsx
+src/components/store/sitemap-page.tsx
+src/components/store/store-view.tsx
+src/components/store/testimonials.tsx
+src/components/store/theme-toggle.tsx
+src/components/store/trust-features.tsx
+src/components/store/user-profile-page.tsx
+src/components/store/write-review-dialog.tsx
+src/components/supabase-setup-page.tsx
+src/components/theme-provider.tsx
+src/components/theme-sync.test.tsx
+src/components/theme-sync.tsx
+src/components/ui/accordion.tsx
+src/components/ui/alert-dialog.tsx
+src/components/ui/alert.tsx
+src/components/ui/aspect-ratio.tsx
+src/components/ui/avatar.tsx
+src/components/ui/badge.tsx
+src/components/ui/breadcrumb.tsx
+src/components/ui/button.tsx
+src/components/ui/calendar.tsx
+src/components/ui/card.tsx
+src/components/ui/carousel.tsx
+src/components/ui/chart.tsx
+src/components/ui/checkbox.tsx
+src/components/ui/collapsible.tsx
+src/components/ui/command.tsx
+src/components/ui/context-menu.tsx
+src/components/ui/dialog.tsx
+src/components/ui/drawer.tsx
+src/components/ui/dropdown-menu.tsx
+src/components/ui/form.tsx
+src/components/ui/hover-card.tsx
+src/components/ui/input-otp.tsx
+src/components/ui/input.tsx
+src/components/ui/label.tsx
+src/components/ui/menubar.tsx
+src/components/ui/navigation-menu.tsx
+src/components/ui/pagination.tsx
+src/components/ui/popover.tsx
+src/components/ui/progress.tsx
+src/components/ui/radio-group.tsx
+src/components/ui/resizable.tsx
+src/components/ui/scroll-area.tsx
+src/components/ui/select.tsx
+src/components/ui/separator.tsx
+src/components/ui/sheet.tsx
+src/components/ui/sidebar.tsx
+src/components/ui/skeleton.tsx
+src/components/ui/slider.tsx
+src/components/ui/sonner.tsx
+src/components/ui/switch.tsx
+src/components/ui/table.tsx
+src/components/ui/tabs.tsx
+src/components/ui/textarea.tsx
+src/components/ui/toast.tsx
+src/components/ui/toaster.tsx
+src/components/ui/toggle-group.tsx
+src/components/ui/toggle.tsx
+src/components/ui/tooltip.tsx
+src/hooks/use-mobile.ts
+src/hooks/use-realtime-sync.ts
+src/hooks/use-toast.ts
+src/lib/__tests__/auth.service.test.ts
+src/lib/__tests__/db.integration.test.ts
+src/lib/__tests__/phone-utils.test.ts
+src/lib/__tests__/profile-sync.test.ts
+src/lib/__tests__/serialize.test.ts
+src/lib/__tests__/shipping-company-utils.test.ts
+src/lib/__tests__/theme-sync.integration.test.ts
+src/lib/__tests__/utils.test.ts
+src/lib/api-bridge.ts
+src/lib/auth-utils.ts
+src/lib/auth.service.ts
+src/lib/db.ts
+src/lib/delivery-data.ts
+src/lib/email-templates.ts
+src/lib/email.ts
+src/lib/favorites.service.ts
+src/lib/i18n/translations.ts
+src/lib/image-compress.ts
+src/lib/jwt-session.ts
+src/lib/jwt.ts
+src/lib/payment.ts
+src/lib/phone-utils.ts
+src/lib/print-service.ts
+src/lib/print-templates.ts
+src/lib/profile-sync.ts
+src/lib/push-notifications.ts
+src/lib/rate-limit.ts
+src/lib/serialize.ts
+src/lib/shipping-company-utils.ts
+src/lib/shipping-integration.ts
+src/lib/supabase/client.ts
+src/lib/supabase/index.ts
+src/lib/supabase/middleware.ts
+src/lib/supabase/server.ts
+src/lib/supabase/storage.ts
+src/lib/sync-bridge.ts
+src/lib/theme-sync.ts
+src/lib/utils.ts
+src/proxy.ts
+src/stores/__tests__/cart-store.test.ts
+src/stores/__tests__/favorites-store.test.ts
+src/stores/__tests__/language-store.test.ts
+src/stores/admin-auth-store.ts
+src/stores/admin-nav-store.ts
+src/stores/cart-store.ts
+src/stores/coupon-store.ts
+src/stores/favorites-store.ts
+src/stores/language-store.ts
+src/stores/order-store.ts
+src/stores/ui-store.ts
+tailwind.config.ts
+tsconfig.json
+vitest.config.mts
+vitest.setup.ts
+===MODE-ONLY-COUNT===
+7
+===NUMSTAT-FOR-CONTENT-CHANGED===
+0	0	.env
+0	0	.gitignore
+175	0	.zscripts/build.sh
+33	0	.zscripts/database-runtime-build.sh
+154	0	.zscripts/dev.sh
+78	0	.zscripts/mini-services-build.sh
+65	0	.zscripts/mini-services-install.sh
+123	0	.zscripts/mini-services-start.sh
+120	0	.zscripts/python-runtime-build.sh
+145	0	.zscripts/start.sh
+0	0	AGENTS.md
+0	0	CHANGELOG.md
+0	0	Caddyfile
+28	0	PROGRESS.md
+56	10	README.md
+0	0	bun.lock
+0	0	components.json
+0	0	docs/COMPLIANCE_MATRIX.md
+0	0	docs/adr/ADR-001-nextjs-supabase-single-codebase.md
+0	0	docs/adr/ADR-002-mobile-store-split.md
+0	0	docs/architecture.md
+0	0	docs/constitution/AI_ENGINEERING_CONSTITUTION.md
+0	0	docs/openapi.yaml
+0	0	docs/project/PROJECT_MAP.md
+0	0	docs/project/PROJECT_QUALITY_PROFILE.yaml
+0	0	eslint.config.mjs
+0	0	examples/websocket/frontend.tsx
+0	0	examples/websocket/server.ts
+0	0	mini-services/.gitkeep
+0	0	mini-services/download-service/index.ts
+0	0	mini-services/download-service/package.json
+0	0	mini-services/download-service/start.sh
+0	0	mini-services/sync-service/bun.lock
+0	0	mini-services/sync-service/index.ts
+0	0	mini-services/sync-service/package-lock.json
+0	0	mini-services/sync-service/package.json
+26	3	next.config.ts
+1	1	package.json
+0	0	playwright.config.ts
+0	0	postcss.config.mjs
+0	0	prisma/migrations/20260815000000_init/migration.sql
+0	0	prisma/migrations/MIGRATION_README.md
+0	0	prisma/migrations/migration_lock.toml
+0	0	prisma/schema.postgresql.prisma
+0	0	prisma/schema.prisma
+0	0	prisma/seed-shipping.ts
+0	0	prisma/seed.ts
+-	-	public/brand-logo.png
+-	-	public/categories/accessories.png
+-	-	public/categories/children-toys.png
+-	-	public/categories/cookware.png
+-	-	public/categories/cups-pitchers.png
+-	-	public/categories/electrical-appliances.png
+-	-	public/categories/electronics.png
+-	-	public/categories/fashion-kids.png
+-	-	public/categories/fashion-men.png
+-	-	public/categories/fashion-women.png
+-	-	public/categories/food-storage.png
+-	-	public/categories/footwear-kids.png
+-	-	public/categories/footwear-men.png
+-	-	public/categories/footwear-women.png
+-	-	public/categories/gifts-antiques.png
+-	-	public/categories/home-care.png
+-	-	public/categories/kids-toys.png
+-	-	public/categories/kitchen-tools.png
+-	-	public/categories/mother-baby.png
+-	-	public/categories/ornamental-plants.png
+-	-	public/categories/perfumes-oud.png
+-	-	public/categories/pet-care.png
+-	-	public/categories/pet-supplies.png
+-	-	public/categories/preparation-tools.png
+-	-	public/categories/serving-ware.png
+-	-	public/categories/wall-art.png
+-	-	public/favicon-16.png
+-	-	public/favicon-32.png
+-	-	public/favicon-48.png
+-	-	public/favicon.png
+0	0	public/firebase-messaging-sw.js
+-	-	public/hero-bg-sm.jpg
+-	-	public/hero-bg.jpg
+-	-	public/icon-128.png
+-	-	public/icon-192.png
+-	-	public/icon-512.png
+-	-	public/icon.png
+-	-	public/logo-128.png
+-	-	public/logo-192.png
+-	-	public/logo-512.png
+-	-	public/logo-circle-192.png
+-	-	public/logo-circle-512.png
+-	-	public/logo-circle-ring.png
+-	-	public/logo-circle-sm.png
+-	-	public/logo-circle-transparent.png
+-	-	public/logo-circle.png
+-	-	public/logo-padded.png
+-	-	public/logo-square.png
+-	-	public/logo-transparent.png
+-	-	public/logo-white.png
+-	-	public/logo.jpg
+-	-	public/logo.png
+0	0	public/manifest.json
+0	0	public/manifest.webmanifest
+-	-	public/products/3tier-stainless-lunch-box.png
+-	-	public/products/accessories-wallart-gifts.png
+-	-	public/products/accessories.png
+-	-	public/products/air-freshener.png
+-	-	public/products/arabic-wall-art.png
+-	-	public/products/attar-oil.png
+-	-	public/products/baby-bottle.png
+-	-	public/products/baby-car-seat.png
+-	-	public/products/baby-diapers.png
+-	-	public/products/baby-formula.png
+-	-	public/products/baby-stroller.png
+-	-	public/products/bluetooth-headphones.png
+-	-	public/products/body-spray.png
+-	-	public/products/brass-antique.png
+-	-	public/products/building-blocks.png
+-	-	public/products/calligraphy-wall-art.png
+-	-	public/products/camera.png
+-	-	public/products/cereal-dispenser.png
+-	-	public/products/children-toys-2.png
+-	-	public/products/children-toys-3.png
+-	-	public/products/children-toys-4.png
+-	-	public/products/children-toys.png
+-	-	public/products/coffee-machine.png
+-	-	public/products/coffee-mug-set.png
+-	-	public/products/colander.png
+-	-	public/products/cooking-pot.png
+-	-	public/products/cookware-2.png
+-	-	public/products/cookware-3.png
+-	-	public/products/cookware.png
+-	-	public/products/crystal-flower-vase.png
+-	-	public/products/cups-pitchers.png
+-	-	public/products/cutting-board.png
+-	-	public/products/decorative-cactus.png
+-	-	public/products/decorative-ceramic-pot.png
+-	-	public/products/dinner-plate-set.png
+-	-	public/products/dish-soap.png
+-	-	public/products/electric-blender.png
+-	-	public/products/electric-fan.png
+-	-	public/products/electrical-appliances.png
+-	-	public/products/electronics-2.png
+-	-	public/products/electronics-3.png
+-	-	public/products/electronics.png
+-	-	public/products/fashion-kids.png
+-	-	public/products/fashion-men-2.png
+-	-	public/products/fashion-men-3.png
+-	-	public/products/fashion-men.png
+-	-	public/products/fashion-women-2.png
+-	-	public/products/fashion-women-3.png
+-	-	public/products/fashion-women.png
+-	-	public/products/fast-charger.png
+-	-	public/products/ficus-decora.png
+-	-	public/products/floor-cleaner.png
+-	-	public/products/food-container-set.png
+-	-	public/products/food-processor.png
+-	-	public/products/food-storage-set-5pc.png
+-	-	public/products/food-storage.png
+-	-	public/products/footwear-kids.png
+-	-	public/products/footwear-men.png
+-	-	public/products/footwear-women.png
+-	-	public/products/frying-pan.png
+-	-	public/products/furniture-polish.png
+-	-	public/products/general-disinfectant.png
+-	-	public/products/gift-perfume-set-premium.png
+-	-	public/products/gift-perfume-set.png
+-	-	public/products/gifts-antiques-2.png
+-	-	public/products/gifts-antiques-3.png
+-	-	public/products/gifts-antiques.png
+-	-	public/products/glass-cup-set.png
+-	-	public/products/glass-jar-set.png
+-	-	public/products/glass-jars-3pc.png
+-	-	public/products/glass-mixing-bowl-3l.png
+-	-	public/products/glass-pitcher.png
+-	-	public/products/gold-bracelet.png
+-	-	public/products/golden-mosque-model.png
+-	-	public/products/grater.png
+-	-	public/products/hanging-pothos.png
+-	-	public/products/home-care.png
+-	-	public/products/incense-burner.png
+-	-	public/products/kids-boots.png
+-	-	public/products/kids-cooking-set.png
+-	-	public/products/kids-dress.png
+-	-	public/products/kids-flip-flops.png
+-	-	public/products/kids-jacket.png
+-	-	public/products/kids-pajama.png
+-	-	public/products/kids-romper.png
+-	-	public/products/kids-sandals.png
+-	-	public/products/kids-school-shoes.png
+-	-	public/products/kids-shorts.png
+-	-	public/products/kids-slippers.png
+-	-	public/products/kids-sneakers.png
+-	-	public/products/kids-toys-2.png
+-	-	public/products/kids-toys-3.png
+-	-	public/products/kids-toys.png
+-	-	public/products/kids-tshirt.png
+-	-	public/products/kitchen-knife-set.png
+-	-	public/products/kitchen-scissors.png
+-	-	public/products/kitchen-tools-2.png
+-	-	public/products/kitchen-tools-3.png
+-	-	public/products/kitchen-tools.png
+-	-	public/products/large-rice-dispenser-15kg.png
+-	-	public/products/laundry-detergent.png
+-	-	public/products/leather-belt.png
+-	-	public/products/lunch-box.png
+-	-	public/products/manual-vegetable-slicer-5blades.png
+-	-	public/products/measuring-cup-set.png
+-	-	public/products/mens-boots.png
+-	-	public/products/mens-dress-shoes.png
+-	-	public/products/mens-hoodie.png
+-	-	public/products/mens-jacket.png
+-	-	public/products/mens-loafers.png
+-	-	public/products/mens-pants.png
+-	-	public/products/mens-running-shoes.png
+-	-	public/products/mens-sandals.png
+-	-	public/products/mens-shirt.png
+-	-	public/products/mens-sneakers.png
+-	-	public/products/mens-suit.png
+-	-	public/products/mens-tshirt.png
+-	-	public/products/mens-wristwatch.png
+-	-	public/products/mini-drone.png
+-	-	public/products/mixing-bowl-set.png
+-	-	public/products/mortar-pestle.png
+-	-	public/products/mosaic-wall-art.png
+-	-	public/products/mother-baby.png
+-	-	public/products/multi-function-vegetable-peeler.png
+-	-	public/products/newborn-clothes.png
+-	-	public/products/ornamental-plants-2.png
+-	-	public/products/ornamental-plants-3.png
+-	-	public/products/ornamental-plants-4.png
+-	-	public/products/ornamental-plants.png
+-	-	public/products/oud-wood.png
+-	-	public/products/paring-knife-set-3pc.png
+-	-	public/products/pearl-necklace.png
+-	-	public/products/peeler.png
+-	-	public/products/perfume-bottle.png
+-	-	public/products/perfumes-oud-2.png
+-	-	public/products/perfumes-oud-3.png
+-	-	public/products/perfumes-oud.png
+-	-	public/products/pet-care-2.png
+-	-	public/products/pet-care-3.png
+-	-	public/products/pet-care.png
+-	-	public/products/pet-supplies-2.png
+-	-	public/products/pet-supplies-3.png
+-	-	public/products/pet-supplies-4.png
+-	-	public/products/pet-supplies.png
+-	-	public/products/placeholder.png
+-	-	public/products/preparation-tools.png
+-	-	public/products/puzzle-500pc.png
+-	-	public/products/red-rose-plant.png
+-	-	public/products/remote-control-car.png
+-	-	public/products/reusable-freezer-bags.png
+-	-	public/products/saucepan.png
+-	-	public/products/serving-bowl.png
+-	-	public/products/serving-platter.png
+-	-	public/products/serving-ware.png
+-	-	public/products/silver-ring.png
+-	-	public/products/smartphone.png
+-	-	public/products/smartwatch.png
+-	-	public/products/snake-plant.png
+-	-	public/products/soup-tureen.png
+-	-	public/products/spatula-set.png
+-	-	public/products/spice-container-set-6pc.png
+-	-	public/products/spice-rack.png
+-	-	public/products/steam-iron.png
+-	-	public/products/steamer-pot.png
+-	-	public/products/stockpot.png
+-	-	public/products/stuffed-animals.png
+-	-	public/products/sunglasses.png
+-	-	public/products/tablet.png
+-	-	public/products/tea-glass-set.png
+-	-	public/products/tea-set.png
+-	-	public/products/thermal-flask.png
+-	-	public/products/travel-mug.png
+-	-	public/products/vacuum-cleaner.png
+-	-	public/products/vacuum-sealer.png
+-	-	public/products/wall-art-2.png
+-	-	public/products/wall-art-3.png
+-	-	public/products/wall-art-4.png
+-	-	public/products/wall-art-5.png
+-	-	public/products/wall-art-6.png
+-	-	public/products/wall-art.png
+-	-	public/products/water-heater.png
+-	-	public/products/water-pitcher.png
+-	-	public/products/whisk.png
+-	-	public/products/wok-pan.png
+-	-	public/products/womens-abaya.png
+-	-	public/products/womens-blouse.png
+-	-	public/products/womens-boots.png
+-	-	public/products/womens-cardigan.png
+-	-	public/products/womens-dress.png
+-	-	public/products/womens-flats.png
+-	-	public/products/womens-heels.png
+-	-	public/products/womens-hijab.png
+-	-	public/products/womens-sandals.png
+-	-	public/products/womens-skirt.png
+-	-	public/products/womens-sneakers.png
+-	-	public/products/womens-wedges.png
+-	-	public/products/wooden-keepsake-box.png
+0	0	public/robots.txt
+0	0	scripts/fix-attrs.ts
+0	0	scripts/generate-category-images.ts
+0	0	scripts/import-delivery-zones.ts
+0	0	scripts/package-project.ts
+0	0	scripts/seed-carriers.ts
+0	0	src/app/api/addresses/route.ts
+0	0	src/app/api/admin/audit-log/route.ts
+0	0	src/app/api/admin/categories/[id]/route.ts
+0	0	src/app/api/admin/categories/route.ts
+0	0	src/app/api/admin/coupons/[id]/route.ts
+0	0	src/app/api/admin/coupons/route.ts
+0	0	src/app/api/admin/coupons/validate/route.ts
+0	0	src/app/api/admin/dashboard/route.ts
+0	0	src/app/api/admin/delivery-zones/route.ts
+0	0	src/app/api/admin/email/logs/route.ts
+0	0	src/app/api/admin/feature-flags/route.ts
+0	0	src/app/api/admin/financial/journal/route.ts
+0	0	src/app/api/admin/financial/ledger/route.ts
+0	0	src/app/api/admin/financial/route.ts
+0	0	src/app/api/admin/inventory/route.ts
+0	0	src/app/api/admin/loyalty/route.ts
+0	0	src/app/api/admin/notifications/route.ts
+0	0	src/app/api/admin/orders/[id]/route.ts
+0	0	src/app/api/admin/orders/route.ts
+0	0	src/app/api/admin/products/[id]/route.ts
+0	0	src/app/api/admin/products/route.ts
+0	0	src/app/api/admin/reviews/route.ts
+0	0	src/app/api/admin/seed-categories/route.ts
+0	0	src/app/api/admin/seed-subcategories/route.ts
+0	0	src/app/api/admin/seed/route.ts
+0	0	src/app/api/admin/settings/route.ts
+0	0	src/app/api/admin/shipping/carriers/route.ts
+0	0	src/app/api/admin/shipping/shipments/route.ts
+0	0	src/app/api/admin/stats/route.ts
+0	0	src/app/api/admin/users/[id]/route.ts
+0	0	src/app/api/admin/users/loyalty/route.ts
+0	0	src/app/api/admin/users/route.ts
+0	0	src/app/api/admin/users/wallet/route.ts
+0	0	src/app/api/admin/vendors/[id]/route.ts
+0	0	src/app/api/admin/vendors/route.ts
+0	0	src/app/api/auth/change-password/route.ts
+0	0	src/app/api/auth/forgot-password/route.ts
+0	0	src/app/api/auth/google/route.ts
+0	0	src/app/api/auth/login/__tests__/route.test.ts
+0	0	src/app/api/auth/login/route.ts
+0	0	src/app/api/auth/logout/route.ts
+0	0	src/app/api/auth/profile/__tests__/route.test.ts
+0	0	src/app/api/auth/profile/route.ts
+0	0	src/app/api/auth/register/route.ts
+0	0	src/app/api/auth/session/route.ts
+0	0	src/app/api/cart/route.ts
+0	0	src/app/api/cart/sync/route.ts
+0	0	src/app/api/categories/__tests__/route.test.ts
+0	0	src/app/api/categories/route.ts
+0	0	src/app/api/chat/route.ts
+0	0	src/app/api/contact/route.ts
+0	0	src/app/api/coupons/validate/__tests__/route.test.ts
+0	0	src/app/api/coupons/validate/route.ts
+0	0	src/app/api/delivery-zones/[id]/route.ts
+0	0	src/app/api/delivery-zones/route.ts
+0	0	src/app/api/download-apk/route.ts
+0	0	src/app/api/download-mobile/route.ts
+0	0	src/app/api/download-project/route.ts
+0	0	src/app/api/download/route.ts
+0	0	src/app/api/favorites/__tests__/route.test.ts
+0	0	src/app/api/favorites/route.ts
+0	0	src/app/api/favorites/toggle/route.ts
+0	0	src/app/api/loyalty/route.ts
+0	0	src/app/api/newsletter/route.ts
+0	0	src/app/api/notifications/route.ts
+0	0	src/app/api/orders/[id]/cancel/route.ts
+0	0	src/app/api/orders/[id]/route.ts
+0	0	src/app/api/orders/route.ts
+0	0	src/app/api/payment/[id]/route.ts
+0	0	src/app/api/payment/initiate/route.ts
+0	0	src/app/api/payment/upload-receipt/route.ts
+0	0	src/app/api/payment/verify/route.ts
+0	0	src/app/api/payment/webhook/route.ts
+0	0	src/app/api/products/[id]/route.ts
+0	0	src/app/api/products/__tests__/contract.test.ts
+0	0	src/app/api/products/__tests__/route.test.ts
+0	0	src/app/api/products/route.ts
+0	0	src/app/api/push-tokens/route.ts
+0	0	src/app/api/reviews/eligibility/route.ts
+0	0	src/app/api/reviews/route.ts
+0	0	src/app/api/route.ts
+0	0	src/app/api/search-by-image/route.ts
+0	0	src/app/api/search/image/route.ts
+0	0	src/app/api/search/voice/route.ts
+0	0	src/app/api/shipping-companies/[id]/route.ts
+0	0	src/app/api/shipping-companies/[id]/zones/[zoneId]/route.ts
+0	0	src/app/api/shipping-companies/[id]/zones/route.ts
+0	0	src/app/api/shipping-companies/route.ts
+0	0	src/app/api/shipping/calculate/route.ts
+0	0	src/app/api/shipping/cancel-shipment/route.ts
+0	0	src/app/api/shipping/create-shipment/route.ts
+0	0	src/app/api/shipping/label/route.ts
+0	0	src/app/api/shipping/sync/route.ts
+0	0	src/app/api/shipping/track/route.ts
+0	0	src/app/api/shipping/webhook/route.ts
+0	0	src/app/api/stats/route.ts
+0	0	src/app/api/supabase/health/route.ts
+0	0	src/app/api/supabase/test-connection/route.ts
+0	0	src/app/api/sync/route.ts
+0	0	src/app/api/user/profile/route.ts
+0	0	src/app/api/users/[id]/route.ts
+0	0	src/app/api/wallet/route.ts
+0	0	src/app/download-apk/route.ts
+0	0	src/app/globals.css
+0	0	src/app/icon.svg
+0	0	src/app/icon.tsx
+0	0	src/app/layout.tsx
+0	0	src/app/page.tsx
+0	0	src/app/robots.ts
+0	0	src/app/sitemap.ts
+0	0	src/components/admin/admin-login.tsx
+0	0	src/components/admin/command-center.tsx
+0	0	src/components/admin/print-dialog.tsx
+0	0	src/components/admin/shared/components.tsx
+0	0	src/components/admin/shared/constants.ts
+0	0	src/components/admin/shared/index.ts
+0	0	src/components/admin/shared/types.ts
+0	0	src/components/admin/views/analytics-view.tsx
+0	0	src/components/admin/views/audit-log-view.tsx
+0	0	src/components/admin/views/coupons-view.tsx
+0	0	src/components/admin/views/customers-view.tsx
+0	0	src/components/admin/views/dashboard-view.tsx
+0	0	src/components/admin/views/financial-view.tsx
+0	0	src/components/admin/views/index.ts
+0	0	src/components/admin/views/inventory-view.tsx
+0	0	src/components/admin/views/logistics-view.tsx
+0	0	src/components/admin/views/notifications-view.tsx
+0	0	src/components/admin/views/orders-view.tsx
+0	0	src/components/admin/views/products-view.tsx
+0	0	src/components/admin/views/reviews-view.tsx
+0	0	src/components/admin/views/settings-view.tsx
+0	0	src/components/admin/views/shipping-view.tsx
+0	0	src/components/admin/views/subcategories-view.tsx
+0	0	src/components/admin/views/wallet-loyalty-view.tsx
+0	0	src/components/apk-download-page.tsx
+0	0	src/components/mobile/components/advanced-search.tsx
+0	0	src/components/mobile/components/back-button.tsx
+0	0	src/components/mobile/components/chat-widget.tsx
+0	0	src/components/mobile/components/nav-3d-icons.tsx
+0	0	src/components/mobile/components/nav-cart-icon.tsx
+0	0	src/components/mobile/components/offers-countdown.tsx
+0	0	src/components/mobile/components/offline-banner.tsx
+0	0	src/components/mobile/components/product-card.tsx
+0	0	src/components/mobile/components/skeleton-loader.tsx
+0	0	src/components/mobile/lib/__tests__/helpers.test.ts
+0	0	src/components/mobile/lib/__tests__/mobile-store.test.ts
+0	0	src/components/mobile/lib/constants.ts
+0	0	src/components/mobile/lib/delivery-zones.ts
+0	0	src/components/mobile/lib/design-tokens.ts
+0	0	src/components/mobile/lib/helpers.ts
+0	0	src/components/mobile/lib/libya-delivery-data.ts
+0	0	src/components/mobile/lib/mobile-store.ts
+0	0	src/components/mobile/lib/types.ts
+0	0	src/components/mobile/mobile-app.tsx
+0	0	src/components/mobile/product-detail-overlay.tsx
+0	0	src/components/mobile/screens/address-management.tsx
+0	0	src/components/mobile/screens/cart-tab.tsx
+0	0	src/components/mobile/screens/categories-tab.tsx
+0	0	src/components/mobile/screens/chat-screen.tsx
+0	0	src/components/mobile/screens/checkout-flow.tsx
+0	0	src/components/mobile/screens/contact-screen.tsx
+0	0	src/components/mobile/screens/delivery-zones-screen.tsx
+0	0	src/components/mobile/screens/favorites-screen.tsx
+0	0	src/components/mobile/screens/home-tab.tsx
+0	0	src/components/mobile/screens/notifications-screen.tsx
+0	0	src/components/mobile/screens/order-tracking.tsx
+0	0	src/components/mobile/screens/privacy-policy-screen.tsx
+0	0	src/components/mobile/screens/product-detail-screen.tsx
+0	0	src/components/mobile/screens/profile-overlays.tsx
+0	0	src/components/mobile/screens/profile-tab.tsx
+0	0	src/components/mobile/screens/return-policy-screen.tsx
+0	0	src/components/mobile/screens/search-screen.tsx
+0	0	src/components/mobile/screens/settings-overlays.tsx
+0	0	src/components/mobile/screens/settings-screen.tsx
+0	0	src/components/mobile/screens/terms-screen.tsx
+0	0	src/components/mobile/screens/webview-screen.tsx
+0	0	src/components/project-download-page.tsx
+0	0	src/components/store/auth-login-page.tsx
+0	0	src/components/store/auth-register-page.tsx
+0	0	src/components/store/back-to-top.tsx
+0	0	src/components/store/cart-page.tsx
+0	0	src/components/store/cart-sheet.tsx
+0	0	src/components/store/category-page.tsx
+0	0	src/components/store/chat-widget.tsx
+0	0	src/components/store/checkout-dialog.tsx
+0	0	src/components/store/checkout-page.tsx
+0	0	src/components/store/contact-page.tsx
+0	0	src/components/store/contact-section.tsx
+0	0	src/components/store/delivery-zones-page.tsx
+0	0	src/components/store/downloads-page.tsx
+0	0	src/components/store/expandable-search.tsx
+0	0	src/components/store/favorites-page.tsx
+0	0	src/components/store/featured-section.tsx
+0	0	src/components/store/footer.tsx
+0	0	src/components/store/header.tsx
+0	0	src/components/store/hero.tsx
+0	0	src/components/store/lib/shared.tsx
+0	0	src/components/store/mobile-download-page.tsx
+0	0	src/components/store/notification-bell.tsx
+0	0	src/components/store/offers-section.tsx
+0	0	src/components/store/order-tracking-dialog.tsx
+0	0	src/components/store/order-tracking-page.tsx
+0	0	src/components/store/points-rewards-page.tsx
+0	0	src/components/store/policy-pages.tsx
+0	0	src/components/store/product-card.tsx
+0	0	src/components/store/product-catalog.tsx
+0	0	src/components/store/product-detail-dialog.tsx
+0	0	src/components/store/product-detail-page.tsx
+0	0	src/components/store/product-reviews-section.tsx
+0	0	src/components/store/search-dialog.tsx
+0	0	src/components/store/settings-page.tsx
+0	0	src/components/store/sitemap-page.tsx
+0	0	src/components/store/store-view.tsx
+0	0	src/components/store/testimonials.tsx
+0	0	src/components/store/theme-toggle.tsx
+0	0	src/components/store/trust-features.tsx
+0	0	src/components/store/user-profile-page.tsx
+0	0	src/components/store/write-review-dialog.tsx
+0	0	src/components/supabase-setup-page.tsx
+0	0	src/components/theme-provider.tsx
+0	0	src/components/theme-sync.test.tsx
+0	0	src/components/theme-sync.tsx
+0	0	src/components/ui/accordion.tsx
+0	0	src/components/ui/alert-dialog.tsx
+0	0	src/components/ui/alert.tsx
+0	0	src/components/ui/aspect-ratio.tsx
+0	0	src/components/ui/avatar.tsx
+0	0	src/components/ui/badge.tsx
+0	0	src/components/ui/breadcrumb.tsx
+0	0	src/components/ui/button.tsx
+0	0	src/components/ui/calendar.tsx
+0	0	src/components/ui/card.tsx
+0	0	src/components/ui/carousel.tsx
+0	0	src/components/ui/chart.tsx
+0	0	src/components/ui/checkbox.tsx
+0	0	src/components/ui/collapsible.tsx
+0	0	src/components/ui/command.tsx
+0	0	src/components/ui/context-menu.tsx
+0	0	src/components/ui/dialog.tsx
+0	0	src/components/ui/drawer.tsx
+0	0	src/components/ui/dropdown-menu.tsx
+0	0	src/components/ui/form.tsx
+0	0	src/components/ui/hover-card.tsx
+0	0	src/components/ui/input-otp.tsx
+0	0	src/components/ui/input.tsx
+0	0	src/components/ui/label.tsx
+0	0	src/components/ui/menubar.tsx
+0	0	src/components/ui/navigation-menu.tsx
+0	0	src/components/ui/pagination.tsx
+0	0	src/components/ui/popover.tsx
+0	0	src/components/ui/progress.tsx
+0	0	src/components/ui/radio-group.tsx
+0	0	src/components/ui/resizable.tsx
+0	0	src/components/ui/scroll-area.tsx
+0	0	src/components/ui/select.tsx
+0	0	src/components/ui/separator.tsx
+0	0	src/components/ui/sheet.tsx
+0	0	src/components/ui/sidebar.tsx
+0	0	src/components/ui/skeleton.tsx
+0	0	src/components/ui/slider.tsx
+0	0	src/components/ui/sonner.tsx
+0	0	src/components/ui/switch.tsx
+0	0	src/components/ui/table.tsx
+0	0	src/components/ui/tabs.tsx
+0	0	src/components/ui/textarea.tsx
+0	0	src/components/ui/toast.tsx
+0	0	src/components/ui/toaster.tsx
+0	0	src/components/ui/toggle-group.tsx
+0	0	src/components/ui/toggle.tsx
+0	0	src/components/ui/tooltip.tsx
+0	0	src/hooks/use-mobile.ts
+0	0	src/hooks/use-realtime-sync.ts
+0	0	src/hooks/use-toast.ts
+0	0	src/lib/__tests__/auth.service.test.ts
+0	0	src/lib/__tests__/db.integration.test.ts
+0	0	src/lib/__tests__/phone-utils.test.ts
+0	0	src/lib/__tests__/profile-sync.test.ts
+0	0	src/lib/__tests__/serialize.test.ts
+0	0	src/lib/__tests__/shipping-company-utils.test.ts
+0	0	src/lib/__tests__/theme-sync.integration.test.ts
+0	0	src/lib/__tests__/utils.test.ts
+0	0	src/lib/api-bridge.ts
+0	0	src/lib/auth-utils.ts
+0	0	src/lib/auth.service.ts
+0	0	src/lib/db.ts
+0	0	src/lib/delivery-data.ts
+0	0	src/lib/email-templates.ts
+0	0	src/lib/email.ts
+0	0	src/lib/favorites.service.ts
+0	0	src/lib/i18n/translations.ts
+0	0	src/lib/image-compress.ts
+0	0	src/lib/jwt-session.ts
+0	0	src/lib/jwt.ts
+0	0	src/lib/payment.ts
+0	0	src/lib/phone-utils.ts
+0	0	src/lib/print-service.ts
+0	0	src/lib/print-templates.ts
+0	0	src/lib/profile-sync.ts
+0	0	src/lib/push-notifications.ts
+0	0	src/lib/rate-limit.ts
+0	0	src/lib/serialize.ts
+0	0	src/lib/shipping-company-utils.ts
+0	0	src/lib/shipping-integration.ts
+0	0	src/lib/supabase/client.ts
+0	0	src/lib/supabase/index.ts
+0	0	src/lib/supabase/middleware.ts
+0	0	src/lib/supabase/server.ts
+0	0	src/lib/supabase/storage.ts
+0	0	src/lib/sync-bridge.ts
+0	0	src/lib/theme-sync.ts
+0	0	src/lib/utils.ts
+0	0	src/proxy.ts
+0	0	src/stores/__tests__/cart-store.test.ts
+0	0	src/stores/__tests__/favorites-store.test.ts
+0	0	src/stores/__tests__/language-store.test.ts
+0	0	src/stores/admin-auth-store.ts
+0	0	src/stores/admin-nav-store.ts
+0	0	src/stores/cart-store.ts
+0	0	src/stores/coupon-store.ts
+0	0	src/stores/favorites-store.ts
+0	0	src/stores/language-store.ts
+0	0	src/stores/order-store.ts
+0	0	src/stores/ui-store.ts
+0	0	tailwind.config.ts
+0	0	tsconfig.json
+0	0	vitest.config.mts
+0	0	vitest.setup.ts
+===INDEX-MODES-FOR-CONTENT-CHANGED===
+100644 .env
+100644 .gitignore
+100755 .zscripts/build.sh
+100755 .zscripts/database-runtime-build.sh
+100755 .zscripts/dev.sh
+100755 .zscripts/mini-services-build.sh
+100755 .zscripts/mini-services-install.sh
+100755 .zscripts/mini-services-start.sh
+100755 .zscripts/python-runtime-build.sh
+100755 .zscripts/start.sh
+100644 AGENTS.md
+100644 CHANGELOG.md
+100644 Caddyfile
+100644 PROGRESS.md
+100644 README.md
+100644 bun.lock
+100644 components.json
+100644 docs/COMPLIANCE_MATRIX.md
+100644 docs/adr/ADR-001-nextjs-supabase-single-codebase.md
+100644 docs/adr/ADR-002-mobile-store-split.md
+100644 docs/architecture.md
+100644 docs/constitution/AI_ENGINEERING_CONSTITUTION.md
+100644 docs/openapi.yaml
+100644 docs/project/PROJECT_MAP.md
+100644 docs/project/PROJECT_QUALITY_PROFILE.yaml
+100644 eslint.config.mjs
+100644 examples/websocket/frontend.tsx
+100644 examples/websocket/server.ts
+100644 mini-services/.gitkeep
+100644 mini-services/download-service/index.ts
+100644 mini-services/download-service/package.json
+100644 mini-services/download-service/start.sh
+100644 mini-services/sync-service/bun.lock
+100644 mini-services/sync-service/index.ts
+100644 mini-services/sync-service/package-lock.json
+100644 mini-services/sync-service/package.json
+100644 next.config.ts
+100644 package.json
+100644 playwright.config.ts
+100644 postcss.config.mjs
+100644 prisma/migrations/20260815000000_init/migration.sql
+100644 prisma/migrations/MIGRATION_README.md
+100644 prisma/migrations/migration_lock.toml
+100644 prisma/schema.postgresql.prisma
+100644 prisma/schema.prisma
+100644 prisma/seed-shipping.ts
+100644 prisma/seed.ts
+100644 public/brand-logo.png
+100644 public/categories/accessories.png
+100644 public/categories/children-toys.png
+100644 public/categories/cookware.png
+100644 public/categories/cups-pitchers.png
+100644 public/categories/electrical-appliances.png
+100644 public/categories/electronics.png
+100644 public/categories/fashion-kids.png
+100644 public/categories/fashion-men.png
+100644 public/categories/fashion-women.png
+100644 public/categories/food-storage.png
+100644 public/categories/footwear-kids.png
+100644 public/categories/footwear-men.png
+100644 public/categories/footwear-women.png
+100644 public/categories/gifts-antiques.png
+100644 public/categories/home-care.png
+100644 public/categories/kids-toys.png
+100644 public/categories/kitchen-tools.png
+100644 public/categories/mother-baby.png
+100644 public/categories/ornamental-plants.png
+100644 public/categories/perfumes-oud.png
+100644 public/categories/pet-care.png
+100644 public/categories/pet-supplies.png
+100644 public/categories/preparation-tools.png
+100644 public/categories/serving-ware.png
+100644 public/categories/wall-art.png
+100644 public/favicon-16.png
+100644 public/favicon-32.png
+100644 public/favicon-48.png
+100644 public/favicon.png
+100644 public/firebase-messaging-sw.js
+100644 public/hero-bg-sm.jpg
+100644 public/hero-bg.jpg
+100644 public/icon-128.png
+100644 public/icon-192.png
+100644 public/icon-512.png
+100644 public/icon.png
+100644 public/logo-128.png
+100644 public/logo-192.png
+100644 public/logo-512.png
+100644 public/logo-circle-192.png
+100644 public/logo-circle-512.png
+100644 public/logo-circle-ring.png
+100644 public/logo-circle-sm.png
+100644 public/logo-circle-transparent.png
+100644 public/logo-circle.png
+100644 public/logo-padded.png
+100644 public/logo-square.png
+100644 public/logo-transparent.png
+100644 public/logo-white.png
+100644 public/logo.jpg
+100644 public/logo.png
+100644 public/manifest.json
+100644 public/manifest.webmanifest
+100644 public/products/3tier-stainless-lunch-box.png
+100644 public/products/accessories-wallart-gifts.png
+100644 public/products/accessories.png
+100644 public/products/air-freshener.png
+100644 public/products/arabic-wall-art.png
+100644 public/products/attar-oil.png
+100644 public/products/baby-bottle.png
+100644 public/products/baby-car-seat.png
+100644 public/products/baby-diapers.png
+100644 public/products/baby-formula.png
+100644 public/products/baby-stroller.png
+100644 public/products/bluetooth-headphones.png
+100644 public/products/body-spray.png
+100644 public/products/brass-antique.png
+100644 public/products/building-blocks.png
+100644 public/products/calligraphy-wall-art.png
+100644 public/products/camera.png
+100644 public/products/cereal-dispenser.png
+100644 public/products/children-toys-2.png
+100644 public/products/children-toys-3.png
+100644 public/products/children-toys-4.png
+100644 public/products/children-toys.png
+100644 public/products/coffee-machine.png
+100644 public/products/coffee-mug-set.png
+100644 public/products/colander.png
+100644 public/products/cooking-pot.png
+100644 public/products/cookware-2.png
+100644 public/products/cookware-3.png
+100644 public/products/cookware.png
+100644 public/products/crystal-flower-vase.png
+100644 public/products/cups-pitchers.png
+100644 public/products/cutting-board.png
+100644 public/products/decorative-cactus.png
+100644 public/products/decorative-ceramic-pot.png
+100644 public/products/dinner-plate-set.png
+100644 public/products/dish-soap.png
+100644 public/products/electric-blender.png
+100644 public/products/electric-fan.png
+100644 public/products/electrical-appliances.png
+100644 public/products/electronics-2.png
+100644 public/products/electronics-3.png
+100644 public/products/electronics.png
+100644 public/products/fashion-kids.png
+100644 public/products/fashion-men-2.png
+100644 public/products/fashion-men-3.png
+100644 public/products/fashion-men.png
+100644 public/products/fashion-women-2.png
+100644 public/products/fashion-women-3.png
+100644 public/products/fashion-women.png
+100644 public/products/fast-charger.png
+100644 public/products/ficus-decora.png
+100644 public/products/floor-cleaner.png
+100644 public/products/food-container-set.png
+100644 public/products/food-processor.png
+100644 public/products/food-storage-set-5pc.png
+100644 public/products/food-storage.png
+100644 public/products/footwear-kids.png
+100644 public/products/footwear-men.png
+100644 public/products/footwear-women.png
+100644 public/products/frying-pan.png
+100644 public/products/furniture-polish.png
+100644 public/products/general-disinfectant.png
+100644 public/products/gift-perfume-set-premium.png
+100644 public/products/gift-perfume-set.png
+100644 public/products/gifts-antiques-2.png
+100644 public/products/gifts-antiques-3.png
+100644 public/products/gifts-antiques.png
+100644 public/products/glass-cup-set.png
+100644 public/products/glass-jar-set.png
+100644 public/products/glass-jars-3pc.png
+100644 public/products/glass-mixing-bowl-3l.png
+100644 public/products/glass-pitcher.png
+100644 public/products/gold-bracelet.png
+100644 public/products/golden-mosque-model.png
+100644 public/products/grater.png
+100644 public/products/hanging-pothos.png
+100644 public/products/home-care.png
+100644 public/products/incense-burner.png
+100644 public/products/kids-boots.png
+100644 public/products/kids-cooking-set.png
+100644 public/products/kids-dress.png
+100644 public/products/kids-flip-flops.png
+100644 public/products/kids-jacket.png
+100644 public/products/kids-pajama.png
+100644 public/products/kids-romper.png
+100644 public/products/kids-sandals.png
+100644 public/products/kids-school-shoes.png
+100644 public/products/kids-shorts.png
+100644 public/products/kids-slippers.png
+100644 public/products/kids-sneakers.png
+100644 public/products/kids-toys-2.png
+100644 public/products/kids-toys-3.png
+100644 public/products/kids-toys.png
+100644 public/products/kids-tshirt.png
+100644 public/products/kitchen-knife-set.png
+100644 public/products/kitchen-scissors.png
+100644 public/products/kitchen-tools-2.png
+100644 public/products/kitchen-tools-3.png
+100644 public/products/kitchen-tools.png
+100644 public/products/large-rice-dispenser-15kg.png
+100644 public/products/laundry-detergent.png
+100644 public/products/leather-belt.png
+100644 public/products/lunch-box.png
+100644 public/products/manual-vegetable-slicer-5blades.png
+100644 public/products/measuring-cup-set.png
+100644 public/products/mens-boots.png
+100644 public/products/mens-dress-shoes.png
+100644 public/products/mens-hoodie.png
+100644 public/products/mens-jacket.png
+100644 public/products/mens-loafers.png
+100644 public/products/mens-pants.png
+100644 public/products/mens-running-shoes.png
+100644 public/products/mens-sandals.png
+100644 public/products/mens-shirt.png
+100644 public/products/mens-sneakers.png
+100644 public/products/mens-suit.png
+100644 public/products/mens-tshirt.png
+100644 public/products/mens-wristwatch.png
+100644 public/products/mini-drone.png
+100644 public/products/mixing-bowl-set.png
+100644 public/products/mortar-pestle.png
+100644 public/products/mosaic-wall-art.png
+100644 public/products/mother-baby.png
+100644 public/products/multi-function-vegetable-peeler.png
+100644 public/products/newborn-clothes.png
+100644 public/products/ornamental-plants-2.png
+100644 public/products/ornamental-plants-3.png
+100644 public/products/ornamental-plants-4.png
+100644 public/products/ornamental-plants.png
+100644 public/products/oud-wood.png
+100644 public/products/paring-knife-set-3pc.png
+100644 public/products/pearl-necklace.png
+100644 public/products/peeler.png
+100644 public/products/perfume-bottle.png
+100644 public/products/perfumes-oud-2.png
+100644 public/products/perfumes-oud-3.png
+100644 public/products/perfumes-oud.png
+100644 public/products/pet-care-2.png
+100644 public/products/pet-care-3.png
+100644 public/products/pet-care.png
+100644 public/products/pet-supplies-2.png
+100644 public/products/pet-supplies-3.png
+100644 public/products/pet-supplies-4.png
+100644 public/products/pet-supplies.png
+100644 public/products/placeholder.png
+100644 public/products/preparation-tools.png
+100644 public/products/puzzle-500pc.png
+100644 public/products/red-rose-plant.png
+100644 public/products/remote-control-car.png
+100644 public/products/reusable-freezer-bags.png
+100644 public/products/saucepan.png
+100644 public/products/serving-bowl.png
+100644 public/products/serving-platter.png
+100644 public/products/serving-ware.png
+100644 public/products/silver-ring.png
+100644 public/products/smartphone.png
+100644 public/products/smartwatch.png
+100644 public/products/snake-plant.png
+100644 public/products/soup-tureen.png
+100644 public/products/spatula-set.png
+100644 public/products/spice-container-set-6pc.png
+100644 public/products/spice-rack.png
+100644 public/products/steam-iron.png
+100644 public/products/steamer-pot.png
+100644 public/products/stockpot.png
+100644 public/products/stuffed-animals.png
+100644 public/products/sunglasses.png
+100644 public/products/tablet.png
+100644 public/products/tea-glass-set.png
+100644 public/products/tea-set.png
+100644 public/products/thermal-flask.png
+100644 public/products/travel-mug.png
+100644 public/products/vacuum-cleaner.png
+100644 public/products/vacuum-sealer.png
+100644 public/products/wall-art-2.png
+100644 public/products/wall-art-3.png
+100644 public/products/wall-art-4.png
+100644 public/products/wall-art-5.png
+100644 public/products/wall-art-6.png
+100644 public/products/wall-art.png
+100644 public/products/water-heater.png
+100644 public/products/water-pitcher.png
+100644 public/products/whisk.png
+100644 public/products/wok-pan.png
+100644 public/products/womens-abaya.png
+100644 public/products/womens-blouse.png
+100644 public/products/womens-boots.png
+100644 public/products/womens-cardigan.png
+100644 public/products/womens-dress.png
+100644 public/products/womens-flats.png
+100644 public/products/womens-heels.png
+100644 public/products/womens-hijab.png
+100644 public/products/womens-sandals.png
+100644 public/products/womens-skirt.png
+100644 public/products/womens-sneakers.png
+100644 public/products/womens-wedges.png
+100644 public/products/wooden-keepsake-box.png
+100644 public/robots.txt
+100644 scripts/fix-attrs.ts
+100644 scripts/generate-category-images.ts
+100644 scripts/import-delivery-zones.ts
+100644 scripts/package-project.ts
+100644 scripts/seed-carriers.ts
+100644 src/app/api/addresses/route.ts
+100644 src/app/api/admin/audit-log/route.ts
+100644 src/app/api/admin/categories/[id]/route.ts
+100644 src/app/api/admin/categories/route.ts
+100644 src/app/api/admin/coupons/[id]/route.ts
+100644 src/app/api/admin/coupons/route.ts
+100644 src/app/api/admin/coupons/validate/route.ts
+100644 src/app/api/admin/dashboard/route.ts
+100644 src/app/api/admin/delivery-zones/route.ts
+100644 src/app/api/admin/email/logs/route.ts
+100644 src/app/api/admin/feature-flags/route.ts
+100644 src/app/api/admin/financial/journal/route.ts
+100644 src/app/api/admin/financial/ledger/route.ts
+100644 src/app/api/admin/financial/route.ts
+100644 src/app/api/admin/inventory/route.ts
+100644 src/app/api/admin/loyalty/route.ts
+100644 src/app/api/admin/notifications/route.ts
+100644 src/app/api/admin/orders/[id]/route.ts
+100644 src/app/api/admin/orders/route.ts
+100644 src/app/api/admin/products/[id]/route.ts
+100644 src/app/api/admin/products/route.ts
+100644 src/app/api/admin/reviews/route.ts
+100644 src/app/api/admin/seed-categories/route.ts
+100644 src/app/api/admin/seed-subcategories/route.ts
+100644 src/app/api/admin/seed/route.ts
+100644 src/app/api/admin/settings/route.ts
+100644 src/app/api/admin/shipping/carriers/route.ts
+100644 src/app/api/admin/shipping/shipments/route.ts
+100644 src/app/api/admin/stats/route.ts
+100644 src/app/api/admin/users/[id]/route.ts
+100644 src/app/api/admin/users/loyalty/route.ts
+100644 src/app/api/admin/users/route.ts
+100644 src/app/api/admin/users/wallet/route.ts
+100644 src/app/api/admin/vendors/[id]/route.ts
+100644 src/app/api/admin/vendors/route.ts
+100644 src/app/api/auth/change-password/route.ts
+100644 src/app/api/auth/forgot-password/route.ts
+100644 src/app/api/auth/google/route.ts
+100644 src/app/api/auth/login/__tests__/route.test.ts
+100644 src/app/api/auth/login/route.ts
+100644 src/app/api/auth/logout/route.ts
+100644 src/app/api/auth/profile/__tests__/route.test.ts
+100644 src/app/api/auth/profile/route.ts
+100644 src/app/api/auth/register/route.ts
+100644 src/app/api/auth/session/route.ts
+100644 src/app/api/cart/route.ts
+100644 src/app/api/cart/sync/route.ts
+100644 src/app/api/categories/__tests__/route.test.ts
+100644 src/app/api/categories/route.ts
+100644 src/app/api/chat/route.ts
+100644 src/app/api/contact/route.ts
+100644 src/app/api/coupons/validate/__tests__/route.test.ts
+100644 src/app/api/coupons/validate/route.ts
+100644 src/app/api/delivery-zones/[id]/route.ts
+100644 src/app/api/delivery-zones/route.ts
+100644 src/app/api/download-apk/route.ts
+100644 src/app/api/download-mobile/route.ts
+100644 src/app/api/download-project/route.ts
+100644 src/app/api/download/route.ts
+100644 src/app/api/favorites/__tests__/route.test.ts
+100644 src/app/api/favorites/route.ts
+100644 src/app/api/favorites/toggle/route.ts
+100644 src/app/api/loyalty/route.ts
+100644 src/app/api/newsletter/route.ts
+100644 src/app/api/notifications/route.ts
+100644 src/app/api/orders/[id]/cancel/route.ts
+100644 src/app/api/orders/[id]/route.ts
+100644 src/app/api/orders/route.ts
+100644 src/app/api/payment/[id]/route.ts
+100644 src/app/api/payment/initiate/route.ts
+100644 src/app/api/payment/upload-receipt/route.ts
+100644 src/app/api/payment/verify/route.ts
+100644 src/app/api/payment/webhook/route.ts
+100644 src/app/api/products/[id]/route.ts
+100644 src/app/api/products/__tests__/contract.test.ts
+100644 src/app/api/products/__tests__/route.test.ts
+100644 src/app/api/products/route.ts
+100644 src/app/api/push-tokens/route.ts
+100644 src/app/api/reviews/eligibility/route.ts
+100644 src/app/api/reviews/route.ts
+100644 src/app/api/route.ts
+100644 src/app/api/search-by-image/route.ts
+100644 src/app/api/search/image/route.ts
+100644 src/app/api/search/voice/route.ts
+100644 src/app/api/shipping-companies/[id]/route.ts
+100644 src/app/api/shipping-companies/[id]/zones/[zoneId]/route.ts
+100644 src/app/api/shipping-companies/[id]/zones/route.ts
+100644 src/app/api/shipping-companies/route.ts
+100644 src/app/api/shipping/calculate/route.ts
+100644 src/app/api/shipping/cancel-shipment/route.ts
+100644 src/app/api/shipping/create-shipment/route.ts
+100644 src/app/api/shipping/label/route.ts
+100644 src/app/api/shipping/sync/route.ts
+100644 src/app/api/shipping/track/route.ts
+100644 src/app/api/shipping/webhook/route.ts
+100644 src/app/api/stats/route.ts
+100644 src/app/api/supabase/health/route.ts
+100644 src/app/api/supabase/test-connection/route.ts
+100644 src/app/api/sync/route.ts
+100644 src/app/api/user/profile/route.ts
+100644 src/app/api/users/[id]/route.ts
+100644 src/app/api/wallet/route.ts
+100644 src/app/download-apk/route.ts
+100644 src/app/globals.css
+100644 src/app/icon.svg
+100644 src/app/icon.tsx
+100644 src/app/layout.tsx
+100644 src/app/page.tsx
+100644 src/app/robots.ts
+100644 src/app/sitemap.ts
+100644 src/components/admin/admin-login.tsx
+100644 src/components/admin/command-center.tsx
+100644 src/components/admin/print-dialog.tsx
+100644 src/components/admin/shared/components.tsx
+100644 src/components/admin/shared/constants.ts
+100644 src/components/admin/shared/index.ts
+100644 src/components/admin/shared/types.ts
+100644 src/components/admin/views/analytics-view.tsx
+100644 src/components/admin/views/audit-log-view.tsx
+100644 src/components/admin/views/coupons-view.tsx
+100644 src/components/admin/views/customers-view.tsx
+100644 src/components/admin/views/dashboard-view.tsx
+100644 src/components/admin/views/financial-view.tsx
+100644 src/components/admin/views/index.ts
+100644 src/components/admin/views/inventory-view.tsx
+100644 src/components/admin/views/logistics-view.tsx
+100644 src/components/admin/views/notifications-view.tsx
+100644 src/components/admin/views/orders-view.tsx
+100644 src/components/admin/views/products-view.tsx
+100644 src/components/admin/views/reviews-view.tsx
+100644 src/components/admin/views/settings-view.tsx
+100644 src/components/admin/views/shipping-view.tsx
+100644 src/components/admin/views/subcategories-view.tsx
+100644 src/components/admin/views/wallet-loyalty-view.tsx
+100644 src/components/apk-download-page.tsx
+100644 src/components/mobile/components/advanced-search.tsx
+100644 src/components/mobile/components/back-button.tsx
+100644 src/components/mobile/components/chat-widget.tsx
+100644 src/components/mobile/components/nav-3d-icons.tsx
+100644 src/components/mobile/components/nav-cart-icon.tsx
+100644 src/components/mobile/components/offers-countdown.tsx
+100644 src/components/mobile/components/offline-banner.tsx
+100644 src/components/mobile/components/product-card.tsx
+100644 src/components/mobile/components/skeleton-loader.tsx
+100644 src/components/mobile/lib/__tests__/helpers.test.ts
+100644 src/components/mobile/lib/__tests__/mobile-store.test.ts
+100644 src/components/mobile/lib/constants.ts
+100644 src/components/mobile/lib/delivery-zones.ts
+100644 src/components/mobile/lib/design-tokens.ts
+100644 src/components/mobile/lib/helpers.ts
+100644 src/components/mobile/lib/libya-delivery-data.ts
+100644 src/components/mobile/lib/mobile-store.ts
+100644 src/components/mobile/lib/types.ts
+100644 src/components/mobile/mobile-app.tsx
+100644 src/components/mobile/product-detail-overlay.tsx
+100644 src/components/mobile/screens/address-management.tsx
+100644 src/components/mobile/screens/cart-tab.tsx
+100644 src/components/mobile/screens/categories-tab.tsx
+100644 src/components/mobile/screens/chat-screen.tsx
+100644 src/components/mobile/screens/checkout-flow.tsx
+100644 src/components/mobile/screens/contact-screen.tsx
+100644 src/components/mobile/screens/delivery-zones-screen.tsx
+100644 src/components/mobile/screens/favorites-screen.tsx
+100644 src/components/mobile/screens/home-tab.tsx
+100644 src/components/mobile/screens/notifications-screen.tsx
+100644 src/components/mobile/screens/order-tracking.tsx
+100644 src/components/mobile/screens/privacy-policy-screen.tsx
+100644 src/components/mobile/screens/product-detail-screen.tsx
+100644 src/components/mobile/screens/profile-overlays.tsx
+100644 src/components/mobile/screens/profile-tab.tsx
+100644 src/components/mobile/screens/return-policy-screen.tsx
+100644 src/components/mobile/screens/search-screen.tsx
+100644 src/components/mobile/screens/settings-overlays.tsx
+100644 src/components/mobile/screens/settings-screen.tsx
+100644 src/components/mobile/screens/terms-screen.tsx
+100644 src/components/mobile/screens/webview-screen.tsx
+100644 src/components/project-download-page.tsx
+100644 src/components/store/auth-login-page.tsx
+100644 src/components/store/auth-register-page.tsx
+100644 src/components/store/back-to-top.tsx
+100644 src/components/store/cart-page.tsx
+100644 src/components/store/cart-sheet.tsx
+100644 src/components/store/category-page.tsx
+100644 src/components/store/chat-widget.tsx
+100644 src/components/store/checkout-dialog.tsx
+100644 src/components/store/checkout-page.tsx
+100644 src/components/store/contact-page.tsx
+100644 src/components/store/contact-section.tsx
+100644 src/components/store/delivery-zones-page.tsx
+100644 src/components/store/downloads-page.tsx
+100644 src/components/store/expandable-search.tsx
+100644 src/components/store/favorites-page.tsx
+100644 src/components/store/featured-section.tsx
+100644 src/components/store/footer.tsx
+100644 src/components/store/header.tsx
+100644 src/components/store/hero.tsx
+100644 src/components/store/lib/shared.tsx
+100644 src/components/store/mobile-download-page.tsx
+100644 src/components/store/notification-bell.tsx
+100644 src/components/store/offers-section.tsx
+100644 src/components/store/order-tracking-dialog.tsx
+100644 src/components/store/order-tracking-page.tsx
+100644 src/components/store/points-rewards-page.tsx
+100644 src/components/store/policy-pages.tsx
+100644 src/components/store/product-card.tsx
+100644 src/components/store/product-catalog.tsx
+100644 src/components/store/product-detail-dialog.tsx
+100644 src/components/store/product-detail-page.tsx
+100644 src/components/store/product-reviews-section.tsx
+100644 src/components/store/search-dialog.tsx
+100644 src/components/store/settings-page.tsx
+100644 src/components/store/sitemap-page.tsx
+100644 src/components/store/store-view.tsx
+100644 src/components/store/testimonials.tsx
+100644 src/components/store/theme-toggle.tsx
+100644 src/components/store/trust-features.tsx
+100644 src/components/store/user-profile-page.tsx
+100644 src/components/store/write-review-dialog.tsx
+100644 src/components/supabase-setup-page.tsx
+100644 src/components/theme-provider.tsx
+100644 src/components/theme-sync.test.tsx
+100644 src/components/theme-sync.tsx
+100644 src/components/ui/accordion.tsx
+100644 src/components/ui/alert-dialog.tsx
+100644 src/components/ui/alert.tsx
+100644 src/components/ui/aspect-ratio.tsx
+100644 src/components/ui/avatar.tsx
+100644 src/components/ui/badge.tsx
+100644 src/components/ui/breadcrumb.tsx
+100644 src/components/ui/button.tsx
+100644 src/components/ui/calendar.tsx
+100644 src/components/ui/card.tsx
+100644 src/components/ui/carousel.tsx
+100644 src/components/ui/chart.tsx
+100644 src/components/ui/checkbox.tsx
+100644 src/components/ui/collapsible.tsx
+100644 src/components/ui/command.tsx
+100644 src/components/ui/context-menu.tsx
+100644 src/components/ui/dialog.tsx
+100644 src/components/ui/drawer.tsx
+100644 src/components/ui/dropdown-menu.tsx
+100644 src/components/ui/form.tsx
+100644 src/components/ui/hover-card.tsx
+100644 src/components/ui/input-otp.tsx
+100644 src/components/ui/input.tsx
+100644 src/components/ui/label.tsx
+100644 src/components/ui/menubar.tsx
+100644 src/components/ui/navigation-menu.tsx
+100644 src/components/ui/pagination.tsx
+100644 src/components/ui/popover.tsx
+100644 src/components/ui/progress.tsx
+100644 src/components/ui/radio-group.tsx
+100644 src/components/ui/resizable.tsx
+100644 src/components/ui/scroll-area.tsx
+100644 src/components/ui/select.tsx
+100644 src/components/ui/separator.tsx
+100644 src/components/ui/sheet.tsx
+100644 src/components/ui/sidebar.tsx
+100644 src/components/ui/skeleton.tsx
+100644 src/components/ui/slider.tsx
+100644 src/components/ui/sonner.tsx
+100644 src/components/ui/switch.tsx
+100644 src/components/ui/table.tsx
+100644 src/components/ui/tabs.tsx
+100644 src/components/ui/textarea.tsx
+100644 src/components/ui/toast.tsx
+100644 src/components/ui/toaster.tsx
+100644 src/components/ui/toggle-group.tsx
+100644 src/components/ui/toggle.tsx
+100644 src/components/ui/tooltip.tsx
+100644 src/hooks/use-mobile.ts
+100644 src/hooks/use-realtime-sync.ts
+100644 src/hooks/use-toast.ts
+100644 src/lib/__tests__/auth.service.test.ts
+100644 src/lib/__tests__/db.integration.test.ts
+100644 src/lib/__tests__/phone-utils.test.ts
+100644 src/lib/__tests__/profile-sync.test.ts
+100644 src/lib/__tests__/serialize.test.ts
+100644 src/lib/__tests__/shipping-company-utils.test.ts
+100644 src/lib/__tests__/theme-sync.integration.test.ts
+100644 src/lib/__tests__/utils.test.ts
+100644 src/lib/api-bridge.ts
+100644 src/lib/auth-utils.ts
+100644 src/lib/auth.service.ts
+100644 src/lib/db.ts
+100644 src/lib/delivery-data.ts
+100644 src/lib/email-templates.ts
+100644 src/lib/email.ts
+100644 src/lib/favorites.service.ts
+100644 src/lib/i18n/translations.ts
+100644 src/lib/image-compress.ts
+100644 src/lib/jwt-session.ts
+100644 src/lib/jwt.ts
+100644 src/lib/payment.ts
+100644 src/lib/phone-utils.ts
+100644 src/lib/print-service.ts
+100644 src/lib/print-templates.ts
+100644 src/lib/profile-sync.ts
+100644 src/lib/push-notifications.ts
+100644 src/lib/rate-limit.ts
+100644 src/lib/serialize.ts
+100644 src/lib/shipping-company-utils.ts
+100644 src/lib/shipping-integration.ts
+100644 src/lib/supabase/client.ts
+100644 src/lib/supabase/index.ts
+100644 src/lib/supabase/middleware.ts
+100644 src/lib/supabase/server.ts
+100644 src/lib/supabase/storage.ts
+100644 src/lib/sync-bridge.ts
+100644 src/lib/theme-sync.ts
+100644 src/lib/utils.ts
+100644 src/proxy.ts
+100644 src/stores/__tests__/cart-store.test.ts
+100644 src/stores/__tests__/favorites-store.test.ts
+100644 src/stores/__tests__/language-store.test.ts
+100644 src/stores/admin-auth-store.ts
+100644 src/stores/admin-nav-store.ts
+100644 src/stores/cart-store.ts
+100644 src/stores/coupon-store.ts
+100644 src/stores/favorites-store.ts
+100644 src/stores/language-store.ts
+100644 src/stores/order-store.ts
+100644 src/stores/ui-store.ts
+100644 tailwind.config.ts
+100644 tsconfig.json
+100644 vitest.config.mts
+100644 vitest.setup.ts

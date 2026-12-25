@@ -1,12 +1,12 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useLanguageStore } from '@/stores/language-store';
 import {
   Download, FileArchive, Code2, Database, Smartphone, Monitor,
   Server, Shield, CheckCircle2, Copy, Check, ChevronDown, ChevronUp,
   Clock, HardDrive, Cpu, Globe, GitBranch, Package, Layers,
-  ArrowDownToLine, ExternalLink, Terminal, Zap
+  ArrowDownToLine, ExternalLink, Terminal, Zap, KeyRound
 } from 'lucide-react';
 
 type DownloadType = 'full' | 'source';
@@ -109,52 +109,114 @@ const TYPE_CONFIG: Record<DownloadType, {
   },
 };
 
+// ─── Prisma 7 Push Kit (owner/maintenance channel — not for store customers) ───
+// Verified 2026-12-22: sha256 matches public/downloads/SHA256SUMS,
+// `git bundle verify` OK against base 4d0536a, pure fast-forward 0 behind / 7 ahead.
+const PUSH_KIT = {
+  bundlePath: '/downloads/fix-p0-prisma7-7commits-2026-12-22.bundle',
+  bundleName: 'fix-p0-prisma7-7commits-2026-12-22.bundle',
+  sha256: '7871bdea584117c738846e73ea053473b54285558b9b09d8aae82e1783906f2e',
+  sizeBytes: 91973,
+  base: '4d0536a477ac197c70350e7260443f0840763ad5',
+  head: '22417e5a0b7e23eb66d49c0ad51ab88157430b18',
+  commits: [
+    { sha: '7e99f8b2613a1197fa491a2c7b4dcfc4475a2dcc', subject: 'docs: record phase-1 baseline verification report (2026-12-22)' },
+    { sha: '5e15b854d8f8d3752fe79c5ecb0c43e91217e90b', subject: 'fix(deps): upgrade Prisma family to 7.10.1 with runtime driver adapters' },
+    { sha: '8b31baee9a207813e8b04f6edfabe62e75db9b3d', subject: 'feat(prisma): add Prisma 7 config files; move URLs out of schemas' },
+    { sha: '723e6504cc7db710b675958e5a3e2afd6d0d07b3', subject: 'feat(db): rebuild client construction on Prisma 7 driver adapters' },
+    { sha: 'e31be29b4530b1f23d0f7e95854b0870de369435', subject: 'test: adapt integration test to Prisma 7 CLI; recover the PG-isolated suite' },
+    { sha: '7f61cec48ba94923eebdf19e26fa7e89bc82542d', subject: 'ci: drop removed --skip-generate flag from the isolated-db push step' },
+    { sha: '22417e5a0b7e23eb66d49c0ad51ab88157430b18', subject: 'docs: record phase-3 Prisma 7 migration execution report and readiness addendum' },
+  ],
+};
+
 export function ProjectDownloadPage({ onBack }: { onBack?: () => void }) {
   const { language } = useLanguageStore();
   const isAr = language === 'ar';
   const direction = isAr ? 'rtl' : 'ltr';
 
   const [selectedType, setSelectedType] = useState<DownloadType>('full');
-  const [fileInfos, setFileInfos] = useState<Record<DownloadType, FileInfo | null>>({ full: null, source: null });
+  // Static metadata — /api/download-project is intentionally NOT called on mount:
+  // compiling that route (auth-utils → db → the generated Prisma client) stacks on
+  // top of the heavy store-page compile and can OOM this memory-constrained
+  // workbench's dev server. The push kit below uses static /downloads files anyway.
+  const [fileInfos] = useState<Record<DownloadType, FileInfo | null>>({
+    full: {
+      fileName: 'nabdh-almadina-full.tar.gz',
+      size: 650000000,
+      sizeFormatted: '~620 MB',
+      lastModified: '2026-12-22T00:00:00.000Z',
+      supportsResume: true,
+      descAr: TYPE_CONFIG.full.titleAr,
+      descEn: TYPE_CONFIG.full.titleEn,
+    },
+    source: {
+      fileName: 'nabdh-almadina-source.tar.gz',
+      size: 25000000,
+      sizeFormatted: '~24 MB',
+      lastModified: '2026-12-22T00:00:00.000Z',
+      supportsResume: true,
+      descAr: TYPE_CONFIG.source.titleAr,
+      descEn: TYPE_CONFIG.source.titleEn,
+    },
+  });
   const [downloadComplete, setDownloadComplete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [loadingInfo, setLoadingInfo] = useState(true);
+  const [showKit, setShowKit] = useState(false);
+  const [kitCopied, setKitCopied] = useState(false);
+
+  // ── Owner push-token form state (agent-push alternative channel) ──
+  const [showTokenForm, setShowTokenForm] = useState(false);
+  const [tokenValue, setTokenValue] = useState('');
+  const [tokenStatus, setTokenStatus] = useState<'idle' | 'checking' | 'saving' | 'saved' | 'error'>('idle');
+  const [tokenPrefix, setTokenPrefix] = useState('');
+  const [tokenStored, setTokenStored] = useState<boolean | null>(null);
+  const [tokenError, setTokenError] = useState('');
+  const loadingInfo = false;
 
   const config = TYPE_CONFIG[selectedType];
   const fileInfo = fileInfos[selectedType];
 
-  // Fetch file info for both types
-  useEffect(() => {
-    const fetchInfos = async () => {
-      const infos: Record<DownloadType, FileInfo | null> = { full: null, source: null };
-      for (const type of ['full', 'source'] as DownloadType[]) {
-        try {
-          const res = await fetch(`/api/download-project?info=true&type=${type}`);
-          if (res.ok) {
-            infos[type] = await res.json();
-          }
-        } catch {
-          // Fallback
-          const cfg = TYPE_CONFIG[type];
-          infos[type] = {
-            fileName: `nabdh-almadina-${type}.tar.gz`,
-            size: type === 'full' ? 650000000 : 25000000,
-            sizeFormatted: type === 'full' ? '~620 MB' : '~24 MB',
-            lastModified: new Date().toISOString(),
-            supportsResume: true,
-            descAr: cfg.titleAr,
-            descEn: cfg.titleEn,
-          };
-        }
-      }
-      setFileInfos(infos);
-      setLoadingInfo(false);
-    };
-    fetchInfos();
+  const downloadUrl = `/api/download-project?type=${selectedType}`;
+
+  // ── Owner push-token handlers (token never enters the chat) ──
+  const checkTokenStored = useCallback(async () => {
+    setTokenStatus('checking');
+    try {
+      const res = await fetch('/api/owner-push-token');
+      const data = (await res.json()) as { present?: boolean };
+      setTokenStored(!!data.present);
+    } catch {
+      setTokenStored(false);
+    }
+    setTokenStatus('idle');
   }, []);
 
-  const downloadUrl = `/api/download-project?type=${selectedType}`;
+  const handleTokenSubmit = useCallback(async () => {
+    setTokenError('');
+    setTokenStatus('saving');
+    try {
+      const res = await fetch('/api/owner-push-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: tokenValue }),
+      });
+      const data = (await res.json()) as { ok?: boolean; prefix?: string; error?: string };
+      if (res.ok && data.ok) {
+        setTokenPrefix(data.prefix || '');
+        setTokenStatus('saved');
+        setTokenValue('');
+        setTokenStored(true);
+      } else {
+        setTokenError(data.error || 'request-failed');
+        setTokenStatus('error');
+      }
+    } catch {
+      setTokenError('network-error');
+      setTokenStatus('error');
+    }
+  }, [tokenValue]);
 
 
 
@@ -206,6 +268,23 @@ export function ProjectDownloadPage({ onBack }: { onBack?: () => void }) {
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const handleKitShaCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(PUSH_KIT.sha256);
+    } catch {
+      const textArea = document.createElement('textarea');
+      textArea.value = PUSH_KIT.sha256;
+      textArea.style.position = 'fixed';
+      textArea.style.opacity = '0';
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textArea);
+    }
+    setKitCopied(true);
+    setTimeout(() => setKitCopied(false), 2500);
   };
 
   // Tech stack items
@@ -604,6 +683,249 @@ export function ProjectDownloadPage({ onBack }: { onBack?: () => void }) {
                 </code>
               </div>
             </div>
+          </div>
+
+          {/* ── Prisma 7 Push Kit — owner/maintenance channel ── */}
+          <div className="rounded-3xl p-6 border mb-6 relative overflow-hidden" style={{
+            background: 'linear-gradient(180deg, rgba(245,158,11,0.09) 0%, rgba(0,75,99,0.05) 100%)',
+            borderColor: 'rgba(245,158,11,0.3)',
+          }}>
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3/4 h-1 rounded-full" style={{
+              background: 'linear-gradient(90deg, transparent, #F59E0B, transparent)',
+              boxShadow: '0 0 20px rgba(245,158,11,0.4)',
+            }} />
+
+            <div className="flex items-center gap-4 mb-5 mt-1">
+              <div className="w-16 h-16 rounded-2xl flex items-center justify-center shrink-0" style={{
+                background: 'linear-gradient(135deg, rgba(245,158,11,0.25), rgba(217,119,6,0.2))',
+                border: '1px solid rgba(245,158,11,0.35)',
+              }}>
+                <GitBranch className="w-8 h-8" style={{ color: '#F59E0B' }} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-white font-bold text-xl">
+                  {isAr ? 'حزمة دفع ترحيل Prisma 7' : 'Prisma 7 Migration Push Kit'}
+                </h3>
+                <p className="text-gray-400 text-sm" dir={direction}>
+                  {isAr
+                    ? 'فرع fix/p0-critical-repairs — 7 commits جاهزة للدفع من جهاز المالك'
+                    : 'fix/p0-critical-repairs — 7 commits ready to push from the owner machine'}
+                </p>
+              </div>
+            </div>
+
+            {/* Facts grid */}
+            <div className="grid grid-cols-4 gap-3 mb-5">
+              <div className="text-center p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                <div className="text-gray-500 text-[10px] mb-1">{isAr ? 'الأساس' : 'Base'}</div>
+                <code dir="ltr" className="text-white font-semibold text-xs font-mono">4d0536a</code>
+              </div>
+              <div className="text-center p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                <div className="text-gray-500 text-[10px] mb-1">{isAr ? 'الرأس الجديد' : 'New head'}</div>
+                <code dir="ltr" className="text-white font-semibold text-xs font-mono">22417e5</code>
+              </div>
+              <div className="text-center p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                <div className="text-gray-500 text-[10px] mb-1">{isAr ? 'عدد الـ commits' : 'Commits'}</div>
+                <div dir="ltr" className="text-white font-semibold text-sm">7</div>
+              </div>
+              <div className="text-center p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                <div className="text-gray-500 text-[10px] mb-1">{isAr ? 'الحجم' : 'Size'}</div>
+                <div dir="ltr" className="text-white font-semibold text-sm">89.8 KB</div>
+              </div>
+            </div>
+
+            {/* SHA-256 row */}
+            <div className="flex items-center gap-2 p-3 rounded-xl mb-5" style={{
+              background: 'rgba(0,75,99,0.3)',
+              border: '1px solid rgba(245,158,11,0.2)',
+            }}>
+              <Shield className="w-4 h-4 shrink-0" style={{ color: '#F59E0B' }} />
+              <span className="text-gray-500 text-[10px] shrink-0" dir={direction}>SHA-256</span>
+              <code dir="ltr" className="flex-1 text-amber-300 text-[11px] font-mono truncate">{PUSH_KIT.sha256}</code>
+              <button
+                onClick={handleKitShaCopy}
+                className="shrink-0 text-gray-400 hover:text-white transition-colors flex items-center gap-1 text-xs"
+              >
+                {kitCopied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {kitCopied ? (isAr ? 'تم!' : 'Copied!') : (isAr ? 'نسخ' : 'Copy')}
+              </button>
+            </div>
+
+            {/* Download button */}
+            <a
+              href={PUSH_KIT.bundlePath}
+              download={PUSH_KIT.bundleName}
+              className="w-full py-4 rounded-2xl text-white font-bold text-base transition-all duration-300 flex items-center justify-center gap-3 active:scale-[0.98] no-underline"
+              style={{
+                background: 'linear-gradient(135deg, #B45309, #D97706)',
+                boxShadow: '0 8px 32px rgba(217,119,6,0.3)',
+              }}
+            >
+              <Download className="w-5 h-5" />
+              <span>{isAr ? 'تنزيل حزمة Git Bundle' : 'Download Git Bundle'}</span>
+            </a>
+
+            {/* Links row */}
+            <div className="mt-4 flex items-center justify-center gap-4 text-xs">
+              <a
+                href="/downloads/PUSH-INSTRUCTIONS.md"
+                target="_blank"
+                rel="noreferrer"
+                className="text-gray-400 hover:text-white transition-colors no-underline flex items-center gap-1"
+              >
+                <ExternalLink className="w-3 h-3" />
+                {isAr ? 'تعليمات الدفع الكاملة' : 'Full push instructions'}
+              </a>
+              <span className="text-gray-700">|</span>
+              <a
+                href="/downloads/SHA256SUMS"
+                target="_blank"
+                rel="noreferrer"
+                className="text-gray-400 hover:text-white transition-colors no-underline flex items-center gap-1"
+              >
+                <Shield className="w-3 h-3" />
+                SHA256SUMS
+              </a>
+            </div>
+
+            {/* Collapsible: direct agent push — secure token ingestion OUTSIDE the chat */}
+            <button
+              onClick={() => {
+                const next = !showTokenForm;
+                setShowTokenForm(next);
+                if (next) void checkTokenStored();
+              }}
+              className="w-full mt-5 flex items-center justify-between text-gray-300 hover:text-white font-semibold text-xs pt-4 border-t border-white/10 transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4" style={{ color: '#F59E0B' }} />
+                {isAr
+                  ? 'بديل: ينفّذ الوكيل الدفع من صندوق العمل (توكن خارج المحادثة)'
+                  : 'Alternative: the agent pushes from the workbench (token stays outside the chat)'}
+              </span>
+              {showTokenForm ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+
+            {showTokenForm && (
+              <div className="mt-4 rounded-xl p-4 space-y-3" style={{ background: 'rgba(10,22,40,0.45)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                <p className="text-gray-400 text-[11px] leading-relaxed" dir={direction}>
+                  {isAr
+                    ? 'أنشئ توكن GitHub من نوع Fine-grained محصورًا بمستودع nabdh-almadina فقط، بصلاحية «Contents: Read and write» حصرًا، وبانتهاء قصير (مثل 7 أيام)، ثم ألصقه هنا. لا تلصق أي توكن في المحادثة أبدًا — هذا النموذج هو القناة الوحيدة المقبولة.'
+                    : 'Create a GitHub Fine-grained token scoped to the nabdh-almadina repository only, with just "Contents: Read and write" permission and a short expiry (e.g. 7 days), then paste it here. Never paste any token into the conversation — this form is the only accepted channel.'}
+                </p>
+
+                {tokenStored && tokenStatus !== 'saved' && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg text-[11px]" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)' }} dir={direction}>
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: '#34D399' }} />
+                    <span className="text-emerald-300">
+                      {isAr ? 'يوجد توكن مخزّن بالفعل بانتظار تنفيذ الدفع من الوكيل.' : 'A token is already stored and awaiting the agent push.'}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex gap-2" dir={direction}>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    dir="ltr"
+                    value={tokenValue}
+                    onChange={(e) => setTokenValue(e.target.value)}
+                    placeholder="ghp_... / github_pat_..."
+                    className="flex-1 px-3 py-2.5 rounded-lg text-xs font-mono text-white outline-none min-w-0"
+                    style={{ background: 'rgba(10,22,40,0.7)', border: '1px solid rgba(255,255,255,0.1)' }}
+                    aria-label={isAr ? 'توكن GitHub للدفع' : 'GitHub token for the push'}
+                  />
+                  <button
+                    onClick={handleTokenSubmit}
+                    disabled={tokenStatus === 'saving' || tokenStatus === 'checking' || tokenValue.trim().length < 20}
+                    className="px-4 py-2.5 rounded-lg text-white font-bold text-xs transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                    style={{ background: 'linear-gradient(135deg, #B45309, #D97706)' }}
+                  >
+                    {tokenStatus === 'saving'
+                      ? (isAr ? 'جارٍ الحفظ…' : 'Saving…')
+                      : (isAr ? 'حفظ للدفع' : 'Save for push')}
+                  </button>
+                </div>
+
+                {tokenStatus === 'saved' && (
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg text-[11px] leading-relaxed" style={{ background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.25)' }} dir={direction}>
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: '#34D399' }} />
+                    <span className="text-emerald-300">
+                      {isAr
+                        ? `تم تخزين التوكن (يبدأ بـ ${tokenPrefix}…). أخبر الوكيل في المحادثة بكلمة واحدة مثل «نفّذ الدفع» — سيقرأ التوكن من الملف وقت التنفيذ فقط، يدفع دون force، ثم يحذف الملف فورًا. بعدها يمكنك إبطال التوكن من GitHub.`
+                        : `Token stored (starts with ${tokenPrefix}…). Tell the agent in the chat a single word like “execute the push” — it reads the token from the file only at execution time, pushes without force, then deletes the file immediately. You can then revoke the token on GitHub.`}
+                    </span>
+                  </div>
+                )}
+
+                {tokenStatus === 'error' && (
+                  <div className="px-3 py-2 rounded-lg text-[11px] font-mono" style={{ background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.25)' }} dir="ltr">
+                    <span className="text-red-400">{tokenError}</span>
+                  </div>
+                )}
+
+                <ul className="text-gray-500 text-[10px] leading-relaxed space-y-1 list-disc ps-4" dir={direction}>
+                  <li>{isAr ? 'يُكتب في ملف خارج المستودع بصلاحية 0600 — لا يُلتزم أبدًا في Git.' : 'Written to a file outside the repository with 0600 permissions — never committed to Git.'}</li>
+                  <li>{isAr ? 'لا يُطبع ولا يُسجّل في أي سجل؛ الرد يعرض أول 8 أحرف فقط.' : 'Never printed or logged anywhere; the response shows only the first 8 characters.'}</li>
+                  <li>{isAr ? 'يُستخدم مرة واحدة للدفع فقط ثم يحذفه الوكيل فورًا.' : 'Used once for the push only, then immediately deleted by the agent.'}</li>
+                </ul>
+              </div>
+            )}
+
+            {/* Collapsible: commits + push commands */}
+            <button
+              onClick={() => setShowKit(!showKit)}
+              className="w-full mt-5 flex items-center justify-between text-white font-bold text-sm pt-4 border-t border-white/10"
+            >
+              <span className="flex items-center gap-2">
+                <Terminal className="w-4 h-4" style={{ color: '#F59E0B' }} />
+                {isAr ? 'قائمة الـ commits السبعة وأوامر الدفع' : 'The 7 commits and push commands'}
+              </span>
+              {showKit ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+
+            {showKit && (
+              <div className="mt-4 space-y-4">
+                <div className="space-y-2" dir="ltr">
+                  {PUSH_KIT.commits.map((c) => (
+                    <div key={c.sha} className="flex items-center gap-3 p-2 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: '#F59E0B' }} />
+                      <code className="text-emerald-300 text-[11px] font-mono shrink-0">{c.sha.slice(0, 8)}</code>
+                      <span className="text-gray-300 text-xs truncate">{c.subject}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl p-4" style={{ background: 'rgba(0,75,99,0.25)', border: '1px solid rgba(245,158,11,0.2)' }}>
+                  <p className="text-gray-300 text-xs font-semibold mb-3" dir={direction}>
+                    {isAr ? 'من جهاز المالك بعد تنزيل الحزمة والتحقق من بصمتها:' : 'From the owner machine after downloading the bundle and verifying its fingerprint:'}
+                  </p>
+                  <div dir="ltr" className="space-y-2 text-left">
+                    {[
+                      'sha256sum fix-p0-prisma7-7commits-2026-12-22.bundle',
+                      'git checkout fix/p0-critical-repairs',
+                      'git rev-parse HEAD   # must equal 4d0536a477ac197c70350e7260443f0840763ad5',
+                      'git fetch ./fix-p0-prisma7-7commits-2026-12-22.bundle fix/p0-critical-repairs',
+                      'git merge --ff-only FETCH_HEAD',
+                      'git rev-parse HEAD   # must equal 22417e5a0b7e23eb66d49c0ad51ab88157430b18',
+                      'git push origin fix/p0-critical-repairs',
+                    ].map((cmd, i) => (
+                      <code key={i} className="block px-3 py-2 rounded-lg text-xs text-amber-200 font-mono" style={{
+                        background: 'rgba(10,22,40,0.6)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                      }}>
+                        {cmd}
+                      </code>
+                    ))}
+                  </div>
+                  <p className="text-gray-500 text-[11px] leading-relaxed mt-3" dir={direction}>
+                    {isAr
+                      ? 'دفع fast-forward خالص (0 خلف / 7 أمام) — لا force push، لا دمج، لا مساس بـ main، ولا حاجة لأي توكن داخل هذه المحادثة.'
+                      : 'Pure fast-forward push (0 behind / 7 ahead) — no force push, no merge, main untouched, and no token is ever needed inside this conversation.'}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Last modified */}

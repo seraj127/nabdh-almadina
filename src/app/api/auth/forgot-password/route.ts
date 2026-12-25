@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import bcrypt from 'bcryptjs'
+import { normalizePhone, getPhoneVariants } from '@/lib/phone-utils'
+import { normalizeLibyanMobile } from '@/lib/sms/resala'
+import { requestOtp, verifyOtp, matchesVerifiedRecord } from '@/lib/otp'
 
 export const dynamic = "force-dynamic";
 
 // ─── In-memory rate limiter: max 3 sends per phone per minute ──────────
+// (طبقة أولى فوق حدود قاعدة البيانات في خدمة OTP: تهدئة 60 ث + سقف ساعة)
 const sendAttempts = new Map<string, { count: number; resetAt: number }>()
 
 function isRateLimited(key: string): boolean {
@@ -19,14 +23,11 @@ function isRateLimited(key: string): boolean {
   return false
 }
 
-// ─── Verify/reset attempt limiter: max 5 code guesses per phone per 10 min ──
-// Prevents brute-forcing the 6-digit OTP through the verify/reset actions
-// (the send limiter above only throttles outgoing codes, not guesses).
+// ─── Verify/reset attempt limiter (defense in depth فوق سقف محاولات OTP) ──
 const verifyAttempts = new Map<string, { count: number; resetAt: number }>()
 const MAX_VERIFY_ATTEMPTS = 5
 const VERIFY_WINDOW_MS = 10 * 60 * 1000
 
-/** Returns true if the attempt is allowed; false once the phone is locked out. */
 function consumeVerifyAttempt(phone: string): boolean {
   const now = Date.now()
   const attempt = verifyAttempts.get(phone)
@@ -43,18 +44,26 @@ function clearVerifyAttempts(phone: string) {
   verifyAttempts.delete(phone)
 }
 
-// ─── Generate a 6-digit OTP code ────────────────────────────────────────
-function generateOTP(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString()
+/** يبحث عن الحساب بكل صيغ الرقم الليبي المعروفة (+218…/09…/9…). */
+async function findUserByPhone(rawPhone: string) {
+  const variants = getPhoneVariants(normalizePhone(rawPhone.trim()));
+  for (const variant of variants) {
+    const user = await db.user.findUnique({ where: { phone: variant } });
+    if (user) return user;
+  }
+  return null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════
 // POST /api/auth/forgot-password
 //
 // Actions:
-//   1. { action: 'send', phone }           → Generate & store OTP, return code (demo)
-//   2. { action: 'verify', phone, code }   → Verify OTP, mark as verified
-//   3. { action: 'reset', phone, code, newPassword } → Verify + reset password
+//   1. { action: 'send', phone }           → طلب رمز عبر خدمة OTP الموحدة
+//   2. { action: 'verify', phone, code }   → تحقق من الرمز (idempotent خلال 10 د)
+//   3. { action: 'reset', phone, code, newPassword } → تحقق + إعادة تعيين
+//
+// أُغلق العقد القديم الذي كان يخزّن الرمز نصاً صريحاً ويعيده في الاستجابة —
+// التخزين الآن HMAC-SHA256 والإرسال عبر مزوّد SMS فعلي (أو المحاكاة).
 // ═══════════════════════════════════════════════════════════════════════
 
 export async function POST(request: NextRequest) {
@@ -71,14 +80,8 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      const normalizedPhone = phone.trim()
-
-      // ─── Check if a registered user exists with this phone ───────
-      // Only send OTP to phone numbers that belong to existing accounts
-      const existingUser = await db.user.findUnique({
-        where: { phone: normalizedPhone },
-      })
-
+      // لا تُرسل رموز إلا لهواتف تنتمي لحسابات موجودة (نفس قاعدة العقد القديم)
+      const existingUser = await findUserByPhone(phone)
       if (!existingUser) {
         return NextResponse.json(
           { success: false, error: 'لا يوجد حساب مرتبط بهذا الرقم. يرجى التأكد من الرقم أو إنشاء حساب جديد.' },
@@ -86,44 +89,55 @@ export async function POST(request: NextRequest) {
         )
       }
 
-      // Rate limiting
-      if (isRateLimited(normalizedPhone)) {
+      if (isRateLimited(phone.trim())) {
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please try again later.' },
           { status: 429 }
         )
       }
 
-      // Delete any existing unverified OTPs for this phone
-      await db.oTPVerification.deleteMany({
-        where: { phone: normalizedPhone, verified: false },
+      const result = await requestOtp({
+        phone,
+        purpose: 'password_reset',
+        userId: existingUser.id,
       })
 
-      // Generate new OTP
-      const otpCode = generateOTP()
-      const expiresAt = new Date(Date.now() + 5 * 60 * 1000) // 5 minutes
+      if (!result.ok) {
+        const status =
+          result.code === 'OTP_INVALID_PHONE' ? 400 :
+          result.code === 'OTP_COOLDOWN' || result.code === 'OTP_RATE_LIMITED' ? 429 :
+          result.code === 'SMS_NOT_CONFIGURED' ? 503 : 502
 
-      await db.oTPVerification.create({
-        data: {
-          phone: normalizedPhone,
-          code: otpCode,
-          verified: false,
-          expiresAt,
-        },
-      })
+        const errors: Record<string, string> = {
+          OTP_INVALID_PHONE: 'رقم الهاتف غير صالح — يجب أن يكون رقماً ليبياً (091/092/093/094)',
+          OTP_COOLDOWN: `طلبت رمزاً منذ قليل — انتظر ${result.retryAfterSec ?? 60} ثانية`,
+          OTP_RATE_LIMITED: 'تجاوزت الحد المسموح من الطلبات — حاول بعد ساعة',
+          SMS_NOT_CONFIGURED: 'خدمة الرسائل غير مهيأة على الخادم (SMS_MODE)',
+          SMS_PROVIDER_REJECTED: 'رفض مزوّد الرسائل الطلب',
+          SMS_PROVIDER_UNREACHABLE: 'تعذر الوصول إلى مزوّد الرسائل',
+        }
 
-      // In production: send OTP via SMS gateway here
-      // For demo: return the code so the frontend can display it
-      const isDev = process.env.NODE_ENV === 'development'
+        return NextResponse.json(
+          {
+            success: false,
+            error: errors[result.code] || 'تعذر إرسال الرمز',
+            code: result.code,
+            ...(result.retryAfterSec ? { retryAfterSec: result.retryAfterSec } : {}),
+          },
+          { status }
+        )
+      }
+
       const response: Record<string, unknown> = {
         success: true,
         message: 'Verification code sent successfully',
+        expiresAt: result.expiresAt.toISOString(),
       }
-      // Only include code in development mode for testing
-      if (isDev) {
-        response.demoCode = otpCode
+      // صدى المحاكاة فقط (SMS_MODE=mock و NODE_ENV!=production) —
+      // العقد القديم كان يعيد الرمز في كل بيئة تطوير؛ الآن المحاكاة فقط.
+      if (result.devCode) {
+        response.demoCode = result.devCode
       }
-
       return NextResponse.json(response)
     }
 
@@ -139,60 +153,46 @@ export async function POST(request: NextRequest) {
       const normalizedPhone = phone.trim()
 
       if (!consumeVerifyAttempt(normalizedPhone)) {
-        // Lockout reached: invalidate all outstanding OTPs for this phone
-        await db.oTPVerification.deleteMany({ where: { phone: normalizedPhone } })
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please request a new code later.' },
           { status: 429 }
         )
       }
 
-      // First: try unverified OTP (normal flow)
-      let otpRecord = await db.oTPVerification.findFirst({
-        where: {
-          phone: normalizedPhone,
-          code,
-          verified: false,
-          expiresAt: { gt: new Date() },
+      const result = await verifyOtp({ phone: normalizedPhone, code, purpose: 'password_reset' })
+
+      if (result.ok) {
+        clearVerifyAttempts(normalizedPhone)
+        return NextResponse.json({ success: true, message: 'Code verified successfully' })
+      }
+
+      // Idempotent: إعادة تحقق بنفس الرمز خلال نافذة 10 دقائق تنجح
+      // (يعالج الإرسال المزدوج/تحديث الصفحة — نفس سلوك العقد القديم)
+      if (result.code === 'OTP_NOT_FOUND' &&
+          await matchesVerifiedRecord({ phone: normalizedPhone, code, purpose: 'password_reset' })) {
+        clearVerifyAttempts(normalizedPhone)
+        return NextResponse.json({ success: true, message: 'Code verified successfully' })
+      }
+
+      const status = result.code === 'OTP_LOCKED' ? 429 : 401
+      const errors: Record<string, string> = {
+        OTP_INVALID_PHONE: 'رقم الهاتف غير صالح',
+        OTP_NOT_FOUND: 'Invalid or expired verification code',
+        OTP_EXPIRED: 'انتهت صلاحية الرمز — اطلب رمزاً جديداً',
+        OTP_LOCKED: 'Too many attempts. Please request a new code later.',
+        OTP_INVALID: 'Invalid or expired verification code',
+      }
+      return NextResponse.json(
+        {
+          success: false,
+          error: errors[result.code] || 'Invalid or expired verification code',
+          code: result.code,
+          ...(result.remainingAttempts !== undefined
+            ? { remainingAttempts: result.remainingAttempts }
+            : {}),
         },
-        orderBy: { createdAt: 'desc' },
-      })
-
-      // If not found, also accept already-verified OTP within 10 min
-      // (handles double-submit / page refresh gracefully)
-      if (!otpRecord) {
-        otpRecord = await db.oTPVerification.findFirst({
-          where: {
-            phone: normalizedPhone,
-            code,
-            verified: true,
-            createdAt: { gt: new Date(Date.now() - 10 * 60 * 1000) },
-          },
-          orderBy: { createdAt: 'desc' },
-        })
-      }
-
-      if (!otpRecord) {
-        return NextResponse.json(
-          { success: false, error: 'Invalid or expired verification code' },
-          { status: 401 }
-        )
-      }
-
-      // Mark as verified (idempotent)
-      if (!otpRecord.verified) {
-        await db.oTPVerification.update({
-          where: { id: otpRecord.id },
-          data: { verified: true },
-        })
-      }
-
-      clearVerifyAttempts(normalizedPhone)
-
-      return NextResponse.json({
-        success: true,
-        message: 'Code verified successfully',
-      })
+        { status }
+      )
     }
 
     // ─── Action: Reset Password ────────────────────────────────────────
@@ -214,33 +214,40 @@ export async function POST(request: NextRequest) {
       const normalizedPhone = phone.trim()
 
       if (!consumeVerifyAttempt(normalizedPhone)) {
-        await db.oTPVerification.deleteMany({ where: { phone: normalizedPhone } })
         return NextResponse.json(
           { success: false, error: 'Too many attempts. Please request a new code later.' },
           { status: 429 }
         )
       }
 
-      // Check if OTP was verified
-      const otpRecord = await db.oTPVerification.findFirst({
-        where: {
-          phone: normalizedPhone,
-          code,
-          verified: true,
-          expiresAt: { gt: new Date(Date.now() - 10 * 60 * 1000) }, // 10 min window after verify
-        },
-        orderBy: { createdAt: 'desc' },
+      // المسار ذو الخطوتين: رمز تحقّق بنجاح خلال آخر 10 دقائق بنفس القيمة
+      let verified = await matchesVerifiedRecord({
+        phone: normalizedPhone,
+        code,
+        purpose: 'password_reset',
       })
 
-      if (!otpRecord) {
+      // المسار ذو الخطوة الواحدة: تحقق مباشر من رمز مفعّل
+      if (!verified) {
+        const fresh = await verifyOtp({ phone: normalizedPhone, code, purpose: 'password_reset' })
+        if (fresh.ok) {
+          verified = true
+        } else if (fresh.code === 'OTP_LOCKED' || fresh.code === 'OTP_EXPIRED') {
+          return NextResponse.json(
+            { success: false, error: 'Verification required. Please request a new code.', code: fresh.code },
+            { status: 401 }
+          )
+        }
+      }
+
+      if (!verified) {
         return NextResponse.json(
           { success: false, error: 'Verification required. Please verify your code first.' },
           { status: 401 }
         )
       }
 
-      // Find user by phone
-      const user = await db.user.findUnique({ where: { phone: normalizedPhone } })
+      const user = await findUserByPhone(normalizedPhone)
       if (!user) {
         return NextResponse.json(
           { success: false, error: 'No account found with this phone number' },
@@ -252,15 +259,14 @@ export async function POST(request: NextRequest) {
       const salt = await bcrypt.genSalt(10)
       const passwordHash = await bcrypt.hash(newPassword, salt)
 
-      // Update user password
       await db.user.update({
         where: { id: user.id },
         data: { passwordHash },
       })
 
-      // Delete used OTP
-      await db.oTPVerification.delete({
-        where: { id: otpRecord.id },
+      // إبطال أي رموز متبقية لهذا الهاتف بعد إتمام إعادة التعيين
+      await db.oTPVerification.deleteMany({
+        where: { phone: normalizeLibyanMobile(normalizedPhone) ?? normalizedPhone, purpose: 'password_reset' },
       })
 
       clearVerifyAttempts(normalizedPhone)

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { serializeDecimal } from '@/lib/serialize';
-import { requireAdmin } from '@/lib/auth-utils';
+import { requireAdmin, getSessionUser } from '@/lib/auth-utils';
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,18 @@ const VALID_ROLES = ['customer', 'admin', 'vendor', 'driver'] as const;
 const VALID_LOYALTY_TIERS = ['bronze', 'silver', 'gold', 'platinum'] as const;
 const VALID_WALLET_TYPES = ['deposit', 'withdrawal', 'adjustment'] as const;
 const VALID_LOYALTY_TYPES = ['earn', 'redeem', 'expire', 'bonus'] as const;
+
+/**
+ * T5-F12: an adjustment lost its in-transaction CAS race (balance/points
+ * changed concurrently). Surfaced as an actionable 409, never a silent
+ * overwrite of the concurrent movement.
+ */
+class AdjustmentConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AdjustmentConflictError';
+  }
+}
 
 // ─── GET: Single user with full details ───
 export async function GET(
@@ -121,7 +133,8 @@ export async function PATCH(
     }
 
     const body = await request.json();
-    const adminId = request.headers.get('x-user-id') || undefined;
+    // SEC-05: هوية المشرف من الجلسة الموثّقة فقط — لا يُثق بترويسة x-user-id.
+    const adminId = (await getSessionUser(request))?.userId;
 
     // ── Wallet Adjustment ──
     if (body.walletAdjustment) {
@@ -141,25 +154,41 @@ export async function PATCH(
         );
       }
 
-      // Calculate new balance
-      let newBalance = Number(existingUser.walletBalance);
-      if (type === 'deposit' || type === 'adjustment') {
-        newBalance += amount;
-      } else if (type === 'withdrawal') {
-        if (newBalance < amount) {
-          return NextResponse.json(
-            { error: 'Insufficient wallet balance for withdrawal' },
-            { status: 400 }
-          );
-        }
-        newBalance -= amount;
+      // T5-F12: the balance check below is the fast UX path only; the
+      // AUTHORITATIVE guard is the in-transaction CAS below. The old code
+      // SET an absolute balance computed from a read taken OUTSIDE the
+      // transaction — any concurrent wallet movement was silently
+      // overwritten (lost update). Debit/credit arithmetic now happens on
+      // the row itself.
+      if (
+        type === 'withdrawal' &&
+        Number(existingUser.walletBalance) < amount
+      ) {
+        return NextResponse.json(
+          { error: 'Insufficient wallet balance for withdrawal' },
+          { status: 400 }
+        );
       }
 
       const updatedUser = await db.$transaction(async (tx) => {
-        const user = await tx.user.update({
-          where: { id },
-          data: { walletBalance: newBalance },
-        });
+        if (type === 'withdrawal') {
+          // CAS: the withdrawal only lands if the CURRENT balance covers it.
+          const withdrawn = await tx.user.updateMany({
+            where: { id, walletBalance: { gte: amount } },
+            data: { walletBalance: { decrement: amount } },
+          });
+          if (withdrawn.count !== 1) {
+            throw new AdjustmentConflictError(
+              'Insufficient wallet balance for withdrawal (changed concurrently) — retry'
+            );
+          }
+        } else {
+          await tx.user.update({
+            where: { id },
+            data: { walletBalance: { increment: amount } },
+          });
+        }
+        const user = await tx.user.findUniqueOrThrow({ where: { id } });
 
         await tx.walletTransaction.create({
           data: {
@@ -178,7 +207,7 @@ export async function PATCH(
             action: 'WALLET_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, amount, description, newBalance }),
+            details: JSON.stringify({ type, amount, description, balanceAfter: Number(user.walletBalance) }),
           },
         });
 
@@ -211,7 +240,8 @@ export async function PATCH(
         );
       }
 
-      // Calculate new points
+      // Calculate new points (UX fast path — the authoritative guard is the
+      // in-transaction CAS below, mirroring the T5-F12 wallet fix)
       let newPoints = existingUser.loyaltyPoints;
       if (type === 'earn' || type === 'bonus') {
         newPoints += points;
@@ -226,10 +256,24 @@ export async function PATCH(
       }
 
       const updatedUser = await db.$transaction(async (tx) => {
-        const user = await tx.user.update({
-          where: { id },
-          data: { loyaltyPoints: newPoints },
-        });
+        if (type === 'redeem' || type === 'expire') {
+          // CAS: the deduction only lands if the CURRENT points cover it.
+          const deducted = await tx.user.updateMany({
+            where: { id, loyaltyPoints: { gte: points } },
+            data: { loyaltyPoints: { decrement: points } },
+          });
+          if (deducted.count !== 1) {
+            throw new AdjustmentConflictError(
+              'Insufficient loyalty points (changed concurrently) — retry'
+            );
+          }
+        } else {
+          await tx.user.update({
+            where: { id },
+            data: { loyaltyPoints: { increment: points } },
+          });
+        }
+        const user = await tx.user.findUniqueOrThrow({ where: { id } });
 
         await tx.loyaltyTransaction.create({
           data: {
@@ -246,7 +290,7 @@ export async function PATCH(
             action: 'LOYALTY_ADJUSTMENT',
             entity: 'User',
             entityId: id,
-            details: JSON.stringify({ type, points, description, newPoints }),
+            details: JSON.stringify({ type, points, description, pointsAfter: Number(user.loyaltyPoints) }),
           },
         });
 
@@ -338,6 +382,11 @@ export async function PATCH(
       })
     );
   } catch (error) {
+    if (error instanceof AdjustmentConflictError) {
+      // T5-F12: the balance/points changed concurrently — the CAS refused
+      // the adjustment; nothing was applied.
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error('[ADMIN_USERS_PATCH_ID]', error);
     return NextResponse.json(
       { error: 'Failed to update user' },
@@ -372,7 +421,8 @@ export async function DELETE(
       );
     }
 
-    const adminId = request.headers.get('x-user-id') || undefined;
+    // SEC-05: هوية المشرف من الجلسة الموثّقة فقط — لا يُثق بترويسة x-user-id.
+    const adminId = (await getSessionUser(request))?.userId;
 
     await db.$transaction(async (tx) => {
       await tx.user.update({

@@ -1076,21 +1076,9 @@ async function main() {
       expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), // 60 days
       isActive: true,
     },
-    {
-      code: 'FREEDELIVERY',
-      descriptionAr: 'توصيل مجاني بدون حد أدنى',
-      descriptionEn: 'Free delivery with no minimum order',
-      type: 'fixed',
-      value: 10,
-      minOrder: 0,
-      maxDiscount: null,
-      usageLimit: 2000,
-      usageCount: 0,
-      perUserLimit: 3,
-      startsAt: new Date(),
-      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days
-      isActive: true,
-    },
+    // (§3) حُذف كوبون FREEDELIVERY التاريخي — لا يوجد «توصيل مجاني»
+    // تحت أي ظرف. الكوبونات المتبقية خصومات على قيمة الطلب فقط ولا
+    // تلمس رسوم التوصيل أو صفرَها.
   ]
 
   for (const coupon of coupons) {
@@ -1102,13 +1090,19 @@ async function main() {
   // ─── Delivery Zones ─────────────────────────────────────────
   console.log('🚚 Creating delivery zones...')
 
+  // (§3 — قرار مقفل لا يُعاد فتحه) رسوم التوصيل: طرابلس 10 د.ل،
+  // تاجوراء 15 د.ل، جنزور 15 د.ل. لا يوجد أي عمود freeAbove فعّال —
+  // عمود freeAbove يُتجاهل نهائياً في كل حسابات الرسوم (C-1/§5.5)
+  // و«لا توصيل مجاني تحت أي ظرف».
   const deliveryZones = [
-    { nameAr: 'طرابلس المركز', nameEn: 'Tripoli Central', city: 'طرابلس', area: 'المركز', fee: 8, freeAbove: 80, estimatedDays: 2, isActive: true },
-    { nameAr: 'طرابلس الضواحي', nameEn: 'Tripoli Suburbs', city: 'طرابلس', area: 'الضواحي', fee: 12, freeAbove: 120, estimatedDays: 3, isActive: true },
-    { nameAr: 'بنغازي', nameEn: 'Benghazi', city: 'بنغازي', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
-    { nameAr: 'مصراتة', nameEn: 'Misrata', city: 'مصراتة', fee: 15, freeAbove: 150, estimatedDays: 4, isActive: true },
-    { nameAr: 'سبها', nameEn: 'Sabha', city: 'سبها', fee: 20, freeAbove: 200, estimatedDays: 7, isActive: true },
-    { nameAr: 'باقي المدن', nameEn: 'Other Cities', city: 'أخرى', fee: 18, freeAbove: 180, estimatedDays: 5, isActive: true },
+    { nameAr: 'طرابلس المركز', nameEn: 'Tripoli Central', city: 'طرابلس', area: 'المركز', fee: 10, freeAbove: null, estimatedDays: 2, isActive: true },
+    { nameAr: 'طرابلس الضواحي', nameEn: 'Tripoli Suburbs', city: 'طرابلس', area: 'الضواحي', fee: 10, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'تاجوراء', nameEn: 'Tajoura', city: 'تاجوراء', fee: 15, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'جنزور', nameEn: 'Janzour', city: 'جنزور', fee: 15, freeAbove: null, estimatedDays: 3, isActive: true },
+    { nameAr: 'بنغازي', nameEn: 'Benghazi', city: 'بنغازي', fee: 15, freeAbove: null, estimatedDays: 4, isActive: true },
+    { nameAr: 'مصراتة', nameEn: 'Misrata', city: 'مصراتة', fee: 15, freeAbove: null, estimatedDays: 4, isActive: true },
+    { nameAr: 'سبها', nameEn: 'Sabha', city: 'سبها', fee: 20, freeAbove: null, estimatedDays: 7, isActive: true },
+    { nameAr: 'باقي المدن', nameEn: 'Other Cities', city: 'أخرى', fee: 18, freeAbove: null, estimatedDays: 5, isActive: true },
   ]
 
   for (const zone of deliveryZones) {
@@ -1143,820 +1137,835 @@ async function main() {
 
   console.log(`✅ ${ledgerAccounts.length} ledger accounts created`)
 
-  // ─── Sample Orders ────────────────────────────────────────────
-  console.log('📦 Creating sample orders...')
+  // ─── Demo Data Gate (ALLOW_DEMO_USERS) ─────────────────────
+  // بيانات العرض التجريبية (حسابات بكلمة مرور معروفة + طلبات ومراجعات وهمية)
+  // لا تُزرع إلا بتفويض صريح — الإنتاج النظيف يبقى بلا حسابات مخترقة الافتراض.
+  let createdVendors: Array<unknown> = []
+  let reviewsCreated = 0
+  let movementsCreated = 0
+  let attributesUpdated = 0
+  let loyaltyTransactions: Array<unknown> = []
+  let walletTransactions: Array<unknown> = []
 
-  // First create a guest customer user
-  const demoHash = await bcrypt.hash('123456', 10)
-  const guestUser = await db.user.create({
-    data: {
-      phone: '+218911234567',
-      name: 'أحمد محمد',
-      role: 'customer',
-      language: 'ar',
-      isActive: true,
-      loyaltyTier: 'silver',
-      loyaltyPoints: 150,
-      walletBalance: 0,
-      passwordHash: demoHash,
-    },
-  })
+  const demoDataAllowed = process.env.ALLOW_DEMO_USERS === 'true'
+  if (demoDataAllowed) {
+    // ─── Sample Orders ────────────────────────────────────────────
+    console.log('📦 Creating sample orders...')
 
-  const fatimaHash = await bcrypt.hash('123456', 10)
-  const guestUser2 = await db.user.create({
-    data: {
-      phone: '+218917654321',
-      name: 'فاطمة علي',
-      role: 'customer',
-      language: 'ar',
-      isActive: true,
-      loyaltyTier: 'gold',
-      loyaltyPoints: 500,
-      walletBalance: 50,
-      passwordHash: fatimaHash,
-    },
-  })
+    // First create a guest customer user
+    const demoHash = await bcrypt.hash('123456', 10)
+    const guestUser = await db.user.create({
+      data: {
+        phone: '+218911234567',
+        name: 'أحمد محمد',
+        role: 'customer',
+        language: 'ar',
+        isActive: true,
+        loyaltyTier: 'silver',
+        loyaltyPoints: 150,
+        walletBalance: 0,
+        passwordHash: demoHash,
+      },
+    })
 
-  // Create unique addresses for each order (addressId is @unique on Order)
-  const orderAddresses = await Promise.all([
-    db.address.create({
+    const fatimaHash = await bcrypt.hash('123456', 10)
+    const guestUser2 = await db.user.create({
       data: {
-        userId: guestUser.id,
-        label: 'المنزل',
-        address: 'شارع الجمهورية، مبنى 15',
-        city: 'طرابلس',
-        area: 'المركز',
-        notes: 'الطابق الثاني',
-        isDefault: true,
+        phone: '+218917654321',
+        name: 'فاطمة علي',
+        role: 'customer',
+        language: 'ar',
+        isActive: true,
+        loyaltyTier: 'gold',
+        loyaltyPoints: 500,
+        walletBalance: 50,
+        passwordHash: fatimaHash,
       },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser.id,
-        label: 'العمل',
-        address: 'شارع الحرية، حي الأندلس',
-        city: 'طرابلس',
-        area: 'الضواحي',
-        isDefault: false,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser2.id,
-        label: 'المنزل',
-        address: 'شارع النصر، بالقرب من المستشفى',
-        city: 'بنغازي',
-        area: 'المركز',
-        isDefault: true,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser2.id,
-        label: 'العمل',
-        address: 'شارع 1 سبتمبر، عمارة 5',
-        city: 'بنغازي',
-        isDefault: false,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser.id,
-        label: 'عنوان آخر',
-        address: 'شارع الوادي، بناية 4',
-        city: 'طرابلس',
-        area: 'المركز',
-        isDefault: false,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: admin.id,
-        label: 'العمل',
-        address: 'شارع السيول، برج التجارة',
-        city: 'طرابلس',
-        area: 'سيول',
-        isDefault: true,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser.id,
-        label: 'منزل العائلة',
-        address: 'شارع الكورنيش، فيلا 8',
-        city: 'طرابلس',
-        area: 'الضواحي',
-        isDefault: false,
-      },
-    }),
-    db.address.create({
-      data: {
-        userId: guestUser2.id,
-        label: 'عنوان آخر',
-        address: 'شارع المصنعة، بناية 12',
-        city: 'بنغازي',
-        isDefault: false,
-      },
-    }),
-  ])
+    })
 
-  // Get some products for orders
-  const sampleProducts = await db.product.findMany({ take: 10 })
-  if (sampleProducts.length >= 4) {
-    const sampleOrders = [
+    // Create unique addresses for each order (addressId is @unique on Order)
+    const orderAddresses = await Promise.all([
+      db.address.create({
+        data: {
+          userId: guestUser.id,
+          label: 'المنزل',
+          address: 'شارع الجمهورية، مبنى 15',
+          city: 'طرابلس',
+          area: 'المركز',
+          notes: 'الطابق الثاني',
+          isDefault: true,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser.id,
+          label: 'العمل',
+          address: 'شارع الحرية، حي الأندلس',
+          city: 'طرابلس',
+          area: 'الضواحي',
+          isDefault: false,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser2.id,
+          label: 'المنزل',
+          address: 'شارع النصر، بالقرب من المستشفى',
+          city: 'بنغازي',
+          area: 'المركز',
+          isDefault: true,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser2.id,
+          label: 'العمل',
+          address: 'شارع 1 سبتمبر، عمارة 5',
+          city: 'بنغازي',
+          isDefault: false,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser.id,
+          label: 'عنوان آخر',
+          address: 'شارع الوادي، بناية 4',
+          city: 'طرابلس',
+          area: 'المركز',
+          isDefault: false,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: admin.id,
+          label: 'العمل',
+          address: 'شارع السيول، برج التجارة',
+          city: 'طرابلس',
+          area: 'سيول',
+          isDefault: true,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser.id,
+          label: 'منزل العائلة',
+          address: 'شارع الكورنيش، فيلا 8',
+          city: 'طرابلس',
+          area: 'الضواحي',
+          isDefault: false,
+        },
+      }),
+      db.address.create({
+        data: {
+          userId: guestUser2.id,
+          label: 'عنوان آخر',
+          address: 'شارع المصنعة، بناية 12',
+          city: 'بنغازي',
+          isDefault: false,
+        },
+      }),
+    ])
+
+    // Get some products for orders
+    const sampleProducts = await db.product.findMany({ take: 10 })
+    if (sampleProducts.length >= 4) {
+      const sampleOrders = [
+        {
+          userId: guestUser.id,
+          orderNumber: 'NBD-20260301-1234',
+          status: 'delivered',
+          paymentMethod: 'cod',
+          paymentStatus: 'paid',
+          subtotal: 235,
+          deliveryFee: 0,
+          discount: 23.5,
+          total: 211.5,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 0,
+          fraudFlagged: false,
+          deliveredAt: new Date('2026-03-04'),
+          addressId: orderAddresses[0].id,
+          createdAt: new Date('2026-03-01'),
+          items: {
+            create: [
+              { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+              { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-01') },
+              { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-01') },
+              { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-02') },
+              { status: 'shipped', note: 'Order shipped via local carrier', createdAt: new Date('2026-03-02') },
+              { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-03-04') },
+            ],
+          },
+        },
+        {
+          userId: guestUser.id,
+          orderNumber: 'NBD-20260305-2345',
+          status: 'shipped',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 350,
+          deliveryFee: 0,
+          discount: 0,
+          total: 350,
+          currency: 'LYD',
+          notes: 'يرجى التوصيل قبل الظهر',
+          fraudScore: 0,
+          fraudFlagged: false,
+          addressId: orderAddresses[1].id,
+          createdAt: new Date('2026-03-05'),
+          items: {
+            create: [
+              { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-05') },
+              { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-05') },
+              { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-06') },
+              { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-03-06') },
+            ],
+          },
+        },
+        {
+          userId: guestUser2.id,
+          orderNumber: 'NBD-20260307-3456',
+          status: 'processing',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 120,
+          deliveryFee: 15,
+          discount: 12,
+          total: 123,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 10,
+          fraudFlagged: false,
+          addressId: orderAddresses[2].id,
+          createdAt: new Date('2026-03-07'),
+          items: {
+            create: [
+              { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+              { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-07') },
+              { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-07') },
+              { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-08') },
+            ],
+          },
+        },
+        {
+          userId: guestUser2.id,
+          orderNumber: 'NBD-20260309-4567',
+          status: 'confirmed',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 85,
+          deliveryFee: 8,
+          discount: 0,
+          total: 93,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 0,
+          fraudFlagged: false,
+          addressId: orderAddresses[3].id,
+          createdAt: new Date('2026-03-09'),
+          items: {
+            create: [
+              { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-09') },
+              { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-09') },
+            ],
+          },
+        },
+        {
+          userId: guestUser.id,
+          orderNumber: 'NBD-20260310-5678',
+          status: 'pending',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 530,
+          deliveryFee: 0,
+          discount: 53,
+          total: 477,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 35,
+          fraudFlagged: false,
+          addressId: orderAddresses[4].id,
+          createdAt: new Date('2026-03-10'),
+          items: {
+            create: [
+              { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 2, total: sampleProducts[0].price * 2, image: sampleProducts[0].mainImage },
+              { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-10') },
+            ],
+          },
+        },
+        {
+          userId: admin.id,
+          orderNumber: 'NBD-20260310-6789',
+          status: 'pending',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 750,
+          deliveryFee: 0,
+          discount: 0,
+          total: 750,
+          currency: 'LYD',
+          notes: 'طلب تجريبي',
+          fraudScore: 55,
+          fraudFlagged: true,
+          addressId: orderAddresses[5].id,
+          createdAt: new Date('2026-03-10'),
+          items: {
+            create: [
+              { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 2, total: sampleProducts[2].price * 2, image: sampleProducts[2].mainImage },
+              { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created - flagged for fraud review', createdAt: new Date('2026-03-10') },
+            ],
+          },
+        },
+        {
+          userId: guestUser.id,
+          orderNumber: 'NBD-20260225-7890',
+          status: 'cancelled',
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          subtotal: 45,
+          deliveryFee: 10,
+          discount: 0,
+          total: 55,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 0,
+          fraudFlagged: false,
+          cancelledAt: new Date('2026-02-26'),
+          addressId: orderAddresses[6].id,
+          createdAt: new Date('2026-02-25'),
+          items: {
+            create: [
+              { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-25') },
+              { status: 'cancelled', note: 'Customer requested cancellation', createdAt: new Date('2026-02-26') },
+            ],
+          },
+        },
+        {
+          userId: guestUser2.id,
+          orderNumber: 'NBD-20260220-8901',
+          status: 'delivered',
+          paymentMethod: 'cod',
+          paymentStatus: 'paid',
+          subtotal: 180,
+          deliveryFee: 0,
+          discount: 18,
+          total: 162,
+          currency: 'LYD',
+          notes: null,
+          fraudScore: 0,
+          fraudFlagged: false,
+          deliveredAt: new Date('2026-02-24'),
+          addressId: orderAddresses[7].id,
+          createdAt: new Date('2026-02-20'),
+          items: {
+            create: [
+              { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
+              { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
+            ],
+          },
+          statusLog: {
+            create: [
+              { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-20') },
+              { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-02-20') },
+              { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-02-21') },
+              { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-02-22') },
+              { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-02-24') },
+            ],
+          },
+        },
+      ]
+
+      for (const orderData of sampleOrders) {
+        await db.order.create({ data: orderData })
+      }
+
+      console.log(`✅ ${sampleOrders.length} sample orders created`)
+    } else {
+      console.log('⚠️ Not enough products for sample orders')
+    }
+
+    // ─── Vendors ────────────────────────────────────────────────
+    console.log('🏪 Creating vendors...')
+
+    const vendors = [
       {
-        userId: guestUser.id,
-        orderNumber: 'NBD-20260301-1234',
-        status: 'delivered',
-        paymentMethod: 'cod',
-        paymentStatus: 'paid',
-        subtotal: 235,
-        deliveryFee: 0,
-        discount: 23.5,
-        total: 211.5,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 0,
-        fraudFlagged: false,
-        deliveredAt: new Date('2026-03-04'),
-        addressId: orderAddresses[0].id,
-        createdAt: new Date('2026-03-01'),
-        items: {
-          create: [
-            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
-            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-01') },
-            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-01') },
-            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-02') },
-            { status: 'shipped', note: 'Order shipped via local carrier', createdAt: new Date('2026-03-02') },
-            { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-03-04') },
-          ],
-        },
+        nameAr: 'مطبخ ليبيا',
+        nameEn: 'Libya Kitchen',
+        type: 'RETAILER',
+        commission: 10,
+        phone: '+218912000001',
+        email: 'info@libyakitchen.ly',
+        descriptionAr: 'متجر متخصص في أواني المطبخ ولوازم الطبخ الليبية',
+        descriptionEn: 'Specialized store for Libyan kitchen cookware and supplies',
+        isActive: true,
+        isVerified: true,
+        rating: 4.5,
+        totalSales: 250,
       },
       {
-        userId: guestUser.id,
-        orderNumber: 'NBD-20260305-2345',
-        status: 'shipped',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 350,
-        deliveryFee: 0,
-        discount: 0,
-        total: 350,
-        currency: 'LYD',
-        notes: 'يرجى التوصيل قبل الظهر',
-        fraudScore: 0,
-        fraudFlagged: false,
-        addressId: orderAddresses[1].id,
-        createdAt: new Date('2026-03-05'),
-        items: {
-          create: [
-            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-05') },
-            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-05') },
-            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-06') },
-            { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-03-06') },
-          ],
-        },
+        nameAr: 'أواني الشرق',
+        nameEn: 'East Utensils',
+        type: 'BRAND_OFFICIAL',
+        commission: 5,
+        phone: '+218912000002',
+        email: 'sales@eastutensils.ly',
+        descriptionAr: 'الوكيل الرسمي لعلامة أواني الشرق التجارية في ليبيا',
+        descriptionEn: 'Official distributor of East Utensils brand in Libya',
+        isActive: true,
+        isVerified: true,
+        rating: 4.7,
+        totalSales: 500,
       },
       {
-        userId: guestUser2.id,
-        orderNumber: 'NBD-20260307-3456',
-        status: 'processing',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 120,
-        deliveryFee: 15,
-        discount: 12,
-        total: 123,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 10,
-        fraudFlagged: false,
-        addressId: orderAddresses[2].id,
-        createdAt: new Date('2026-03-07'),
-        items: {
-          create: [
-            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
-            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-07') },
-            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-07') },
-            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-03-08') },
-          ],
-        },
-      },
-      {
-        userId: guestUser2.id,
-        orderNumber: 'NBD-20260309-4567',
-        status: 'confirmed',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 85,
-        deliveryFee: 8,
-        discount: 0,
-        total: 93,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 0,
-        fraudFlagged: false,
-        addressId: orderAddresses[3].id,
-        createdAt: new Date('2026-03-09'),
-        items: {
-          create: [
-            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-09') },
-            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-03-09') },
-          ],
-        },
-      },
-      {
-        userId: guestUser.id,
-        orderNumber: 'NBD-20260310-5678',
-        status: 'pending',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 530,
-        deliveryFee: 0,
-        discount: 53,
-        total: 477,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 35,
-        fraudFlagged: false,
-        addressId: orderAddresses[4].id,
-        createdAt: new Date('2026-03-10'),
-        items: {
-          create: [
-            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 2, total: sampleProducts[0].price * 2, image: sampleProducts[0].mainImage },
-            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 1, total: sampleProducts[2].price, image: sampleProducts[2].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-03-10') },
-          ],
-        },
-      },
-      {
-        userId: admin.id,
-        orderNumber: 'NBD-20260310-6789',
-        status: 'pending',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 750,
-        deliveryFee: 0,
-        discount: 0,
-        total: 750,
-        currency: 'LYD',
-        notes: 'طلب تجريبي',
-        fraudScore: 55,
-        fraudFlagged: true,
-        addressId: orderAddresses[5].id,
-        createdAt: new Date('2026-03-10'),
-        items: {
-          create: [
-            { productId: sampleProducts[2].id, nameAr: sampleProducts[2].nameAr, nameEn: sampleProducts[2].nameEn, price: sampleProducts[2].price, quantity: 2, total: sampleProducts[2].price * 2, image: sampleProducts[2].mainImage },
-            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created - flagged for fraud review', createdAt: new Date('2026-03-10') },
-          ],
-        },
-      },
-      {
-        userId: guestUser.id,
-        orderNumber: 'NBD-20260225-7890',
-        status: 'cancelled',
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        subtotal: 45,
-        deliveryFee: 10,
-        discount: 0,
-        total: 55,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 0,
-        fraudFlagged: false,
-        cancelledAt: new Date('2026-02-26'),
-        addressId: orderAddresses[6].id,
-        createdAt: new Date('2026-02-25'),
-        items: {
-          create: [
-            { productId: sampleProducts[1].id, nameAr: sampleProducts[1].nameAr, nameEn: sampleProducts[1].nameEn, price: sampleProducts[1].price, quantity: 1, total: sampleProducts[1].price, image: sampleProducts[1].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-25') },
-            { status: 'cancelled', note: 'Customer requested cancellation', createdAt: new Date('2026-02-26') },
-          ],
-        },
-      },
-      {
-        userId: guestUser2.id,
-        orderNumber: 'NBD-20260220-8901',
-        status: 'delivered',
-        paymentMethod: 'cod',
-        paymentStatus: 'paid',
-        subtotal: 180,
-        deliveryFee: 0,
-        discount: 18,
-        total: 162,
-        currency: 'LYD',
-        notes: null,
-        fraudScore: 0,
-        fraudFlagged: false,
-        deliveredAt: new Date('2026-02-24'),
-        addressId: orderAddresses[7].id,
-        createdAt: new Date('2026-02-20'),
-        items: {
-          create: [
-            { productId: sampleProducts[0].id, nameAr: sampleProducts[0].nameAr, nameEn: sampleProducts[0].nameEn, price: sampleProducts[0].price, quantity: 1, total: sampleProducts[0].price, image: sampleProducts[0].mainImage },
-            { productId: sampleProducts[3].id, nameAr: sampleProducts[3].nameAr, nameEn: sampleProducts[3].nameEn, price: sampleProducts[3].price, quantity: 1, total: sampleProducts[3].price, image: sampleProducts[3].mainImage },
-          ],
-        },
-        statusLog: {
-          create: [
-            { status: 'pending', note: 'Order created', createdAt: new Date('2026-02-20') },
-            { status: 'confirmed', note: 'Order confirmed', createdAt: new Date('2026-02-20') },
-            { status: 'processing', note: 'Order being prepared', createdAt: new Date('2026-02-21') },
-            { status: 'shipped', note: 'Order shipped', createdAt: new Date('2026-02-22') },
-            { status: 'delivered', note: 'Order delivered successfully', createdAt: new Date('2026-02-24') },
-          ],
-        },
+        nameAr: 'صناع التراث',
+        nameEn: 'Heritage Makers',
+        type: 'LOCAL_ARTISAN',
+        commission: 15,
+        phone: '+218912000003',
+        email: 'crafts@heritagemakers.ly',
+        descriptionAr: 'حرفيون محليون متخصصون في الأواني النحاسية التقليدية المصنوعة يدوياً',
+        descriptionEn: 'Local artisans specializing in handcrafted traditional copper utensils',
+        isActive: true,
+        isVerified: false,
+        rating: 4.9,
+        totalSales: 80,
       },
     ]
 
-    for (const orderData of sampleOrders) {
-      await db.order.create({ data: orderData })
+    createdVendors = []
+    for (const vendor of vendors) {
+      const created = await db.vendor.create({ data: vendor })
+      createdVendors.push(created)
     }
 
-    console.log(`✅ ${sampleOrders.length} sample orders created`)
-  } else {
-    console.log('⚠️ Not enough products for sample orders')
-  }
+    console.log(`✅ ${createdVendors.length} vendors created`)
 
-  // ─── Vendors ────────────────────────────────────────────────
-  console.log('🏪 Creating vendors...')
+    // ─── Update Product Attributes ─────────────────────────────
+    console.log('🔧 Updating product attributes (comprehensive)...')
 
-  const vendors = [
-    {
-      nameAr: 'مطبخ ليبيا',
-      nameEn: 'Libya Kitchen',
-      type: 'RETAILER',
-      commission: 10,
-      phone: '+218912000001',
-      email: 'info@libyakitchen.ly',
-      descriptionAr: 'متجر متخصص في أواني المطبخ ولوازم الطبخ الليبية',
-      descriptionEn: 'Specialized store for Libyan kitchen cookware and supplies',
-      isActive: true,
-      isVerified: true,
-      rating: 4.5,
-      totalSales: 250,
-    },
-    {
-      nameAr: 'أواني الشرق',
-      nameEn: 'East Utensils',
-      type: 'BRAND_OFFICIAL',
-      commission: 5,
-      phone: '+218912000002',
-      email: 'sales@eastutensils.ly',
-      descriptionAr: 'الوكيل الرسمي لعلامة أواني الشرق التجارية في ليبيا',
-      descriptionEn: 'Official distributor of East Utensils brand in Libya',
-      isActive: true,
-      isVerified: true,
-      rating: 4.7,
-      totalSales: 500,
-    },
-    {
-      nameAr: 'صناع التراث',
-      nameEn: 'Heritage Makers',
-      type: 'LOCAL_ARTISAN',
-      commission: 15,
-      phone: '+218912000003',
-      email: 'crafts@heritagemakers.ly',
-      descriptionAr: 'حرفيون محليون متخصصون في الأواني النحاسية التقليدية المصنوعة يدوياً',
-      descriptionEn: 'Local artisans specializing in handcrafted traditional copper utensils',
-      isActive: true,
-      isVerified: false,
-      rating: 4.9,
-      totalSales: 80,
-    },
-  ]
-
-  const createdVendors = []
-  for (const vendor of vendors) {
-    const created = await db.vendor.create({ data: vendor })
-    createdVendors.push(created)
-  }
-
-  console.log(`✅ ${createdVendors.length} vendors created`)
-
-  // ─── Update Product Attributes ─────────────────────────────
-  console.log('🔧 Updating product attributes (comprehensive)...')
-
-  const allProductsWithCategories = await db.product.findMany({
-    include: { category: true },
-    orderBy: { createdAt: 'asc' },
-  })
-
-  // Category-specific attribute templates
-  const categoryAttributes: Record<string, Array<Record<string, unknown>>> = {
-    cookware: [
-      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 24, height: 18, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '5L', protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { sizes: undefined, colors: [{ nameAr: 'رمادي غامق', nameEn: 'Dark Gray', hex: '#4a4a4a' }, { nameAr: 'برونزي', nameEn: 'Bronze', hex: '#CD7F32' }], weight: 4.5, width: 35, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '7 قطع', protection: { ar: 'طبقة غير لاصقة', en: 'Non-stick coating' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { sizes: undefined, colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 1.2, width: 28, height: 6, depth: 28, countryOfOrigin: { ar: 'فرنسا', en: 'France' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '28سم', protection: { ar: 'طبقة تيتانيوم', en: 'Titanium coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.5, width: 22, height: 22, depth: 22, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '6L', protection: { ar: 'صمام أمان', en: 'Safety valve' }, warranty: { ar: '3 سنوات', en: '3 Years' } },
-      { sizes: undefined, colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '3L', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { sizes: undefined, colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.0, width: 26, height: 5, depth: 26, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'سيراميك', en: 'Ceramic' }], capacity: '26سم', protection: { ar: 'طبقة سيراميك', en: 'Ceramic coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 3.0, width: 30, height: 30, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '10L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-    ],
-    'kitchen-tools': [
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 30, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب الزان', en: 'Beech Wood' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.2, width: 5, height: 25, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 10, height: 20, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], protection: { ar: 'آمن للطبخ', en: 'Cooking safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.8, width: 15, height: 35, depth: 15, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.4, width: 12, height: 28, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.6, width: 20, height: 25, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    'serving-ware': [
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 35, height: 8, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 1.5, width: 30, height: 10, depth: 20, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], protection: { ar: 'مقاوم للكسر', en: 'Shatter resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.8, width: 40, height: 5, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#0066CC' }], weight: 3.0, width: 50, height: 12, depth: 35, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'خشبي', nameEn: 'Wooden', hex: '#DEB887' }], weight: 1.2, width: 35, height: 3, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب الجوز', en: 'Walnut Wood' }], protection: { ar: 'مقاوم للرطوبة', en: 'Moisture resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#90EE90' }], weight: 0.8, width: 20, height: 15, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-    ],
-    'cups-pitchers': [
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 8, height: 12, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '350ml', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.25, width: 7, height: 10, depth: 7, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '250ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.2, width: 7, height: 9, depth: 7, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '300ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.35, width: 9, height: 14, depth: 9, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '400ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.8, width: 12, height: 25, depth: 12, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], capacity: '1.5L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.6, width: 10, height: 20, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '800ml', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.4, width: 8, height: 18, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '500ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    'preparation-tools': [
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.15, width: 5, height: 20, depth: 2, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '300W', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.3, width: 10, height: 25, depth: 10, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'شفارات حادة', en: 'Sharp blades' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.5, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 2.5, width: 25, height: 15, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'رخام', en: 'Marble' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    'food-storage': [
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.5, width: 12, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '750ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.2, width: 15, height: 8, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '500ml', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.4, width: 20, height: 10, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '2L', protection: { ar: 'حافظ للبرودة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.6, width: 25, height: 15, depth: 15, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '1.5L', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-    ],
-    'fashion-men': [
-      { sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن 100%', en: '100% Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }, { ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن مخلوط', en: 'Cotton Blend' }, protection: { ar: 'مقاوم للتجعد', en: 'Wrinkle resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], fabric: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.6, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للرياح', en: 'Wind resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'إيلاستين', en: 'Elastane' }], fabric: { ar: 'قطن مطاطي', en: 'Stretch Cotton' }, protection: { ar: 'مريح للحركة', en: 'Comfortable movement' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-    ],
-    'fashion-women': [
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'شيفون', en: 'Chiffon' }], fabric: { ar: 'شيفون', en: 'Chiffon' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'جيرسي', en: 'Jersey' }, protection: { ar: 'مطاطي', en: 'Stretchy' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'حرير', en: 'Silk' }], fabric: { ar: 'حرير', en: 'Silk' }, protection: { ar: 'تنظيف جاف', en: 'Dry clean only' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'دانتيل', en: 'Lace' }], fabric: { ar: 'قطن مع دانتيل', en: 'Cotton with Lace' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.6, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-    ],
-    'fashion-kids': [
-      { sizes: ['2-3', '4-5', '6-7', '8-9'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-9 سنوات', en: '2-9 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['4-5', '6-7', '8-9', '10-11'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '4-11 سنة', en: '4-11 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['3-4', '5-6', '7-8'], colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن عضوي', en: 'Organic Cotton' }, ageGroup: { ar: '3-8 سنوات', en: '3-8 years' }, protection: { ar: 'قطن عضوي', en: 'Organic cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['6-7', '8-9', '10-11', '12-13'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, ageGroup: { ar: '6-13 سنة', en: '6-13 years' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { sizes: ['2-3', '4-5', '6-7'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-7 سنوات', en: '2-7 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-    ],
-    'footwear-men': [
-      { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, width: 10, height: 12, depth: 30, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { sizes: ['39', '40', '41', '42', '43', '44', '45'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['40', '41', '42', '43'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.7, width: 10, height: 10, depth: 29, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { sizes: ['41', '42', '43', '44'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.9, width: 12, height: 14, depth: 32, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.75, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-    ],
-    'footwear-women': [
-      { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.4, width: 8, height: 8, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['37', '38', '39', '40'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 8, height: 5, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['36', '37', '38', '39'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.35, width: 7, height: 10, depth: 23, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['38', '39', '40'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.5, width: 9, height: 5, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, width: 8, height: 4, depth: 22, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'خفيف الوزن', en: 'Lightweight' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-    ],
-    'footwear-kids': [
-      { sizes: ['25', '26', '27', '28', '29', '30'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.2, width: 7, height: 5, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['28', '29', '30', '31', '32', '33'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.25, width: 8, height: 6, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '5-9 سنوات', en: '5-9 years' }, protection: { ar: 'مضاد للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['30', '31', '32', '33', '34', '35'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 9, height: 8, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '7-12 سنة', en: '7-12 years' }, protection: { ar: 'مريح للرياضة', en: 'Sports comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-      { sizes: ['26', '27', '28', '29', '30'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.2, width: 7, height: 4, depth: 17, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
-    ],
-    'perfumes-oud': [
-      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.15, width: 5, height: 12, depth: 5, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'عود شرقي', en: 'Oriental Oud' }, capacity: '50ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, width: 6, height: 15, depth: 6, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود كمبودي', en: 'Cambodian Oud' }], fragrance: { ar: 'مسك وعنبر', en: 'Musk & Amber' }, capacity: '100ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.1, width: 4, height: 10, depth: 4, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مركب عطري', en: 'Fragrance Compound' }], fragrance: { ar: 'فل وياسمين', en: 'Jasmine & Rose' }, capacity: '30ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 10, depth: 8, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'بخور عود', en: 'Oud Incense' }, capacity: '50g', protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.05, width: 3, height: 8, depth: 3, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مسك أبيض', en: 'White Musk' }], fragrance: { ar: 'مسك أبيض', en: 'White Musk' }, capacity: '15ml', protection: { ar: 'محكم الإغلاق', en: 'Sealed' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'عنبري', nameEn: 'Amber', hex: '#FFBF00' }], weight: 0.25, width: 7, height: 14, depth: 7, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'مسك وعنبر', en: 'Musk & Amber' }], fragrance: { ar: 'عنبر ومسك', en: 'Amber & Musk' }, capacity: '75ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-    ],
-    accessories: [
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.05, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للبهتان', en: 'Tarnish resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.1, width: 4, height: 8, depth: 2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.03, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ذهب عيار 18', en: '18K Gold' }], protection: { ar: 'شهادة أصالة', en: 'Authenticity certificate' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 12, height: 18, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.08, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.02, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي كربونات', en: 'Polycarbonate' }], protection: { ar: 'مقاوم للصدمات', en: 'Shock resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-    ],
-    'mother-baby': [
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }], weight: 0.5, width: 20, height: 15, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن عضوي', en: 'Organic Cotton' }], ageGroup: { ar: '0-12 شهر', en: '0-12 months' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 2.0, width: 30, height: 40, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 25, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], ageGroup: { ar: '3-12 شهر', en: '3-12 months' }, protection: { ar: 'آمن للمضغ', en: 'Chew safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.8, width: 22, height: 18, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.4, width: 18, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي بروبيلين', en: 'Polypropylene' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 1.0, width: 35, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'قطن طبيعي', en: 'Natural cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
-    ],
-    'home-care': [
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.2, width: 15, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'آمن للاستخدام المنزلي', en: 'Home use safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 3.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '5L', protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 2.5, width: 30, height: 15, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], capacity: '2L', protection: { ar: 'فلتر HEPA', en: 'HEPA filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 12, height: 20, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '500ml', protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '300ml', protection: { ar: 'رذاذ متين', en: 'Durable spray' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 20, height: 20, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '3L', protection: { ar: 'فلتر مدمج', en: 'Built-in filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    'electrical-appliances': [
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.5, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '1000W', capacity: '1.7L', protection: { ar: 'حماية من الغليان الجاف', en: 'Dry boil protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 8.0, width: 40, height: 35, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '2200W', capacity: '10Kg', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 5.0, width: 45, height: 85, depth: 55, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], power: '150W', capacity: '320L', protection: { ar: 'ضاغط موفر للطاقة', en: 'Energy saving compressor' }, warranty: { ar: '5 سنوات', en: '5 Years' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.0, width: 30, height: 25, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '900W', capacity: '25L', protection: { ar: 'حماية من الإشعاع', en: 'Radiation protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 6.0, width: 35, height: 40, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '1800W', capacity: '8Kg', protection: { ar: 'فلتر ذاتي التنظيف', en: 'Self-cleaning filter' }, warranty: { ar: 'سنتان', en: '2 Years' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.0, width: 15, height: 25, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '800W', capacity: '1L', protection: { ar: 'حماية من التسخين الزائد', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.5, width: 25, height: 30, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }, { ar: 'بلاستيك', en: 'Plastic' }], power: '1200W', capacity: '2L', protection: { ar: 'شفرة أمان', en: 'Safety blade' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    electronics: [
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 7, depth: 1, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '6.5 بوصة', connectivity: ['WiFi', 'Bluetooth', '4G'], protection: { ar: 'زجاج مقسى', en: 'Tempered glass' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 30, height: 20, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '10.1 بوصة', connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شاشة مقاومة للخدش', en: 'Scratch resistant screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.5, width: 36, height: 24, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '15.6 بوصة', connectivity: ['WiFi', 'Bluetooth', 'USB-C', 'HDMI'], protection: { ar: 'حقيبة حماية', en: 'Protection bag' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.04, width: 5, height: 5, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['Bluetooth 5.0'], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, width: 12, height: 8, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شحن ذكي', en: 'Smart charging' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 20, height: 20, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth', 'USB'], protection: { ar: 'شاشة IPS', en: 'IPS screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
-    ],
-    'children-toys': [
-      { sizes: undefined, colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '3+ سنوات', en: '3+ years' }, protection: { ar: 'خالي من المواد السامة', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.8, width: 25, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب', en: 'Wood' }], ageGroup: { ar: '2+ سنوات', en: '2+ years' }, protection: { ar: 'ألوان آمنة', en: 'Safe paints' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 1.2, width: 30, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '1-3 سنوات', en: '1-3 years' }, protection: { ar: 'حواف مستديرة', en: 'Rounded edges' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.6, width: 20, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '5+ سنوات', en: '5+ years' }, protection: { ar: 'بطارية آمنة', en: 'Safe battery' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.2, width: 10, height: 5, depth: 10, countryOfOrigin: { ar: 'بولندا', en: 'Poland' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '6+ سنوات', en: '6+ years' }, protection: { ar: 'قطع أصلية', en: 'Original pieces' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-    ],
-    'pet-supplies': [
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 5.0, width: 40, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'حبوب ذرة', en: 'Corn Grains' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'غني بالفيتامينات', en: 'Vitamin enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 8.0, width: 45, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'لحم وبقوليات', en: 'Meat & Legumes' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غني بالبروتين', en: 'Protein enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], petType: { ar: 'قطط وكلاب', en: 'Cats & Dogs' }, protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'برتقالي', nameEn: 'Orange', hex: '#FF8C00' }], weight: 0.1, width: 8, height: 8, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'مطاط', en: 'Rubber' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غير سام', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-      { colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 1.0, width: 30, height: 20, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'مريح ودافئ', en: 'Warm & comfortable' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
-    ],
-    'ornamental-plants': [
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 2.0, width: 25, height: 40, depth: 25, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي', en: 'Indoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 1.5, width: 20, height: 35, depth: 20, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي مزهر', en: 'Indoor flowering' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.5, width: 15, height: 20, depth: 15, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'صبار طبيعي', en: 'Natural Cactus' }], plantType: { ar: 'صحراوي', en: 'Desert' }, protection: { ar: 'يتحمل الجفاف', en: 'Drought tolerant' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 3.0, width: 30, height: 50, depth: 30, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'خارجي', en: 'Outdoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
-      { colors: [{ nameAr: 'أخضر فاتح', nameEn: 'Light Green', hex: '#90EE90' }], weight: 1.0, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'عطري', en: 'Aromatic' }, protection: { ar: 'طبيعي 100%', en: '100% Natural' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
-    ],
-    'gifts-antiques': [
-      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'كريستال', en: 'Crystal' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف هدايا', en: 'Gift packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.0, width: 20, height: 30, depth: 15, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب زان', en: 'Beech Wood' }], finish: { ar: 'قديم', en: 'Antique' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'رخام', en: 'Marble' }], finish: { ar: 'مصقول', en: 'Polished' }, protection: { ar: 'قاعدة مانعة للانزلاق', en: 'Anti-slip base' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.8, width: 12, height: 18, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], finish: { ar: 'مطروق', en: 'Hammered' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], finish: { ar: 'مطلي', en: 'Painted' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-    ],
-    'wall-art': [
-      { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 1.0, width: 60, height: 40, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش كنفاس', en: 'Canvas' }], finish: { ar: 'مطلي بإطار', en: 'Framed' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أسود وأبيض', nameEn: 'Black & White', hex: '#808080' }], weight: 0.8, width: 50, height: 70, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ورق فاخر', en: 'Premium Paper' }], finish: { ar: 'بدون إطار', en: 'Unframed' }, protection: { ar: 'تغليف أسطواني', en: 'Roll packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 80, height: 60, depth: 4, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب', en: 'Wood' }, { ar: 'معدن', en: 'Metal' }], finish: { ar: 'ثلاثي الأبعاد', en: '3D' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.5, width: 40, height: 40, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'أكريليك', en: 'Acrylic' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-      { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.5, width: 70, height: 50, depth: 3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'خشب', en: 'Wood' }], finish: { ar: 'حفر يدوي', en: 'Hand carved' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
-    ],
-  }
-
-  let attributesUpdated = 0
-  for (const prod of allProductsWithCategories) {
-    const catSlug = prod.category?.slug
-    if (!catSlug || !categoryAttributes[catSlug]) continue
-    const catAttrs = categoryAttributes[catSlug]
-    // Find index within this category's products
-    const sameCategoryProducts = allProductsWithCategories.filter(p => p.category?.slug === catSlug)
-    const idxInCategory = sameCategoryProducts.indexOf(prod)
-    const attrTemplate = catAttrs[idxInCategory % catAttrs.length]
-    if (!attrTemplate) continue
-
-    await db.product.update({
-      where: { id: prod.id },
-      data: { attributes: JSON.stringify(attrTemplate) },
+    const allProductsWithCategories = await db.product.findMany({
+      include: { category: true },
+      orderBy: { createdAt: 'asc' },
     })
-    attributesUpdated++
-  }
 
-  console.log(`✅ ${attributesUpdated} products updated with comprehensive attributes`)
-
-  // ─── Reviews ───────────────────────────────────────────────
-  console.log('⭐ Creating reviews...')
-
-  const reviewProducts = await db.product.findMany({ take: 8 })
-
-  const reviews = [
-    {
-      productId: reviewProducts[0]?.id,
-      userId: guestUser.id,
-      rating: 5,
-      title: 'منتج ممتاز',
-      comment: 'قدر ستانلس ستيل عالي الجودة، أنصح به بشدة. الطبخ فيه متعة والتنظيف سهل جداً.',
-      isVerified: true,
-      isActive: true,
-      createdAt: new Date('2026-02-15'),
-    },
-    {
-      productId: reviewProducts[1]?.id,
-      userId: guestUser2.id,
-      rating: 4,
-      title: 'طقم جيد لكن السعر مرتفع',
-      comment: 'طقم أواني ممتاز وعملي، لكن السعر كان يمكن أن يكون أفضل. الجودة عالية والطبقة غير اللاصقة فعالة.',
-      isVerified: true,
-      isActive: true,
-      createdAt: new Date('2026-02-20'),
-    },
-    {
-      productId: reviewProducts[2]?.id,
-      userId: guestUser.id,
-      rating: 5,
-      title: 'أفضل مقلاة',
-      comment: 'مقلاة تيفال رائعة! الطبقة غير الاصقة ممتازة ولا تلتصق بها الأطعمة أبداً. أنصح بها لكل ربة بيت.',
-      isVerified: true,
-      isActive: true,
-      createdAt: new Date('2026-03-01'),
-    },
-    {
-      productId: reviewProducts[3]?.id,
-      userId: guestUser2.id,
-      rating: 3,
-      title: 'جودة متوسطة',
-      comment: 'المنتج جيد لكن لم يكن كما توقعت. يحتاج إلى تحسين في المقبض.',
-      isVerified: false,
-      isActive: true,
-      createdAt: new Date('2026-03-03'),
-    },
-    {
-      productId: reviewProducts[4]?.id,
-      userId: guestUser.id,
-      rating: 5,
-      title: 'تراث ليبي أصيل',
-      comment: 'قدر نحاسي تقليدي مصنوع بحرفية عالية! يعكس التراث الليبي الأصيل. قطعة فنية وعملية في نفس الوقت.',
-      isVerified: true,
-      isActive: true,
-      createdAt: new Date('2026-03-05'),
-    },
-    {
-      productId: reviewProducts[5]?.id,
-      userId: guestUser2.id,
-      rating: 4,
-      title: 'ملاعق خشبية مريحة',
-      comment: 'طقم ملاعق خشبية مريح جداً في الاستخدام. الخشب طبيعي ولا يخدش الأواني. سأشتري مرة أخرى.',
-      isVerified: false,
-      isActive: true,
-      createdAt: new Date('2026-03-06'),
-    },
-    {
-      productId: reviewProducts[6]?.id,
-      userId: guestUser.id,
-      rating: 4,
-      title: 'إبريق شاي أنيق',
-      comment: 'إبريق شاي زجاجي أنيق جداً. المنخل المدمج ميزة رائعة. فقط يحتاج عناية في الغسيل لأنه زجاج.',
-      isVerified: true,
-      isActive: true,
-      createdAt: new Date('2026-03-08'),
-    },
-    {
-      productId: reviewProducts[7]?.id,
-      userId: guestUser2.id,
-      rating: 3,
-      title: 'منتج عادي',
-      comment: 'المنتج يؤدي الغرض لكن لا يوجد شيء مميز. يمكن العثور على أفضل بسعر مشابه.',
-      isVerified: false,
-      isActive: true,
-      createdAt: new Date('2026-03-09'),
-    },
-  ]
-
-  let reviewsCreated = 0
-  for (const review of reviews) {
-    if (review.productId) {
-      await db.review.create({ data: review })
-      reviewsCreated++
+    // Category-specific attribute templates
+    const categoryAttributes: Record<string, Array<Record<string, unknown>>> = {
+      cookware: [
+        { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 24, height: 18, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '5L', protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { sizes: undefined, colors: [{ nameAr: 'رمادي غامق', nameEn: 'Dark Gray', hex: '#4a4a4a' }, { nameAr: 'برونزي', nameEn: 'Bronze', hex: '#CD7F32' }], weight: 4.5, width: 35, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '7 قطع', protection: { ar: 'طبقة غير لاصقة', en: 'Non-stick coating' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { sizes: undefined, colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 1.2, width: 28, height: 6, depth: 28, countryOfOrigin: { ar: 'فرنسا', en: 'France' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'تيفال', en: 'Tefal' }], capacity: '28سم', protection: { ar: 'طبقة تيتانيوم', en: 'Titanium coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.5, width: 22, height: 22, depth: 22, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '6L', protection: { ar: 'صمام أمان', en: 'Safety valve' }, warranty: { ar: '3 سنوات', en: '3 Years' } },
+        { sizes: undefined, colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '3L', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { sizes: undefined, colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.0, width: 26, height: 5, depth: 26, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ألمنيوم', en: 'Aluminum' }, { ar: 'سيراميك', en: 'Ceramic' }], capacity: '26سم', protection: { ar: 'طبقة سيراميك', en: 'Ceramic coating' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { sizes: undefined, colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 3.0, width: 30, height: 30, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '10L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+      ],
+      'kitchen-tools': [
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 30, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب الزان', en: 'Beech Wood' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.2, width: 5, height: 25, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 10, height: 20, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], protection: { ar: 'آمن للطبخ', en: 'Cooking safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.8, width: 15, height: 35, depth: 15, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.4, width: 12, height: 28, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.6, width: 20, height: 25, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      'serving-ware': [
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 35, height: 8, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 1.5, width: 30, height: 10, depth: 20, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], protection: { ar: 'مقاوم للكسر', en: 'Shatter resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 1.8, width: 40, height: 5, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#0066CC' }], weight: 3.0, width: 50, height: 12, depth: 35, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'بورسلين', en: 'Porcelain' }], protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'خشبي', nameEn: 'Wooden', hex: '#DEB887' }], weight: 1.2, width: 35, height: 3, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب الجوز', en: 'Walnut Wood' }], protection: { ar: 'مقاوم للرطوبة', en: 'Moisture resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#90EE90' }], weight: 0.8, width: 20, height: 15, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+      ],
+      'cups-pitchers': [
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 8, height: 12, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '350ml', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.25, width: 7, height: 10, depth: 7, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '250ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.2, width: 7, height: 9, depth: 7, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '300ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.35, width: 9, height: 14, depth: 9, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '400ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.8, width: 12, height: 25, depth: 12, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج مقسى', en: 'Tempered Glass' }], capacity: '1.5L', protection: { ar: 'مقاوم للحرارة', en: 'Heat resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.6, width: 10, height: 20, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], capacity: '800ml', protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.4, width: 8, height: 18, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '500ml', protection: { ar: 'حافظ للحرارة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      'preparation-tools': [
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.15, width: 5, height: 20, depth: 2, countryOfOrigin: { ar: 'ألمانيا', en: 'Germany' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '300W', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.3, width: 10, height: 25, depth: 10, countryOfOrigin: { ar: 'اليابان', en: 'Japan' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'شفارات حادة', en: 'Sharp blades' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.5, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 2.5, width: 25, height: 15, depth: 25, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'رخام', en: 'Marble' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      'food-storage': [
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.5, width: 12, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '750ml', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }], weight: 0.2, width: 15, height: 8, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '500ml', protection: { ar: 'محكم الإغلاق', en: 'Airtight' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.4, width: 20, height: 10, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], capacity: '2L', protection: { ar: 'حافظ للبرودة', en: 'Insulated' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.6, width: 25, height: 15, depth: 15, countryOfOrigin: { ar: 'إيطاليا', en: 'Italy' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '1.5L', protection: { ar: 'آمن للميكروويف', en: 'Microwave safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+      ],
+      'fashion-men': [
+        { sizes: ['S', 'M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن 100%', en: '100% Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }, { ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن مخلوط', en: 'Cotton Blend' }, protection: { ar: 'مقاوم للتجعد', en: 'Wrinkle resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], fabric: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { sizes: ['M', 'L', 'XL', 'XXL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.6, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للرياح', en: 'Wind resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'إيلاستين', en: 'Elastane' }], fabric: { ar: 'قطن مطاطي', en: 'Stretch Cotton' }, protection: { ar: 'مريح للحركة', en: 'Comfortable movement' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+      ],
+      'fashion-women': [
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'شيفون', en: 'Chiffon' }], fabric: { ar: 'شيفون', en: 'Chiffon' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.4, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'جيرسي', en: 'Jersey' }, protection: { ar: 'مطاطي', en: 'Stretchy' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['M', 'L', 'XL'], colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.5, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'حرير', en: 'Silk' }], fabric: { ar: 'حرير', en: 'Silk' }, protection: { ar: 'تنظيف جاف', en: 'Dry clean only' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.5, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }, { ar: 'دانتيل', en: 'Lace' }], fabric: { ar: 'قطن مع دانتيل', en: 'Cotton with Lace' }, protection: { ar: 'مريح للبشرة', en: 'Skin friendly' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['S', 'M', 'L', 'XL'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.6, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'بوليستر', en: 'Polyester' }], fabric: { ar: 'بوليستر', en: 'Polyester' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+      ],
+      'fashion-kids': [
+        { sizes: ['2-3', '4-5', '6-7', '8-9'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-9 سنوات', en: '2-9 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['4-5', '6-7', '8-9', '10-11'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '4-11 سنة', en: '4-11 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['3-4', '5-6', '7-8'], colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن عضوي', en: 'Organic Cotton' }, ageGroup: { ar: '3-8 سنوات', en: '3-8 years' }, protection: { ar: 'قطن عضوي', en: 'Organic cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['6-7', '8-9', '10-11', '12-13'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }], weight: 0.3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'جينز', en: 'Denim' }, ageGroup: { ar: '6-13 سنة', en: '6-13 years' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { sizes: ['2-3', '4-5', '6-7'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.1, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], fabric: { ar: 'قطن', en: 'Cotton' }, ageGroup: { ar: '2-7 سنوات', en: '2-7 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+      ],
+      'footwear-men': [
+        { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.8, width: 10, height: 12, depth: 30, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { sizes: ['39', '40', '41', '42', '43', '44', '45'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['40', '41', '42', '43'], colors: [{ nameAr: 'كحلي', nameEn: 'Navy', hex: '#000080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.7, width: 10, height: 10, depth: 29, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { sizes: ['41', '42', '43', '44'], colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.9, width: 12, height: 14, depth: 32, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { sizes: ['40', '41', '42', '43', '44'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.75, width: 10, height: 8, depth: 28, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+      ],
+      'footwear-women': [
+        { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.4, width: 8, height: 8, depth: 24, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['37', '38', '39', '40'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 8, height: 5, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'مريح', en: 'Comfortable' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['36', '37', '38', '39'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.35, width: 7, height: 10, depth: 23, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'بولي يوريثان', en: 'Polyurethane' }, protection: { ar: 'مقاوم للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['38', '39', '40'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.5, width: 9, height: 5, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], sole: { ar: 'جلد', en: 'Leather' }, protection: { ar: 'مريح للمشي', en: 'Walking comfort' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { sizes: ['36', '37', '38', '39', '40'], colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.3, width: 8, height: 4, depth: 22, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, protection: { ar: 'خفيف الوزن', en: 'Lightweight' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+      ],
+      'footwear-kids': [
+        { sizes: ['25', '26', '27', '28', '29', '30'], colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.2, width: 7, height: 5, depth: 18, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['28', '29', '30', '31', '32', '33'], colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 0.25, width: 8, height: 6, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '5-9 سنوات', en: '5-9 years' }, protection: { ar: 'مضاد للانزلاق', en: 'Anti-slip' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['30', '31', '32', '33', '34', '35'], colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.3, width: 9, height: 8, depth: 22, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قماش', en: 'Fabric' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '7-12 سنة', en: '7-12 years' }, protection: { ar: 'مريح للرياضة', en: 'Sports comfort' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+        { sizes: ['26', '27', '28', '29', '30'], colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.2, width: 7, height: 4, depth: 17, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], sole: { ar: 'مطاط', en: 'Rubber' }, ageGroup: { ar: '3-6 سنوات', en: '3-6 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'شهر واحد', en: '1 Month' } },
+      ],
+      'perfumes-oud': [
+        { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.15, width: 5, height: 12, depth: 5, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'عود شرقي', en: 'Oriental Oud' }, capacity: '50ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.2, width: 6, height: 15, depth: 6, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود كمبودي', en: 'Cambodian Oud' }], fragrance: { ar: 'مسك وعنبر', en: 'Musk & Amber' }, capacity: '100ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.1, width: 4, height: 10, depth: 4, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مركب عطري', en: 'Fragrance Compound' }], fragrance: { ar: 'فل وياسمين', en: 'Jasmine & Rose' }, capacity: '30ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.3, width: 8, height: 10, depth: 8, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'عود طبيعي', en: 'Natural Oud' }], fragrance: { ar: 'بخور عود', en: 'Oud Incense' }, capacity: '50g', protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.05, width: 3, height: 8, depth: 3, countryOfOrigin: { ar: 'الإمارات', en: 'UAE' }, materials: [{ ar: 'مسك أبيض', en: 'White Musk' }], fragrance: { ar: 'مسك أبيض', en: 'White Musk' }, capacity: '15ml', protection: { ar: 'محكم الإغلاق', en: 'Sealed' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'عنبري', nameEn: 'Amber', hex: '#FFBF00' }], weight: 0.25, width: 7, height: 14, depth: 7, countryOfOrigin: { ar: 'السعودية', en: 'Saudi Arabia' }, materials: [{ ar: 'مسك وعنبر', en: 'Musk & Amber' }], fragrance: { ar: 'عنبر ومسك', en: 'Amber & Musk' }, capacity: '75ml', protection: { ar: 'زجاج فاخر', en: 'Premium glass' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+      ],
+      accessories: [
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.05, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للبهتان', en: 'Tarnish resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 0.1, width: 4, height: 8, depth: 2, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'جلد طبيعي', en: 'Genuine Leather' }], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 0.03, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ذهب عيار 18', en: '18K Gold' }], protection: { ar: 'شهادة أصالة', en: 'Authenticity certificate' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 0.15, width: 12, height: 18, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'جلد صناعي', en: 'Faux Leather' }], protection: { ar: 'مقاوم للخدش', en: 'Scratch resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 0.08, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], protection: { ar: 'مقاوم للصدأ', en: 'Rust resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.02, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي كربونات', en: 'Polycarbonate' }], protection: { ar: 'مقاوم للصدمات', en: 'Shock resistant' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+      ],
+      'mother-baby': [
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أزرق فاتح', nameEn: 'Light Blue', hex: '#ADD8E6' }], weight: 0.5, width: 20, height: 15, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن عضوي', en: 'Organic Cotton' }], ageGroup: { ar: '0-12 شهر', en: '0-12 months' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 2.0, width: 30, height: 40, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 25, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'BPA-free Plastic' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيليكون', en: 'Silicone' }], ageGroup: { ar: '3-12 شهر', en: '3-12 months' }, protection: { ar: 'آمن للمضغ', en: 'Chew safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 0.8, width: 22, height: 18, depth: 10, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للأطفال', en: 'Child safe' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.4, width: 18, height: 12, depth: 12, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بولي بروبيلين', en: 'Polypropylene' }], ageGroup: { ar: '0-6 أشهر', en: '0-6 months' }, protection: { ar: 'خالي من BPA', en: 'BPA free' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }, { nameAr: 'بنفسجي', nameEn: 'Purple', hex: '#8B008B' }], weight: 1.0, width: 35, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قطن', en: 'Cotton' }], ageGroup: { ar: '0-3 سنوات', en: '0-3 years' }, protection: { ar: 'قطن طبيعي', en: 'Natural cotton' }, warranty: { ar: 'استبدال خلال 14 يوم', en: '14-day replacement' } },
+      ],
+      'home-care': [
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 1.2, width: 15, height: 30, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '1L', protection: { ar: 'آمن للاستخدام المنزلي', en: 'Home use safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 3.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '5L', protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }], weight: 2.5, width: 30, height: 15, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], capacity: '2L', protection: { ar: 'فلتر HEPA', en: 'HEPA filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 12, height: 20, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], capacity: '500ml', protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'شفاف', nameEn: 'Clear', hex: '#E8F4FD' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], capacity: '300ml', protection: { ar: 'رذاذ متين', en: 'Durable spray' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 1.5, width: 20, height: 20, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], capacity: '3L', protection: { ar: 'فلتر مدمج', en: 'Built-in filter' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      'electrical-appliances': [
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.5, width: 20, height: 30, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }, { ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '1000W', capacity: '1.7L', protection: { ar: 'حماية من الغليان الجاف', en: 'Dry boil protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 8.0, width: 40, height: 35, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '2200W', capacity: '10Kg', protection: { ar: 'حماية من الحرارة الزائدة', en: 'Overheat protection' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 5.0, width: 45, height: 85, depth: 55, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'معدن', en: 'Metal' }], power: '150W', capacity: '320L', protection: { ar: 'ضاغط موفر للطاقة', en: 'Energy saving compressor' }, warranty: { ar: '5 سنوات', en: '5 Years' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.0, width: 30, height: 25, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '900W', capacity: '25L', protection: { ar: 'حماية من الإشعاع', en: 'Radiation protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 6.0, width: 35, height: 40, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], power: '1800W', capacity: '8Kg', protection: { ar: 'فلتر ذاتي التنظيف', en: 'Self-cleaning filter' }, warranty: { ar: 'سنتان', en: '2 Years' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 2.0, width: 15, height: 25, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }], power: '800W', capacity: '1L', protection: { ar: 'حماية من التسخين الزائد', en: 'Overheat protection' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 3.5, width: 25, height: 30, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ستانلس ستيل', en: 'Stainless Steel' }, { ar: 'بلاستيك', en: 'Plastic' }], power: '1200W', capacity: '2L', protection: { ar: 'شفرة أمان', en: 'Safety blade' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      electronics: [
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 7, depth: 1, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '6.5 بوصة', connectivity: ['WiFi', 'Bluetooth', '4G'], protection: { ar: 'زجاج مقسى', en: 'Tempered glass' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'رمادي', nameEn: 'Gray', hex: '#808080' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 1.8, width: 30, height: 20, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '10.1 بوصة', connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شاشة مقاومة للخدش', en: 'Scratch resistant screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.5, width: 36, height: 24, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, screenSize: '15.6 بوصة', connectivity: ['WiFi', 'Bluetooth', 'USB-C', 'HDMI'], protection: { ar: 'حقيبة حماية', en: 'Protection bag' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }, { nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }], weight: 0.04, width: 5, height: 5, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['Bluetooth 5.0'], protection: { ar: 'مقاوم للماء', en: 'Water resistant' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.15, width: 12, height: 8, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth'], protection: { ar: 'شحن ذكي', en: 'Smart charging' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 0.6, width: 20, height: 20, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, connectivity: ['WiFi', 'Bluetooth', 'USB'], protection: { ar: 'شاشة IPS', en: 'IPS screen' }, warranty: { ar: 'سنة واحدة', en: '1 Year' } },
+      ],
+      'children-toys': [
+        { sizes: undefined, colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.5, width: 20, height: 15, depth: 20, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '3+ سنوات', en: '3+ years' }, protection: { ar: 'خالي من المواد السامة', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.8, width: 25, height: 25, depth: 5, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'خشب', en: 'Wood' }], ageGroup: { ar: '2+ سنوات', en: '2+ years' }, protection: { ar: 'ألوان آمنة', en: 'Safe paints' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 1.2, width: 30, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك آمن', en: 'Safe Plastic' }], ageGroup: { ar: '1-3 سنوات', en: '1-3 years' }, protection: { ar: 'حواف مستديرة', en: 'Rounded edges' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أصفر', nameEn: 'Yellow', hex: '#FFD700' }], weight: 0.3, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], ageGroup: { ar: '0-2 سنة', en: '0-2 years' }, protection: { ar: 'آمن للرضع', en: 'Baby safe' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.6, width: 20, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '5+ سنوات', en: '5+ years' }, protection: { ar: 'بطارية آمنة', en: 'Safe battery' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 0.2, width: 10, height: 5, depth: 10, countryOfOrigin: { ar: 'بولندا', en: 'Poland' }, materials: [{ ar: 'بلاستيك', en: 'Plastic' }], ageGroup: { ar: '6+ سنوات', en: '6+ years' }, protection: { ar: 'قطع أصلية', en: 'Original pieces' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+      ],
+      'pet-supplies': [
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 5.0, width: 40, height: 20, depth: 30, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'حبوب ذرة', en: 'Corn Grains' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'غني بالفيتامينات', en: 'Vitamin enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 8.0, width: 45, height: 25, depth: 35, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'لحم وبقوليات', en: 'Meat & Legumes' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غني بالبروتين', en: 'Protein enriched' }, warranty: { ar: 'صالح لمدة 6 أشهر', en: '6-month shelf life' } },
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }, { nameAr: 'وردي', nameEn: 'Pink', hex: '#FF69B4' }], weight: 0.5, width: 15, height: 10, depth: 15, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'سيراميك', en: 'Ceramic' }], petType: { ar: 'قطط وكلاب', en: 'Cats & Dogs' }, protection: { ar: 'آمن للطعام', en: 'Food safe' }, warranty: { ar: '6 أشهر', en: '6 Months' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'برتقالي', nameEn: 'Orange', hex: '#FF8C00' }], weight: 0.1, width: 8, height: 8, depth: 8, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'مطاط', en: 'Rubber' }], petType: { ar: 'كلاب', en: 'Dogs' }, protection: { ar: 'غير سام', en: 'Non-toxic' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+        { colors: [{ nameAr: 'بيج', nameEn: 'Beige', hex: '#F5F5DC' }], weight: 1.0, width: 30, height: 20, depth: 25, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش', en: 'Fabric' }], petType: { ar: 'قطط', en: 'Cats' }, protection: { ar: 'مريح ودافئ', en: 'Warm & comfortable' }, warranty: { ar: '3 أشهر', en: '3 Months' } },
+      ],
+      'ornamental-plants': [
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 2.0, width: 25, height: 40, depth: 25, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي', en: 'Indoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أحمر', nameEn: 'Red', hex: '#CC0000' }], weight: 1.5, width: 20, height: 35, depth: 20, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'داخلي مزهر', en: 'Indoor flowering' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 0.5, width: 15, height: 20, depth: 15, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'صبار طبيعي', en: 'Natural Cactus' }], plantType: { ar: 'صحراوي', en: 'Desert' }, protection: { ar: 'يتحمل الجفاف', en: 'Drought tolerant' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }], weight: 3.0, width: 30, height: 50, depth: 30, countryOfOrigin: { ar: 'هولندا', en: 'Netherlands' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'خارجي', en: 'Outdoor' }, protection: { ar: 'وصول سليم مضمون', en: 'Guaranteed safe arrival' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+        { colors: [{ nameAr: 'أخضر فاتح', nameEn: 'Light Green', hex: '#90EE90' }], weight: 1.0, width: 18, height: 25, depth: 18, countryOfOrigin: { ar: 'محلي', en: 'Local' }, materials: [{ ar: 'نبات طبيعي', en: 'Natural Plant' }], plantType: { ar: 'عطري', en: 'Aromatic' }, protection: { ar: 'طبيعي 100%', en: '100% Natural' }, warranty: { ar: 'استبدال خلال 7 أيام', en: '7-day replacement' } },
+      ],
+      'gifts-antiques': [
+        { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'فضي', nameEn: 'Silver', hex: '#C0C0C0' }], weight: 0.5, width: 15, height: 20, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'كريستال', en: 'Crystal' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف هدايا', en: 'Gift packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.0, width: 20, height: 30, depth: 15, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب زان', en: 'Beech Wood' }], finish: { ar: 'قديم', en: 'Antique' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أبيض', nameEn: 'White', hex: '#FFFFFF' }, { nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }], weight: 2.0, width: 25, height: 25, depth: 25, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'رخام', en: 'Marble' }], finish: { ar: 'مصقول', en: 'Polished' }, protection: { ar: 'قاعدة مانعة للانزلاق', en: 'Anti-slip base' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'نحاسي', nameEn: 'Copper', hex: '#B87333' }], weight: 0.8, width: 12, height: 18, depth: 12, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'نحاس', en: 'Copper' }], finish: { ar: 'مطروق', en: 'Hammered' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أخضر', nameEn: 'Green', hex: '#228B22' }, { nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.3, width: 10, height: 15, depth: 10, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'زجاج', en: 'Glass' }], finish: { ar: 'مطلي', en: 'Painted' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+      ],
+      'wall-art': [
+        { colors: [{ nameAr: 'متعدد الألوان', nameEn: 'Multicolor', hex: '#FF6F61' }], weight: 1.0, width: 60, height: 40, depth: 3, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'قماش كنفاس', en: 'Canvas' }], finish: { ar: 'مطلي بإطار', en: 'Framed' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أسود وأبيض', nameEn: 'Black & White', hex: '#808080' }], weight: 0.8, width: 50, height: 70, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'ورق فاخر', en: 'Premium Paper' }], finish: { ar: 'بدون إطار', en: 'Unframed' }, protection: { ar: 'تغليف أسطواني', en: 'Roll packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'ذهبي', nameEn: 'Gold', hex: '#FFD700' }, { nameAr: 'أسود', nameEn: 'Black', hex: '#1a1a1a' }], weight: 2.0, width: 80, height: 60, depth: 4, countryOfOrigin: { ar: 'تركيا', en: 'Turkey' }, materials: [{ ar: 'خشب', en: 'Wood' }, { ar: 'معدن', en: 'Metal' }], finish: { ar: 'ثلاثي الأبعاد', en: '3D' }, protection: { ar: 'تغليف فاخر', en: 'Premium packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'أزرق', nameEn: 'Blue', hex: '#4A90D9' }], weight: 0.5, width: 40, height: 40, depth: 2, countryOfOrigin: { ar: 'الصين', en: 'China' }, materials: [{ ar: 'أكريليك', en: 'Acrylic' }], finish: { ar: 'لامع', en: 'Glossy' }, protection: { ar: 'تغليف آمن', en: 'Safe packaging' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+        { colors: [{ nameAr: 'بني', nameEn: 'Brown', hex: '#8B4513' }], weight: 1.5, width: 70, height: 50, depth: 3, countryOfOrigin: { ar: 'مصر', en: 'Egypt' }, materials: [{ ar: 'خشب', en: 'Wood' }], finish: { ar: 'حفر يدوي', en: 'Hand carved' }, protection: { ar: 'مصنوع يدوياً', en: 'Handcrafted' }, warranty: { ar: 'استبدال عند الاستلام', en: 'Replacement on delivery' } },
+      ],
     }
-  }
 
-  console.log(`✅ ${reviewsCreated} reviews created`)
+    attributesUpdated = 0
+    for (const prod of allProductsWithCategories) {
+      const catSlug = prod.category?.slug
+      if (!catSlug || !categoryAttributes[catSlug]) continue
+      const catAttrs = categoryAttributes[catSlug]
+      // Find index within this category's products
+      const sameCategoryProducts = allProductsWithCategories.filter(p => p.category?.slug === catSlug)
+      const idxInCategory = sameCategoryProducts.indexOf(prod)
+      const attrTemplate = catAttrs[idxInCategory % catAttrs.length]
+      if (!attrTemplate) continue
 
-  // ─── Inventory Movements ──────────────────────────────────
-  console.log('📋 Creating inventory movements...')
-
-  const inventoryProducts = await db.product.findMany({ take: 10 })
-
-  const inventoryMovements = [
-    { productId: inventoryProducts[0]?.id, type: 'in', quantity: 50, reference: 'PO-2026-001', note: 'Initial stock receipt from Libya Kitchen', createdBy: admin.id, createdAt: new Date('2026-02-01') },
-    { productId: inventoryProducts[0]?.id, type: 'out', quantity: 5, reference: 'NBD-20260301-1234', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-01') },
-    { productId: inventoryProducts[1]?.id, type: 'in', quantity: 30, reference: 'PO-2026-002', note: 'Restock from East Utensils', createdBy: admin.id, createdAt: new Date('2026-02-05') },
-    { productId: inventoryProducts[1]?.id, type: 'out', quantity: 3, reference: 'NBD-20260305-2345', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-05') },
-    { productId: inventoryProducts[2]?.id, type: 'in', quantity: 80, reference: 'PO-2026-003', note: 'Bulk stock from supplier', createdBy: admin.id, createdAt: new Date('2026-02-10') },
-    { productId: inventoryProducts[3]?.id, type: 'adjustment', quantity: -5, reference: 'ADJ-2026-001', note: 'Damaged items during transport', createdBy: admin.id, createdAt: new Date('2026-02-15') },
-    { productId: inventoryProducts[4]?.id, type: 'in', quantity: 20, reference: 'PO-2026-004', note: 'Heritage Makers artisan batch', createdBy: admin.id, createdAt: new Date('2026-02-20') },
-    { productId: inventoryProducts[5]?.id, type: 'out', quantity: 2, reference: 'NBD-20260307-3456', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-07') },
-    { productId: inventoryProducts[6]?.id, type: 'in', quantity: 60, reference: 'PO-2026-005', note: 'New stock arrival', createdBy: admin.id, createdAt: new Date('2026-02-25') },
-    { productId: inventoryProducts[7]?.id, type: 'adjustment', quantity: -3, reference: 'ADJ-2026-002', note: 'Inventory count correction', createdBy: admin.id, createdAt: new Date('2026-03-01') },
-    { productId: inventoryProducts[0]?.id, type: 'return', quantity: 2, reference: 'RET-2026-001', note: 'Customer return - wrong size', createdBy: admin.id, createdAt: new Date('2026-03-03') },
-    { productId: inventoryProducts[8]?.id, type: 'in', quantity: 40, reference: 'PO-2026-006', note: 'Seasonal restock', createdBy: admin.id, createdAt: new Date('2026-03-05') },
-    { productId: inventoryProducts[9]?.id, type: 'out', quantity: 4, reference: 'NBD-20260309-4567', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-09') },
-    { productId: inventoryProducts[3]?.id, type: 'return', quantity: 1, reference: 'RET-2026-002', note: 'Defective item returned by customer', createdBy: admin.id, createdAt: new Date('2026-03-08') },
-    { productId: inventoryProducts[5]?.id, type: 'adjustment', quantity: 2, reference: 'ADJ-2026-003', note: 'Found during warehouse audit', createdBy: admin.id, createdAt: new Date('2026-03-10') },
-  ]
-
-  let movementsCreated = 0
-  for (const movement of inventoryMovements) {
-    if (movement.productId) {
-      await db.inventoryMovement.create({ data: movement as { productId: string; type: string; quantity: number; reference: string; note: string; createdBy: string; createdAt: Date } })
-      movementsCreated++
+      await db.product.update({
+        where: { id: prod.id },
+        data: { attributes: JSON.stringify(attrTemplate) },
+      })
+      attributesUpdated++
     }
+
+    console.log(`✅ ${attributesUpdated} products updated with comprehensive attributes`)
+
+    // ─── Reviews ───────────────────────────────────────────────
+    console.log('⭐ Creating reviews...')
+
+    const reviewProducts = await db.product.findMany({ take: 8 })
+
+    const reviews = [
+      {
+        productId: reviewProducts[0]?.id,
+        userId: guestUser.id,
+        rating: 5,
+        title: 'منتج ممتاز',
+        comment: 'قدر ستانلس ستيل عالي الجودة، أنصح به بشدة. الطبخ فيه متعة والتنظيف سهل جداً.',
+        isVerified: true,
+        isActive: true,
+        createdAt: new Date('2026-02-15'),
+      },
+      {
+        productId: reviewProducts[1]?.id,
+        userId: guestUser2.id,
+        rating: 4,
+        title: 'طقم جيد لكن السعر مرتفع',
+        comment: 'طقم أواني ممتاز وعملي، لكن السعر كان يمكن أن يكون أفضل. الجودة عالية والطبقة غير اللاصقة فعالة.',
+        isVerified: true,
+        isActive: true,
+        createdAt: new Date('2026-02-20'),
+      },
+      {
+        productId: reviewProducts[2]?.id,
+        userId: guestUser.id,
+        rating: 5,
+        title: 'أفضل مقلاة',
+        comment: 'مقلاة تيفال رائعة! الطبقة غير الاصقة ممتازة ولا تلتصق بها الأطعمة أبداً. أنصح بها لكل ربة بيت.',
+        isVerified: true,
+        isActive: true,
+        createdAt: new Date('2026-03-01'),
+      },
+      {
+        productId: reviewProducts[3]?.id,
+        userId: guestUser2.id,
+        rating: 3,
+        title: 'جودة متوسطة',
+        comment: 'المنتج جيد لكن لم يكن كما توقعت. يحتاج إلى تحسين في المقبض.',
+        isVerified: false,
+        isActive: true,
+        createdAt: new Date('2026-03-03'),
+      },
+      {
+        productId: reviewProducts[4]?.id,
+        userId: guestUser.id,
+        rating: 5,
+        title: 'تراث ليبي أصيل',
+        comment: 'قدر نحاسي تقليدي مصنوع بحرفية عالية! يعكس التراث الليبي الأصيل. قطعة فنية وعملية في نفس الوقت.',
+        isVerified: true,
+        isActive: true,
+        createdAt: new Date('2026-03-05'),
+      },
+      {
+        productId: reviewProducts[5]?.id,
+        userId: guestUser2.id,
+        rating: 4,
+        title: 'ملاعق خشبية مريحة',
+        comment: 'طقم ملاعق خشبية مريح جداً في الاستخدام. الخشب طبيعي ولا يخدش الأواني. سأشتري مرة أخرى.',
+        isVerified: false,
+        isActive: true,
+        createdAt: new Date('2026-03-06'),
+      },
+      {
+        productId: reviewProducts[6]?.id,
+        userId: guestUser.id,
+        rating: 4,
+        title: 'إبريق شاي أنيق',
+        comment: 'إبريق شاي زجاجي أنيق جداً. المنخل المدمج ميزة رائعة. فقط يحتاج عناية في الغسيل لأنه زجاج.',
+        isVerified: true,
+        isActive: true,
+        createdAt: new Date('2026-03-08'),
+      },
+      {
+        productId: reviewProducts[7]?.id,
+        userId: guestUser2.id,
+        rating: 3,
+        title: 'منتج عادي',
+        comment: 'المنتج يؤدي الغرض لكن لا يوجد شيء مميز. يمكن العثور على أفضل بسعر مشابه.',
+        isVerified: false,
+        isActive: true,
+        createdAt: new Date('2026-03-09'),
+      },
+    ]
+
+    reviewsCreated = 0
+    for (const review of reviews) {
+      if (review.productId) {
+        await db.review.create({ data: review })
+        reviewsCreated++
+      }
+    }
+
+    console.log(`✅ ${reviewsCreated} reviews created`)
+
+    // ─── Inventory Movements ──────────────────────────────────
+    console.log('📋 Creating inventory movements...')
+
+    const inventoryProducts = await db.product.findMany({ take: 10 })
+
+    const inventoryMovements = [
+      { productId: inventoryProducts[0]?.id, type: 'in', quantity: 50, reference: 'PO-2026-001', note: 'Initial stock receipt from Libya Kitchen', createdBy: admin.id, createdAt: new Date('2026-02-01') },
+      { productId: inventoryProducts[0]?.id, type: 'out', quantity: 5, reference: 'NBD-20260301-1234', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-01') },
+      { productId: inventoryProducts[1]?.id, type: 'in', quantity: 30, reference: 'PO-2026-002', note: 'Restock from East Utensils', createdBy: admin.id, createdAt: new Date('2026-02-05') },
+      { productId: inventoryProducts[1]?.id, type: 'out', quantity: 3, reference: 'NBD-20260305-2345', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-05') },
+      { productId: inventoryProducts[2]?.id, type: 'in', quantity: 80, reference: 'PO-2026-003', note: 'Bulk stock from supplier', createdBy: admin.id, createdAt: new Date('2026-02-10') },
+      { productId: inventoryProducts[3]?.id, type: 'adjustment', quantity: -5, reference: 'ADJ-2026-001', note: 'Damaged items during transport', createdBy: admin.id, createdAt: new Date('2026-02-15') },
+      { productId: inventoryProducts[4]?.id, type: 'in', quantity: 20, reference: 'PO-2026-004', note: 'Heritage Makers artisan batch', createdBy: admin.id, createdAt: new Date('2026-02-20') },
+      { productId: inventoryProducts[5]?.id, type: 'out', quantity: 2, reference: 'NBD-20260307-3456', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-07') },
+      { productId: inventoryProducts[6]?.id, type: 'in', quantity: 60, reference: 'PO-2026-005', note: 'New stock arrival', createdBy: admin.id, createdAt: new Date('2026-02-25') },
+      { productId: inventoryProducts[7]?.id, type: 'adjustment', quantity: -3, reference: 'ADJ-2026-002', note: 'Inventory count correction', createdBy: admin.id, createdAt: new Date('2026-03-01') },
+      { productId: inventoryProducts[0]?.id, type: 'return', quantity: 2, reference: 'RET-2026-001', note: 'Customer return - wrong size', createdBy: admin.id, createdAt: new Date('2026-03-03') },
+      { productId: inventoryProducts[8]?.id, type: 'in', quantity: 40, reference: 'PO-2026-006', note: 'Seasonal restock', createdBy: admin.id, createdAt: new Date('2026-03-05') },
+      { productId: inventoryProducts[9]?.id, type: 'out', quantity: 4, reference: 'NBD-20260309-4567', note: 'Order fulfillment', createdBy: admin.id, createdAt: new Date('2026-03-09') },
+      { productId: inventoryProducts[3]?.id, type: 'return', quantity: 1, reference: 'RET-2026-002', note: 'Defective item returned by customer', createdBy: admin.id, createdAt: new Date('2026-03-08') },
+      { productId: inventoryProducts[5]?.id, type: 'adjustment', quantity: 2, reference: 'ADJ-2026-003', note: 'Found during warehouse audit', createdBy: admin.id, createdAt: new Date('2026-03-10') },
+    ]
+
+    movementsCreated = 0
+    for (const movement of inventoryMovements) {
+      if (movement.productId) {
+        await db.inventoryMovement.create({ data: movement as { productId: string; type: string; quantity: number; reference: string; note: string; createdBy: string; createdAt: Date } })
+        movementsCreated++
+      }
+    }
+
+    console.log(`✅ ${movementsCreated} inventory movements created`)
+
+    // ─── Loyalty Transactions ─────────────────────────────────
+    console.log('🏅 Creating loyalty transactions...')
+
+    loyaltyTransactions = [
+      { userId: guestUser.id, type: 'earn', points: 50, description: 'نقاط من الطلب NBD-20260301-1234', createdAt: new Date('2026-03-01') },
+      { userId: guestUser.id, type: 'earn', points: 35, description: 'نقاط من الطلب NBD-20260305-2345', createdAt: new Date('2026-03-05') },
+      { userId: guestUser.id, type: 'bonus', points: 25, description: 'مكافأة ترحيبية للعميل الجديد', createdAt: new Date('2026-02-20') },
+      { userId: guestUser.id, type: 'redeem', points: -20, description: 'استبدال نقاط بخصم على الطلب', createdAt: new Date('2026-03-10') },
+      { userId: guestUser2.id, type: 'earn', points: 75, description: 'نقاط من الطلب NBD-20260220-8901', createdAt: new Date('2026-02-20') },
+      { userId: guestUser2.id, type: 'earn', points: 60, description: 'نقاط من الطلب NBD-20260307-3456', createdAt: new Date('2026-03-07') },
+      { userId: guestUser2.id, type: 'bonus', points: 50, description: 'مكافأة عضوية ذهبية', createdAt: new Date('2026-02-01') },
+      { userId: guestUser2.id, type: 'redeem', points: -30, description: 'استبدال نقاط بخصم 30 دينار', createdAt: new Date('2026-03-05') },
+    ]
+
+    for (const txn of loyaltyTransactions) {
+      await db.loyaltyTransaction.create({ data: txn })
+    }
+
+    console.log(`✅ ${loyaltyTransactions.length} loyalty transactions created`)
+
+    // ─── Wallet Transactions ─────────────────────────────────
+    console.log('💰 Creating wallet transactions...')
+
+    walletTransactions = [
+      { userId: guestUser.id, type: 'deposit', amount: 100, currency: 'LYD', reference: 'WALLET-DEP-001', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-15') },
+      { userId: guestUser.id, type: 'cashback', amount: 15, currency: 'LYD', reference: 'NBD-20260301-1234', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-03-04') },
+      { userId: guestUser.id, type: 'refund', amount: 55, currency: 'LYD', reference: 'NBD-20260225-7890', description: 'استرداد مبلغ الطلب الملغى', status: 'completed', createdAt: new Date('2026-02-26') },
+      { userId: guestUser2.id, type: 'deposit', amount: 200, currency: 'LYD', reference: 'WALLET-DEP-002', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-10') },
+      { userId: guestUser2.id, type: 'cashback', amount: 25, currency: 'LYD', reference: 'NBD-20260220-8901', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-02-24') },
+      { userId: guestUser2.id, type: 'refund', amount: 12, currency: 'LYD', reference: 'ADJ-REFUND-001', description: 'تعويض عن منتج تالف', status: 'completed', createdAt: new Date('2026-03-08') },
+    ]
+
+    for (const txn of walletTransactions) {
+      await db.walletTransaction.create({ data: txn })
+    }
+
+    console.log(`✅ ${walletTransactions.length} wallet transactions created`)
+
+  } else {
+    console.log('⏭️  بيانات العرض التجريبية متخطاة — ALLOW_DEMO_USERS != "true" (مستخدمون، طلبات نموذجية، موردون، مراجعات، حركات وهمية)')
   }
-
-  console.log(`✅ ${movementsCreated} inventory movements created`)
-
-  // ─── Loyalty Transactions ─────────────────────────────────
-  console.log('🏅 Creating loyalty transactions...')
-
-  const loyaltyTransactions = [
-    { userId: guestUser.id, type: 'earn', points: 50, description: 'نقاط من الطلب NBD-20260301-1234', createdAt: new Date('2026-03-01') },
-    { userId: guestUser.id, type: 'earn', points: 35, description: 'نقاط من الطلب NBD-20260305-2345', createdAt: new Date('2026-03-05') },
-    { userId: guestUser.id, type: 'bonus', points: 25, description: 'مكافأة ترحيبية للعميل الجديد', createdAt: new Date('2026-02-20') },
-    { userId: guestUser.id, type: 'redeem', points: -20, description: 'استبدال نقاط بخصم على الطلب', createdAt: new Date('2026-03-10') },
-    { userId: guestUser2.id, type: 'earn', points: 75, description: 'نقاط من الطلب NBD-20260220-8901', createdAt: new Date('2026-02-20') },
-    { userId: guestUser2.id, type: 'earn', points: 60, description: 'نقاط من الطلب NBD-20260307-3456', createdAt: new Date('2026-03-07') },
-    { userId: guestUser2.id, type: 'bonus', points: 50, description: 'مكافأة عضوية ذهبية', createdAt: new Date('2026-02-01') },
-    { userId: guestUser2.id, type: 'redeem', points: -30, description: 'استبدال نقاط بخصم 30 دينار', createdAt: new Date('2026-03-05') },
-  ]
-
-  for (const txn of loyaltyTransactions) {
-    await db.loyaltyTransaction.create({ data: txn })
-  }
-
-  console.log(`✅ ${loyaltyTransactions.length} loyalty transactions created`)
-
-  // ─── Wallet Transactions ─────────────────────────────────
-  console.log('💰 Creating wallet transactions...')
-
-  const walletTransactions = [
-    { userId: guestUser.id, type: 'deposit', amount: 100, currency: 'LYD', reference: 'WALLET-DEP-001', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-15') },
-    { userId: guestUser.id, type: 'cashback', amount: 15, currency: 'LYD', reference: 'NBD-20260301-1234', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-03-04') },
-    { userId: guestUser.id, type: 'refund', amount: 55, currency: 'LYD', reference: 'NBD-20260225-7890', description: 'استرداد مبلغ الطلب الملغى', status: 'completed', createdAt: new Date('2026-02-26') },
-    { userId: guestUser2.id, type: 'deposit', amount: 200, currency: 'LYD', reference: 'WALLET-DEP-002', description: 'إيداع رصيد في المحفظة', status: 'completed', createdAt: new Date('2026-02-10') },
-    { userId: guestUser2.id, type: 'cashback', amount: 25, currency: 'LYD', reference: 'NBD-20260220-8901', description: 'استرداد نقدي من الطلب', status: 'completed', createdAt: new Date('2026-02-24') },
-    { userId: guestUser2.id, type: 'refund', amount: 12, currency: 'LYD', reference: 'ADJ-REFUND-001', description: 'تعويض عن منتج تالف', status: 'completed', createdAt: new Date('2026-03-08') },
-  ]
-
-  for (const txn of walletTransactions) {
-    await db.walletTransaction.create({ data: txn })
-  }
-
-  console.log(`✅ ${walletTransactions.length} wallet transactions created`)
-
   // ─── Summary ────────────────────────────────────────────────
   console.log('\n🎉 Seed completed successfully!')
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
   console.log(`📂 Categories:     ${categories.length} (6 ACTIVE_MVP + 8 PHASE_2 + 4 PHASE_3)`)
   console.log(`📦 Products:       ${createdProducts.length} (41 kitchenware + 72 fashion/footwear + 24 home/electronics + 6 oud + 6 accessories)`)
   console.log(`👤 Admin User:     ${admin.phone}`)
-  console.log(`👥 Guest Users:    2`)
+  console.log(`👥 Guest Users:    ${demoDataAllowed ? 2 : 0}`)
   console.log(`🏪 Vendors:        ${createdVendors.length}`)
   console.log(`🚩 Feature Flags:  ${featureFlags.length}`)
   console.log(`🔔 Notifications:  ${notifications.length}`)
@@ -1967,7 +1976,7 @@ async function main() {
   console.log(`📋 Inv. Movements: ${movementsCreated}`)
   console.log(`🏅 Loyalty Txns:   ${loyaltyTransactions.length}`)
   console.log(`💰 Wallet Txns:    ${walletTransactions.length}`)
-  console.log(`🛒 Sample Orders:  8`)
+  console.log(`🛒 Sample Orders:  ${demoDataAllowed ? 8 : 0}`)
   console.log(`🔧 Product Attrs:  ${attributesUpdated}`)
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 }

@@ -115,6 +115,31 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    // T5-F11: NO direct wallet writes on this route — the wallet balance is
+    // owned exclusively by the guarded wallet machine (POST/PATCH
+    // /api/admin/users/wallet with per-operation CAS, WalletTransaction
+    // ledger and AuditLog). A bare balance SET here would silently erase the
+    // deposit-approval trail and bypass every ceiling.
+    if (walletBalance !== undefined) {
+      return NextResponse.json(
+        {
+          error:
+            'Direct walletBalance changes are not allowed here. Use the guarded wallet endpoints (POST /api/admin/users/wallet to record a deposit / PATCH to approve or settle) — they write the wallet ledger and audit log atomically.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // T5-F11: role changes are limited to the known roles — arbitrary
+    // strings would corrupt authorization data.
+    const VALID_ROLES = ['customer', 'admin'];
+    if (role !== undefined && !VALID_ROLES.includes(role)) {
+      return NextResponse.json(
+        { error: `role must be one of: ${VALID_ROLES.join(', ')}` },
+        { status: 400 }
+      );
+    }
+
     // Build update data — only include fields that are provided
     const data: any = {};
     if (name !== undefined) data.name = name;
@@ -122,7 +147,6 @@ export async function PATCH(request: NextRequest) {
     if (isActive !== undefined) data.isActive = isActive;
     if (role !== undefined) data.role = role;
     if (loyaltyTier !== undefined) data.loyaltyTier = loyaltyTier;
-    if (walletBalance !== undefined) data.walletBalance = walletBalance;
 
     const user = await db.user.update({
       where: { id },

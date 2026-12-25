@@ -67,6 +67,9 @@ agent-ctx/
 # User uploads
 upload/
 
+# Operational cycle reports (recon-scheduler M-06) — runtime artifacts, not source
+/reports/
+
 # Release builds (APK, tar.gz)
 releases/
 *.apk
@@ -99,6 +102,10 @@ public/assets/
 prisma/dev.db
 db/*.db
 *.db-journal
+# Runtime databases anywhere (mock stores, local caches) — never source
+*.db
+# Uploaded files served publicly must never enter git (financial documents privacy)
+public/uploads/
 
 # Development notes
 worklog.md
@@ -110,3 +117,11 @@ gen-log.txt
 .env*
 test-results/
 e2e/screenshot.cjs
+
+# قاعدة لاحقة تلغي السابقة (git): أبقِ نموذج البيئة مقروءاً رغم .env* أعلاه
+!.env.example
+
+# قواعد بيانات مزودي المحاكاة وقت التشغيل (sms-mock / ezonepay-mock) — ليست مصدراً
+mini-services/*/mock.db
+mini-services/*/mock.db-shm
+mini-services/*/mock.db-wal

@@ -1,9 +1,0 @@
-.env*
-node_modules
-prisma/dev.db
-db
-D:\temp
-.next
-android
-out
-D:\temp\opencode

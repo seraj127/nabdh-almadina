@@ -23,10 +23,13 @@ const PUBLIC_ROUTES = [
   '/api/categories',
   '/api/delivery-zones',
   '/api/admin/coupons/validate',
-  '/api/admin/seed-categories',
-  '/api/admin/seed-subcategories',
-  '/api/supabase/health',
-  '/api/supabase/test-connection',
+  // Reconciliation: protected INSIDE the route (internal scheduler token OR
+  // admin session) — the middleware must not preempt its dual auth.
+  '/api/admin/payments/reconcile',
+  // SEC-05/06: supabase/health + test-connection REMOVED from the public
+  // list — diagnostic endpoints are now admin-gated inside their handlers.
+  // admin/seed-categories + seed-subcategories REMOVED too — their handlers
+  // enforce requireAdmin; listing them here only weakened that defense.
 ];
 
 // Routes that require admin authentication

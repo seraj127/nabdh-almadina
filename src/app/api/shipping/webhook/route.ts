@@ -2,6 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { db } from '@/lib/db';
 import { getCarrierAdapter } from '@/lib/shipping-integration';
+import {
+  releaseOrderStock,
+  releaseCouponForOrder,
+  reverseLoyaltyForOrder,
+  deductStockOnDelivery,
+  OrderSideEffectError,
+  type OrderForSideEffects,
+} from '@/lib/order-side-effects';
+import { refundOrderOnCancellation } from '@/lib/refunds';
+import { isDbDeadlock } from '@/lib/order-side-effects';
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +67,10 @@ export async function POST(request: NextRequest) {
     let failureReason: string | undefined;
     let waybillNumber: string | undefined;
     let resolvedCarrierCode: string;
+    // F-9: explicit COD collection evidence. `delivered` alone NEVER implies
+    // collection — the order becomes paid only when the carrier event carries
+    // codCollected === true (or a later confirmation event does).
+    let codCollectedExplicit = false;
 
     // Check if this is a carrier-specific format
     if (carrierCode) {
@@ -86,6 +100,7 @@ export async function POST(request: NextRequest) {
       actualDelivery = body.actualDelivery ? new Date(body.actualDelivery) : undefined;
       failureReason = body.failureReason;
       waybillNumber = body.waybillNumber;
+      codCollectedExplicit = body.codCollected === true;
     }
 
     if (!resolvedCarrierCode || !trackingNumber || !status) {
@@ -189,7 +204,12 @@ export async function POST(request: NextRequest) {
       if (status === 'picked_up') updateData.actualPickup = actualDelivery || new Date();
       if (status === 'delivered') {
         updateData.actualDelivery = actualDelivery || new Date();
-        updateData.codCollected = Number(shipment.codAmount) > 0;
+        // F-9: NO inference from codAmount > 0 — collection is recorded ONLY
+        // on explicit carrier evidence. An unconfirmed delivery stays
+        // codCollected=false and is flagged by REC-10 until proven.
+        if (codCollectedExplicit) {
+          updateData.codCollected = true;
+        }
       }
       if (status === 'failed') updateData.failedAttempts = { increment: 1 };
 
@@ -199,80 +219,250 @@ export async function POST(request: NextRequest) {
       });
 
       // ─── Update order status based on shipment status ────────────
+      // C-02/I-03/I-05: the webhook now applies the SAME guarded effect
+      // machines as the admin path — COD collection marks the order PAID,
+      // delivery deducts stock+reservation atomically, and a return of an
+      // UNDELIVERED order cancels it with the full refund chain. A return
+      // AFTER delivery is flagged for inspection and NEVER auto-restocks.
       const orderStatusMap: Record<string, string> = {
         picked_up: 'shipped',
         in_transit: 'shipped',
         out_for_delivery: 'shipped',
         delivered: 'delivered',
         failed: 'shipped',
-        returned: 'cancelled',
       };
 
-      const newOrderStatus = orderStatusMap[status];
-      if (newOrderStatus && newOrderStatus !== shipment.order.status) {
-        await tx.order.update({
-          where: { id: shipment.orderId },
-          data: {
-            status: newOrderStatus,
-            ...(newOrderStatus === 'delivered' ? { deliveredAt: new Date() } : {}),
-            ...(newOrderStatus === 'cancelled' ? { cancelledAt: new Date() } : {}),
-          },
+      const isReturnEvent = status === 'returned';
+      const returnCancellableStatuses = ['pending', 'confirmed', 'processing', 'shipped'];
+      const orderCtx = async (): Promise<OrderForSideEffects> => {
+        const items = await tx.orderItem.findMany({
+          where: { orderId: shipment.orderId },
+          select: { productId: true, quantity: true },
         });
+        return {
+          id: shipment.order.id,
+          userId: shipment.order.userId,
+          orderNumber: shipment.order.orderNumber,
+          couponId: shipment.order.couponId,
+          currency: shipment.order.currency,
+          items,
+        };
+      };
 
+      const createStatusLog = async (noteStatus: string, note: string) => {
         await tx.orderStatusLog.create({
           data: {
             orderId: shipment.orderId,
-            status: newOrderStatus,
-            note: `[Webhook] Carrier ${resolvedCarrierCode}: ${status}${location ? ` at ${location}` : ''}`,
+            status: noteStatus,
+            note,
           },
         });
+      };
 
-        // ─── Send customer notification for key status changes ──────
-        const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
-          picked_up: {
-            titleAr: 'تم استلام شحنتك',
-            titleEn: 'Shipment Picked Up',
-            bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} تم استلامها بواسطة ${carrier.nameAr}`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been picked up by ${carrier.nameEn}`,
+      const notifyCustomer = async (msg: { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }) => {
+        await tx.notification.create({
+          data: {
+            userId: shipment.order.userId,
+            titleAr: msg.titleAr,
+            titleEn: msg.titleEn,
+            bodyAr: msg.bodyAr,
+            bodyEn: msg.bodyEn,
+            type: 'order',
           },
-          out_for_delivery: {
-            titleAr: 'شحنتك في الطريق إليك!',
-            titleEn: 'Your Shipment is Out for Delivery!',
-            bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل عبر ${carrier.nameAr}`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery via ${carrier.nameEn}`,
-          },
-          delivered: {
-            titleAr: 'تم تسليم شحنتك بنجاح',
-            titleEn: 'Your Shipment Has Been Delivered',
-            bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح. شكراً لتسوقك معنا!`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered. Thank you for shopping with us!`,
-          },
-          failed: {
-            titleAr: 'فشل تسليم الشحنة',
-            titleEn: 'Delivery Attempt Failed',
-            bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
-            bodyEn: `Delivery attempt failed for order #${shipment.order.orderNumber}. Will retry`,
-          },
-          returned: {
-            titleAr: 'تم إرجاع الشحنة',
-            titleEn: 'Shipment Returned',
-            bodyAr: `تم إرجاع شحنة طلبك رقم ${shipment.order.orderNumber}`,
-            bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been returned`,
-          },
-        };
+        });
+      };
 
-        const msg = statusMessages[status];
-        if (msg) {
-          await tx.notification.create({
-            data: {
+      const returnedMessages = {
+        titleAr: 'تم إرجاع الشحنة',
+        titleEn: 'Shipment Returned',
+        bodyAr: `تم إرجاع شحنة طلبك رقم ${shipment.order.orderNumber}`,
+        bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been returned`,
+      };
+
+      if (isReturnEvent) {
+        if (returnCancellableStatuses.includes(shipment.order.status)) {
+          // I-05: goods came back for an UNDELIVERED order → cancel with the
+          // full guarded chain (stock release, coupon release, loyalty
+          // reversal, wallet refund) — exactly the admin/customer machine.
+          const ctx = await orderCtx();
+          const claimed = await tx.order.updateMany({
+            where: { id: shipment.orderId, status: shipment.order.status },
+            data: { status: 'cancelled', cancelledAt: new Date() },
+          });
+          if (claimed.count !== 1) {
+            throw new OrderSideEffectError(
+              'ORDER_STATE_CONFLICT',
+              'Order status changed concurrently while processing the return webhook'
+            );
+          }
+          await releaseOrderStock(tx, ctx, 'Stock released due to shipment return (carrier webhook)');
+          await releaseCouponForOrder(tx, ctx);
+          await reverseLoyaltyForOrder(
+            tx,
+            ctx,
+            `Points reversed due to shipment return of order #${shipment.order.orderNumber}`
+          );
+          // F-3/F-8: the SAME unified cancellation-refund machine as the
+          // customer/admin paths — wallet CAS + wallet ledger + FORMAL Refund
+          // row + roll-up + audit, inside THIS transaction.
+          await refundOrderOnCancellation(tx, {
+            order: {
+              id: shipment.order.id,
               userId: shipment.order.userId,
-              titleAr: msg.titleAr,
-              titleEn: msg.titleEn,
-              bodyAr: msg.bodyAr,
-              bodyEn: msg.bodyEn,
-              type: 'order',
+              orderNumber: shipment.order.orderNumber,
+              currency: shipment.order.currency,
+            },
+            reason: 'Shipment returned to sender — wallet payment refunded',
+            actorId: null,
+          });
+          await createStatusLog('cancelled', `[Webhook] Carrier ${resolvedCarrierCode}: returned — order cancelled, stock released, wallet refunded`);
+          await notifyCustomer(returnedMessages);
+        } else if (shipment.order.status === 'delivered') {
+          // Post-delivery return: NEVER auto-restock (owner rule: inspection
+          // first). No ReturnCase/Inspection models exist — the audit log is
+          // the explicit pending-inspection record for the manual decision
+          // (return_to_available / return_writeoff via admin inventory).
+          await tx.auditLog.create({
+            data: {
+              userId: null,
+              action: 'RETURN_AWAITING_INSPECTION',
+              entity: 'Shipment',
+              entityId: shipment.id,
+              details: `Shipment ${shipment.trackingNumber} (order ${shipment.order.orderNumber}) returned AFTER delivery — goods awaiting inspection; no automatic restock. Decide via admin inventory (return/return_writeoff).`,
             },
           });
+          await notifyCustomer(returnedMessages);
+        }
+        // Other order states (cancelled/refunded/…): financial effects already
+        // applied by their own guarded paths — nothing to do here.
+      } else {
+        const newOrderStatus = orderStatusMap[status];
+        if (newOrderStatus && newOrderStatus !== shipment.order.status) {
+          // C-02/F-9: the order becomes PAID only when the carrier event
+          // carries EXPLICIT collection evidence (codCollected === true) —
+          // never inferred from the delivered status alone.
+          const codCollectedNow =
+            status === 'delivered' &&
+            codCollectedExplicit &&
+            shipment.order.paymentMethod === 'cod' &&
+            !['paid', 'refunded', 'partially_refunded'].includes(shipment.order.paymentStatus);
+
+          const claimed = await tx.order.updateMany({
+            where: { id: shipment.orderId, status: shipment.order.status },
+            data: {
+              status: newOrderStatus,
+              ...(newOrderStatus === 'delivered' ? { deliveredAt: new Date() } : {}),
+              ...(codCollectedNow ? { paymentStatus: 'paid' } : {}),
+            },
+          });
+          if (claimed.count !== 1) {
+            throw new OrderSideEffectError(
+              'ORDER_STATE_CONFLICT',
+              'Order status changed concurrently while processing the carrier webhook'
+            );
+          }
+
+          // I-03/S9: delivery must deduct stock+reservation through the SAME
+          // guarded machine as the admin path — no free goods via webhook.
+          // EXCEPTION (C-02): the carrier's delivery is a PHYSICAL FACT that
+          // must be recorded even when a pre-existing data drift means there
+          // is no reservation to consume (e.g. a manually-created shipment
+          // for an order whose reservation was never recorded). In that case
+          // the deduction is skipped with a LOUD audit flag for manual
+          // correction — never a silent clamp, never a rejected real event.
+          if (status === 'delivered') {
+            try {
+              await deductStockOnDelivery(tx, await orderCtx(), null);
+            } catch (stockErr) {
+              if (
+                stockErr instanceof OrderSideEffectError &&
+                stockErr.code === 'STOCK_DEDUCT_FAILED'
+              ) {
+                await tx.auditLog.create({
+                  data: {
+                    userId: null,
+                    action: 'DELIVERY_STOCK_INCONSISTENT',
+                    entity: 'Shipment',
+                    entityId: shipment.id,
+                    details: `Delivery recorded for order ${shipment.order.orderNumber} but the stock/reservation CAS failed (${stockErr.message}). Stock was NOT deducted — manual inventory correction required.`,
+                  },
+                });
+              } else {
+                throw stockErr;
+              }
+            }
+          }
+
+          await createStatusLog(
+            newOrderStatus,
+            `[Webhook] Carrier ${resolvedCarrierCode}: ${status}${location ? ` at ${location}` : ''}`
+          );
+
+          // ─── Send customer notification for key status changes ──────
+          const statusMessages: Record<string, { titleAr: string; titleEn: string; bodyAr: string; bodyEn: string }> = {
+            picked_up: {
+              titleAr: 'تم استلام شحنتك',
+              titleEn: 'Shipment Picked Up',
+              bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} تم استلامها بواسطة ${carrier.nameAr}`,
+              bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been picked up by ${carrier.nameEn}`,
+            },
+            out_for_delivery: {
+              titleAr: 'شحنتك في الطريق إليك!',
+              titleEn: 'Your Shipment is Out for Delivery!',
+              bodyAr: `شحنة طلبك رقم ${shipment.order.orderNumber} خرجت للتوصيل عبر ${carrier.nameAr}`,
+              bodyEn: `Your shipment for order #${shipment.order.orderNumber} is out for delivery via ${carrier.nameEn}`,
+            },
+            delivered: {
+              titleAr: 'تم تسليم شحنتك بنجاح',
+              titleEn: 'Your Shipment Has Been Delivered',
+              bodyAr: `تم تسليم شحنة طلبك رقم ${shipment.order.orderNumber} بنجاح. شكراً لتسوقك معنا!`,
+              bodyEn: `Your shipment for order #${shipment.order.orderNumber} has been delivered. Thank you for shopping with us!`,
+            },
+            failed: {
+              titleAr: 'فشل تسليم الشحنة',
+              titleEn: 'Delivery Attempt Failed',
+              bodyAr: `فشل تسليم شحنة طلبك رقم ${shipment.order.orderNumber}. سيتم إعادة المحاولة`,
+              bodyEn: `Delivery attempt failed for order #${shipment.order.orderNumber}. Will retry`,
+            },
+          };
+
+          const msg = statusMessages[status];
+          if (msg) {
+            await notifyCustomer(msg);
+          }
+        } else if (status === 'delivered' && codCollectedExplicit && !shipment.codCollected) {
+          // F-9 late confirmation: the order was ALREADY delivered and the
+          // carrier (or admin re-send) now confirms the cash collection
+          // (end-of-day settlement). Confirm idempotently — exactly ONE
+          // 'paid' transition ever.
+          const paidClaim = await tx.order.updateMany({
+            where: { id: shipment.orderId, paymentStatus: 'pending' },
+            data: { paymentStatus: 'paid' },
+          });
+          if (paidClaim.count === 1) {
+            await tx.orderStatusLog.create({
+              data: {
+                orderId: shipment.orderId,
+                status: 'paid',
+                note: `[Webhook] COD collection confirmed by carrier ${resolvedCarrierCode}`,
+              },
+            });
+            await tx.auditLog.create({
+              data: {
+                userId: null,
+                action: 'COD_COLLECTION_CONFIRMED',
+                entity: 'Shipment',
+                entityId: shipment.id,
+                details: JSON.stringify({
+                  orderId: shipment.orderId,
+                  orderNumber: shipment.order.orderNumber,
+                  evidence: 'carrier-webhook-explicit',
+                  paymentStatusAfter: 'paid',
+                }),
+                ip: null,
+              },
+            });
+          }
         }
       }
     });
@@ -282,6 +472,22 @@ export async function POST(request: NextRequest) {
       { headers: corsHeaders }
     );
   } catch (error) {
+    if (error instanceof OrderSideEffectError) {
+      // Financial/stock integrity conflicts (e.g. order status changed
+      // concurrently) are 409 — the carrier must not blindly replay them.
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: 409, headers: corsHeaders }
+      );
+    }
+    if (isDbDeadlock(error)) {
+      // F-7/PG: a deadlock victim rolled back completely — the carrier may
+      // safely replay the event (its effects are idempotent by design).
+      return NextResponse.json(
+        { error: 'Concurrent update conflict — nothing was applied. Replay the event.', code: 'DEADLOCK_RETRY' },
+        { status: 409, headers: corsHeaders }
+      );
+    }
     console.error('[SHIPPING_WEBHOOK_POST]', error);
     return NextResponse.json(
       { error: 'Webhook processing failed' },

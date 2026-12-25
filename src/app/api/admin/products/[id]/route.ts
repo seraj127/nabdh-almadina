@@ -97,7 +97,26 @@ export async function PUT(
     if (body.comparePrice !== undefined) updateData.comparePrice = body.comparePrice ? parseFloat(body.comparePrice) : null
     if (body.costPrice !== undefined) updateData.costPrice = body.costPrice ? parseFloat(body.costPrice) : null
     if (body.categoryId !== undefined) updateData.categoryId = body.categoryId
-    if (body.stock !== undefined) updateData.stock = body.stock
+    if (body.stock !== undefined) {
+      // Phase 1 / INV guardrail: stock must be a non-negative integer and
+      // can never drop below the CURRENT reservedStock (a lower value would
+      // make available-to-sell negative). rejected loudly — never clamped.
+      // reservedStock itself is NOT updatable from product admin (system-only).
+      const newStock = typeof body.stock === 'number' ? body.stock : parseInt(body.stock, 10)
+      if (!Number.isInteger(newStock) || newStock < 0) {
+        return NextResponse.json(
+          { error: 'قيمة المخزون يجب أن تكون عدداً صحيحاً غير سالب' },
+          { status: 400 }
+        )
+      }
+      if (newStock < existing.reservedStock) {
+        return NextResponse.json(
+          { error: `لا يمكن ضبط المخزون (${newStock}) أقل من المخزون المحجوز حالياً (${existing.reservedStock}) — المحجوز يُدار عبر دورة الطلبات فقط` },
+          { status: 400 }
+        )
+      }
+      updateData.stock = newStock
+    }
     if (body.images !== undefined) updateData.images = typeof body.images === 'string' ? body.images : JSON.stringify(body.images)
     if (body.mainImage !== undefined) updateData.mainImage = body.mainImage
     if (body.sku !== undefined) updateData.sku = body.sku

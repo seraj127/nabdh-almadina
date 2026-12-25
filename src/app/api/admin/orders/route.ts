@@ -96,30 +96,54 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Update order and create status log in a transaction
-    const [updatedOrder] = await db.$transaction([
-      db.order.update({
-        where: { id },
-        data: {
-          status,
-          ...(status === 'delivered' ? { deliveredAt: new Date() } : {}),
-          ...(status === 'cancelled' ? { cancelledAt: new Date() } : {}),
+    // T5-F13: the bulk route is deliberately limited to forward-progress
+    // statuses with NO financial/stock side effects. delivered / cancelled /
+    // refunded / partially_refunded MUST go through PATCH /api/admin/orders/[id],
+    // which runs the full guarded side-effect machine (stock deduction,
+    // reservation release, wallet refund, formal Refund ledger). This closes
+    // the parallel-path bypass that let a blind bulk update skip it all.
+    const SAFE_BULK_STATUSES = ['confirmed', 'processing', 'shipped'];
+    if (!SAFE_BULK_STATUSES.includes(status)) {
+      return NextResponse.json(
+        {
+          error:
+            `Bulk updates only allow: ${SAFE_BULK_STATUSES.join(', ')}. ` +
+            `Use PATCH /api/admin/orders/[id] for "${status}" — it applies the full financial/stock side-effect machine.`,
         },
-        include: {
-          user: {
-            select: { id: true, name: true, phone: true, email: true },
-          },
-          items: true,
+        { status: 400 }
+      );
+    }
+
+    // CAS claim: a concurrent change (customer cancellation, [id] route,
+    // webhook) makes this lose cleanly with 409 instead of overwriting.
+    const claimed = await db.order.updateMany({
+      where: { id, status: existing.status },
+      data: { status },
+    });
+    if (claimed.count !== 1) {
+      return NextResponse.json(
+        { error: 'Order status changed concurrently — no modification applied. Refresh and retry.' },
+        { status: 409 }
+      );
+    }
+
+    await db.orderStatusLog.create({
+      data: {
+        orderId: id,
+        status,
+        note: note || `Status changed to ${status}`,
+      },
+    });
+
+    const updatedOrder = await db.order.findUniqueOrThrow({
+      where: { id },
+      include: {
+        user: {
+          select: { id: true, name: true, phone: true, email: true },
         },
-      }),
-      db.orderStatusLog.create({
-        data: {
-          orderId: id,
-          status,
-          note: note || `Status changed to ${status}`,
-        },
-      }),
-    ]);
+        items: true,
+      },
+    });
 
     // ─── Auto-notification for customer ─────────────────────────────────
     try {

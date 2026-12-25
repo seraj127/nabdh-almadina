@@ -1,0 +1,769 @@
+     1→     1→import { NextRequest, NextResponse } from 'next/server'
+     2→     2→import { db } from '@/lib/db'
+     3→     3→import { sendEmailToUser } from '@/lib/email'
+     4→     4→import { requireAuth } from '@/lib/auth-utils'
+     5→     5→import { checkRateLimitIdentity } from '@/lib/rate-limit'
+     6→     6→import { initiateEzonePayOrderPayment, resolvePublicOrigin } from '@/lib/payments/ezonepay'
+     7→     7→
+     8→     8→export const dynamic = "force-dynamic"
+     9→     9→
+    10→    10→// ─── Arabic-aware zone text normalization (Phase 1 / delivery fee) ───
+    11→    11→// Normalizes city/area strings before matching an ACTIVE DeliveryZone:
+    12→    12→// removes tatweel, diacritics, unifies alef/yeh variants, collapses spaces.
+    13→    13→function normalizeZoneText(value: string | null | undefined): string {
+    14→    14→  if (!value) return ''
+    15→    15→  return value
+    16→    16→    .replace(/[\u0640]/g, '') // tatweel
+    17→    17→    .replace(/[\u064B-\u065F\u0670]/g, '') // arabic diacritics
+    18→    18→    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627') // alef variants → ا
+    19→    19→    .replace(/\u0649/g, '\u064A') // alef maqsura → ي
+    20→    20→    .replace(/\s+/g, ' ')
+    21→    21→    .trim()
+    22→    22→    .toLowerCase()
+    23→    23→};
+    24→    24→
+    25→    25→// Helper to generate order number: NM-YYYYMMDD-XXXX
+    26→    26→async function generateOrderNumber(): Promise<string> {
+    27→    27→  const now = new Date()
+    28→    28→  const dateStr = now.getFullYear().toString() +
+    29→    29→    String(now.getMonth() + 1).padStart(2, '0') +
+    30→    30→    String(now.getDate()).padStart(2, '0')
+    31→    31→
+    32→    32→  // Find the count of orders today to generate a sequential number
+    33→    33→  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    34→    34→  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    35→    35→
+    36→    36→  const todayOrderCount = await db.order.count({
+    37→    37→    where: {
+    38→    38→      createdAt: {
+    39→    39→        gte: todayStart,
+    40→    40→        lt: todayEnd,
+    41→    41→      },
+    42→    42→    },
+    43→    43→  })
+    44→    44→
+    45→    45→  const sequence = String(todayOrderCount + 1).padStart(4, '0')
+    46→    46→  return `NM-${dateStr}-${sequence}`
+    47→    47→}
+    48→    48→
+    49→    49→interface OrderItemInput {
+    50→    50→  productId: string
+    51→    51→  name?: string
+    52→    52→  quantity: number
+    53→    53→  price?: number
+    54→    54→}
+    55→    55→
+    56→    56→interface AddressInput {
+    57→    57→  fullName?: string
+    58→    58→  phone?: string
+    59→    59→  city?: string
+    60→    60→  area?: string
+    61→    61→  streetAddress?: string
+    62→    62→  notes?: string
+    63→    63→}
+    64→    64→
+    65→    65→interface CreateOrderBody {
+    66→    66→  userId: string
+    67→    67→  items: OrderItemInput[]
+    68→    68→  addressId?: string
+    69→    69→  address?: AddressInput
+    70→    70→  paymentMethod?: string
+    71→    71→  notes?: string
+    72→    72→  couponCode?: string
+    73→    73→  // NOTE (Phase 1): client-supplied `deliveryFee` / `discount` are NO LONGER
+    74→    74→  // accepted. The delivery fee is derived server-side from an ACTIVE
+    75→    75→  // DeliveryZone only; the discount is derived from the coupon only.
+    76→    76→}
+    77→    77→
+    78→    78→// GET: Track order by orderNumber OR list orders by userId
+    79→    79→export async function GET(request: NextRequest) {
+    80→    80→  try {
+    81→    81→    const authResult = await requireAuth(request);
+    82→    82→    if (authResult instanceof NextResponse) return authResult;
+    83→    83→    const { userId: authUserId } = authResult;
+    84→    84→
+    85→    85→    const { searchParams } = new URL(request.url)
+    86→    86→    const orderNumber = searchParams.get('orderNumber')
+    87→    87→    const userId = searchParams.get('userId')
+    88→    88→    const countOnly = searchParams.get('countOnly') === 'true'
+    89→    89→
+    90→    90→    // Lightweight count-only endpoint for header stats
+    91→    91→    if (userId && countOnly) {
+    92→    92→      if (userId !== authUserId) {
+    93→    93→        return NextResponse.json(
+    94→    94→          { error: 'Forbidden – you can only view your own orders' },
+    95→    95→          { status: 403 }
+    96→    96→        )
+    97→    97→      }
+    98→    98→      const count = await db.order.count({ where: { userId } })
+    99→    99→      return NextResponse.json({ count })
+   100→   100→    }
+   101→   101→
+   102→   102→    // If userId is provided, verify it matches authenticated user
+   103→   103→    if (userId) {
+   104→   104→      if (userId !== authUserId) {
+   105→   105→        return NextResponse.json(
+   106→   106→          { error: 'Forbidden – you can only view your own orders' },
+   107→   107→          { status: 403 }
+   108→   108→        )
+   109→   109→      }
+   110→   110→      const orders = await db.order.findMany({
+   111→   111→        where: { userId },
+   112→   112→        include: {
+   113→   113→          items: {
+   114→   114→            include: {
+   115→   115→              product: {
+   116→   116→                select: {
+   117→   117→                  id: true,
+   118→   118→                  nameAr: true,
+   119→   119→                  nameEn: true,
+   120→   120→                  mainImage: true,
+   121→   121→                },
+   122→   122→              },
+   123→   123→            },
+   124→   124→          },
+   125→   125→          statusLog: {
+   126→   126→            orderBy: { createdAt: 'asc' },
+   127→   127→          },
+   128→   128→        },
+   129→   129→        orderBy: { createdAt: 'desc' },
+   130→   130→        take: 20,
+   131→   131→      })
+   132→   132→
+   133→   133→      const transformedOrders = orders.map((order) => ({
+   134→   134→        ...order,
+   135→   135→        subtotal: Number(order.subtotal),
+   136→   136→        deliveryFee: Number(order.deliveryFee),
+   137→   137→        discount: Number(order.discount),
+   138→   138→        total: Number(order.total),
+   139→   139→        items: order.items.map((item) => ({
+   140→   140→          ...item,
+   141→   141→          price: Number(item.price),
+   142→   142→          total: Number(item.total),
+   143→   143→        })),
+   144→   144→      }))
+   145→   145→
+   146→   146→      return NextResponse.json({ orders: transformedOrders })
+   147→   147→    }
+   148→   148→
+   149→   149→    if (!orderNumber) {
+   150→   150→      return NextResponse.json(
+   151→   151→        { error: 'Order number or userId is required' },
+   152→   152→        { status: 400 }
+   153→   153→      )
+   154→   154→    }
+   155→   155→
+   156→   156→    const order = await db.order.findUnique({
+   157→   157→      where: { orderNumber },
+   158→   158→      include: {
+   159→   159→        items: {
+   160→   160→          include: {
+   161→   161→            product: {
+   162→   162→              select: {
+   163→   163→                id: true,
+   164→   164→                nameAr: true,
+   165→   165→                nameEn: true,
+   166→   166→                mainImage: true,
+   167→   167→              },
+   168→   168→            },
+   169→   169→          },
+   170→   170→        },
+   171→   171→        statusLog: {
+   172→   172→          orderBy: {
+   173→   173→            createdAt: 'asc',
+   174→   174→          },
+   175→   175→        },
+   176→   176→        address: true,
+   177→   177→        shipment: {
+   178→   178→          include: {
+   179→   179→            carrier: {
+   180→   180→              select: {
+   181→   181→                id: true,
+   182→   182→                nameAr: true,
+   183→   183→                nameEn: true,
+   184→   184→                code: true,
+   185→   185→                trackingUrl: true,
+   186→   186→              },
+   187→   187→            },
+   188→   188→            logs: {
+   189→   189→              orderBy: { occurredAt: 'desc' },
+   190→   190→              take: 10,
+   191→   191→            },
+   192→   192→          },
+   193→   193→        },
+   194→   194→      },
+   195→   195→    })
+   196→   196→
+   197→   197→    if (!order) {
+   198→   198→      return NextResponse.json(
+   199→   199→        { error: 'Order not found' },
+   200→   200→        { status: 404 }
+   201→   201→      )
+   202→   202→    }
+   203→   203→
+   204→   204→    // Verify the authenticated user owns this order
+   205→   205→    if (order.userId !== authUserId) {
+   206→   206→      return NextResponse.json(
+   207→   207→        { error: 'Forbidden – you can only view your own orders' },
+   208→   208→        { status: 403 }
+   209→   209→      )
+   210→   210→    }
+   211→   211→
+   212→   212→    // Convert Decimal fields to numbers
+   213→   213→    const transformedOrder = {
+   214→   214→      ...order,
+   215→   215→      subtotal: Number(order.subtotal),
+   216→   216→      deliveryFee: Number(order.deliveryFee),
+   217→   217→      discount: Number(order.discount),
+   218→   218→      total: Number(order.total),
+   219→   219→      items: order.items.map((item) => ({
+   220→   220→        ...item,
+   221→   221→        price: Number(item.price),
+   222→   222→        total: Number(item.total),
+   223→   223→      })),
+   224→   224→      shipment: order.shipment ? {
+   225→   225→        ...order.shipment,
+   226→   226→        weight: order.shipment.weight ? Number(order.shipment.weight) : null,
+   227→   227→        shippingCost: Number(order.shipment.shippingCost),
+   228→   228→        codAmount: Number(order.shipment.codAmount),
+   229→   229→        logs: order.shipment.logs?.map((log: any) => ({
+   230→   230→          ...log,
+   231→   231→          latitude: log.latitude ? Number(log.latitude) : null,
+   232→   232→          longitude: log.longitude ? Number(log.longitude) : null,
+   233→   233→        })),
+   234→   234→      } : null,
+   235→   235→    }
+   236→   236→
+   237→   237→    return NextResponse.json({ order: transformedOrder })
+   238→   238→  } catch (error) {
+   239→   239→    console.error('Error tracking order:', error)
+   240→   240→    return NextResponse.json(
+   241→   241→      { error: 'Failed to track order' },
+   242→   242→      { status: 500 }
+   243→   243→    )
+   244→   244→  }
+   245→   245→}
+   246→   246→
+   247→   247→// POST: Create a new order
+   248→   248→export async function POST(request: NextRequest) {
+   249→   249→  try {
+   250→   250→    const authResult = await requireAuth(request);
+   251→   251→    if (authResult instanceof NextResponse) return authResult;
+   252→   252→    const { userId: authUserId } = authResult;
+   253→   253→
+   254→   254→    // Interim per-instance rate limit (documented limitation — see
+   255→   255→    // src/lib/rate-limit.ts).
+   256→   256→    const limited = checkRateLimitIdentity(request, `order-create:${authUserId}`, {
+   257→   257→      limit: 10,
+   258→   258→      windowMs: 60 * 60 * 1000,
+   259→   259→    });
+   260→   260→    if (limited) return limited;
+   261→   261→
+   262→   262→    const body: CreateOrderBody = await request.json()
+   263→   263→    const { items, addressId, address, paymentMethod, notes, couponCode } = body
+   264→   264→
+   265→   265→    // Use authenticated userId instead of body userId
+   266→   266→    const userId = authUserId;
+   267→   267→
+   268→   268→    // ── Payment methods (Phase 2 / EzonePay) ────────────────────────
+   269→   269→    // COD: يُعالج بالكامل داخل هذا المسار (لا قيد دفع وهمي لطلبه).
+   270→   270→    // ezonepay: يُنشأ الطلب أولاً ثم يبدأ رابط دفع موقّع عبر بوابة EzonePay
+   271→   271→    // (المبلغ مشتق خادمياً من الطلب — لا يقبل من العميل). غيرها يُرفض.
+   272→   272→    const ALLOWED_PAYMENT_METHODS = ['cod', 'ezonepay']
+   273→   273→    if (paymentMethod !== undefined && !ALLOWED_PAYMENT_METHODS.includes(paymentMethod)) {
+   274→   274→      return NextResponse.json(
+   275→   275→        { error: 'طريقة الدفع غير المدعومة — الدفع عند الاستلام أو الدفع الإلكتروني عبر EzonePay' },
+   276→   276→        { status: 400 }
+   277→   277→      )
+   278→   278→    }
+   279→   279→
+   280→   280→    if (!items || !Array.isArray(items) || items.length === 0) {
+   281→   281→      return NextResponse.json(
+   282→   282→        { error: 'Order must contain at least one item' },
+   283→   283→        { status: 400 }
+   284→   284→      )
+   285→   285→    }
+   286→   286→
+   287→   287→    // Validate items
+   288→   288→    for (const item of items) {
+   289→   289→      if (!item.productId || !item.quantity || item.quantity < 1) {
+   290→   290→        return NextResponse.json(
+   291→   291→          { error: 'Each item must have a valid productId and quantity' },
+   292→   292→          { status: 400 }
+   293→   293→        )
+   294→   294→      }
+   295→   295→    }
+   296→   296→
+   297→   297→    // Check user exists
+   298→   298→    const user = await db.user.findUnique({ where: { id: userId } })
+   299→   299→    if (!user) {
+   300→   300→      return NextResponse.json(
+   301→   301→        { error: 'User not found' },
+   302→   302→        { status: 404 }
+   303→   303→      )
+   304→   304→    }
+   305→   305→
+   306→   306→    // Fetch all products in the order
+   307→   307→    const productIds = items.map((item) => item.productId)
+   308→   308→    const products = await db.product.findMany({
+   309→   309→      where: { id: { in: productIds } },
+   310→   310→    })
+   311→   311→
+   312→   312→    // Verify all products exist and are active
+   313→   313→    if (products.length !== productIds.length) {
+   314→   314→      const foundIds = new Set(products.map((p) => p.id))
+   315→   315→      const missingIds = productIds.filter((id) => !foundIds.has(id))
+   316→   316→      return NextResponse.json(
+   317→   317→        { error: `Products not found: ${missingIds.join(', ')}` },
+   318→   318→        { status: 404 }
+   319→   319→      )
+   320→   320→    }
+   321→   321→
+   322→   322→    // ─── Stock Validation ──────────────────────────────────────────────
+   323→   323→    const productMap = new Map(products.map((p) => [p.id, p]))
+   324→   324→    for (const item of items) {
+   325→   325→      const product = productMap.get(item.productId)!
+   326→   326→      const availableStock = product.stock - product.reservedStock
+   327→   327→      if (availableStock < item.quantity) {
+   328→   328→        return NextResponse.json(
+   329→   329→          { error: `Insufficient stock for ${product.nameAr}. Available: ${availableStock}, Requested: ${item.quantity}` },
+   330→   330→          { status: 400 }
+   331→   331→        )
+   332→   332→      }
+   333→   333→    }
+   334→   334→
+   335→   335→    // Calculate subtotal and build order items
+   336→   336→    let subtotal = 0
+   337→   337→    const orderItemsData = items.map((item) => {
+   338→   338→      const product = productMap.get(item.productId)!
+   339→   339→      const price = Number(product.price)
+   340→   340→      const total = price * item.quantity
+   341→   341→      subtotal += total
+   342→   342→
+   343→   343→      // Parse images to get the first image for the order item
+   344→   344→      let image = product.mainImage || null
+   345→   345→      if (!image && product.images) {
+   346→   346→        if (typeof product.images === 'string') {
+   347→   347→          try {
+   348→   348→            const parsed = JSON.parse(product.images)
+   349→   349→            const imgs = Array.isArray(parsed) ? parsed : [parsed]
+   350→   350→            image = imgs[0] || null
+   351→   351→          } catch {
+   352→   352→            // keep null
+   353→   353→          }
+   354→   354→        } else if (Array.isArray(product.images)) {
+   355→   355→          image = (product.images as any[])[0] || null
+   356→   356→        }
+   357→   357→      }
+   358→   358→
+   359→   359→      return {
+   360→   360→        productId: product.id,
+   361→   361→        nameAr: product.nameAr,
+   362→   362→        nameEn: product.nameEn,
+   363→   363→        price: product.price,
+   364→   364→        quantity: item.quantity,
+   365→   365→        total,
+   366→   366→        image,
+   367→   367→      }
+   368→   368→    })
+   369→   369→
+   370→   370→    // ─── Delivery fee: ACTIVE DeliveryZone rows ONLY (Phase 1 / C-FEE) ───
+   371→   371→    // Rules (owner decision):
+   372→   372→    //   1. City + area are normalized (tatweel/diacritics/alef variants).
+   373→   373→    //   2. A zone matches when normalized(city) matches AND (zone area is
+   374→   374→    //      null → covers the whole city, OR zone area/nameAr/nameEn
+   375→   375→    //      matches the normalized address area).
+   376→   376→    //   3. EXACTLY ONE candidate must match: zero → not serviceable (400),
+   377→   377→    //      more than one → ambiguous (400).
+   378→   378→    //   4. No fallback fee, no client-supplied fee, never free — the
+   379→   379→    //      freeAbove column is intentionally IGNORED for fee computation.
+   380→   380→    let deliveryFee: number;
+   381→   381→    const addrCity = address?.city;
+   382→   382→    const activeZones = await db.deliveryZone.findMany({
+   383→   383→      where: { isActive: true },
+   384→   384→    });
+   385→   385→
+   386→   386→    const candidates = activeZones.filter((zone) => {
+   387→   387→      const zoneCity = normalizeZoneText(zone.city);
+   388→   388→      if (!addrCity || zoneCity !== normalizeZoneText(addrCity)) return false;
+   389→   389→      const zoneArea = normalizeZoneText(zone.area);
+   390→   390→      if (!zoneArea) return true; // null/empty area = covers the whole city
+   391→   391→      const addrArea = normalizeZoneText(address?.area);
+   392→   392→      if (!addrArea) return false;
+   393→   393→      return (
+   394→   394→        zoneArea === addrArea ||
+   395→   395→        normalizeZoneText(zone.nameAr) === addrArea ||
+   396→   396→        normalizeZoneText(zone.nameEn) === addrArea
+   397→   397→      );
+   398→   398→    });
+   399→   399→
+   400→   400→    if (candidates.length === 0) {
+   401→   401→      return NextResponse.json(
+   402→   402→        { error: 'التوصيل غير متاح لهذه المنطقة حالياً — لا توجد منطقة توصيل نشطة مطابقة' },
+   403→   403→        { status: 400 }
+   404→   404→      )
+   405→   405→    }
+   406→   406→    if (candidates.length > 1) {
+   407→   407→      return NextResponse.json(
+   408→   408→        { error: 'مطابقة غامضة لمنطقة التوصيل — حدد المدينة/المنطقة بدقة' },
+   409→   409→        { status: 400 }
+   410→   410→      )
+   411→   411→    }
+   412→   412→
+   413→   413→    deliveryFee = Number(candidates[0].fee);
+   414→   414→    if (!Number.isFinite(deliveryFee) || deliveryFee < 0) {
+   415→   415→      return NextResponse.json(
+   416→   416→        { error: 'رسوم التوصيل للمنطقة المحددة غير صالحة' },
+   417→   417→        { status: 400 }
+   418→   418→      )
+   419→   419→    }
+   420→   420→
+   421→   421→    // ─── Discount from coupon ──────────────────────────────────────────
+   422→   422→    let discount = 0
+   423→   423→    let appliedCouponId: string | null = null
+   424→   424→    // Tracks whether the provided coupon was rejected so we can 400-fast
+   425→   425→    // instead of silently creating an order without the promised discount.
+   426→   426→    let couponError: string | null = null
+   427→   427→
+   428→   428→    // Validate coupon if provided
+   429→   429→    if (couponCode) {
+   430→   430→      // Normalize uniformly so "SAVE10", " save10 " and "save10" all match.
+   431→   431→      const normalizedCode = couponCode.toUpperCase().trim()
+   432→   432→      const coupon = await db.coupon.findUnique({
+   433→   433→        where: { code: normalizedCode },
+   434→   434→      })
+   435→   435→
+   436→   436→      if (!coupon) {
+   437→   437→        couponError = 'كوبون غير صالح - الكوبون غير موجود'
+   438→   438→      } else if (!coupon.isActive) {
+   439→   439→        couponError = 'هذا الكوبون غير مفعّل'
+   440→   440→      } else {
+   441→   441→        const now = new Date()
+   442→   442→        const started = !coupon.startsAt || now >= new Date(coupon.startsAt)
+   443→   443→        const notExpired = !coupon.expiresAt || now <= new Date(coupon.expiresAt)
+   444→   444→        const underLimit = !coupon.usageLimit || coupon.usageCount < coupon.usageLimit
+   445→   445→
+   446→   446→        if (!started) {
+   447→   447→          couponError = 'هذا الكوبون لم يبدأ بعد'
+   448→   448→        } else if (!notExpired) {
+   449→   449→          couponError = 'انتهت صلاحية هذا الكوبون'
+   450→   450→        } else if (!underLimit) {
+   451→   451→          couponError = 'تم تجاوز الحد الأقصى لاستخدام هذا الكوبون'
+   452→   452→        } else {
+   453→   453→          // Check per-user limit
+   454→   454→          let userAllowed = true
+   455→   455→          if (coupon.perUserLimit && userId) {
+   456→   456→            // Only count non-cancelled orders — a cancelled order already
+   457→   457→            // released its stock and refunded loyalty, so it must not also
+   458→   458→            // permanently consume the user's quota for this coupon.
+   459→   459→            const userUsageCount = await db.order.count({
+   460→   460→              where: {
+   461→   461→                userId,
+   462→   462→                couponId: coupon.id,
+   463→   463→                status: { notIn: ['cancelled'] },
+   464→   464→              },
+   465→   465→            })
+   466→   466→            if (userUsageCount >= coupon.perUserLimit) {
+   467→   467→              userAllowed = false
+   468→   468→              couponError = 'لقد استخدمت هذا الكوبون الحد الأقصى المسموح لك'
+   469→   469→            }
+   470→   470→          }
+   471→   471→          if (userAllowed) {
+   472→   472→            let couponDiscount = 0
+   473→   473→            if (coupon.type === 'percentage') {
+   474→   474→              couponDiscount = (subtotal * Number(coupon.value)) / 100
+   475→   475→              if (coupon.maxDiscount && couponDiscount > Number(coupon.maxDiscount)) {
+   476→   476→                couponDiscount = Number(coupon.maxDiscount)
+   477→   477→              }
+   478→   478→            } else {
+   479→   479→              // Fixed discount - clamp to subtotal so discount doesn't exceed order value
+   480→   480→              couponDiscount = Math.min(Number(coupon.value), subtotal)
+   481→   481→            }
+   482→   482→            // Check minimum order
+   483→   483→            if (!coupon.minOrder || subtotal >= Number(coupon.minOrder)) {
+   484→   484→              discount = Math.round(couponDiscount * 100) / 100
+   485→   485→              appliedCouponId = coupon.id
+   486→   486→              // NOTE: usageCount is incremented inside db.$transaction below
+   487→   487→              // with an atomic guarded updateMany (prevents over-issuance and
+   488→   488→              // prevents burning the coupon if the order creation fails).
+   489→   489→            } else {
+   490→   490→              couponError = `الحد الأدنى للطلب ${Number(coupon.minOrder)} د.ل`
+   491→   491→            }
+   492→   492→          }
+   493→   493→        }
+   494→   494→      }
+   495→   495→
+   496→   496→      // F2: reject the whole order loudly when the user supplied a coupon that
+   497→   497→      // could not be applied — never silently drop a promised discount.
+   498→   498→      if (couponError) {
+   499→   499→        return NextResponse.json(
+   500→   500→          { error: 'Coupon could not be applied', couponError },
+   501→   501→          { status: 400 }
+   502→   502→        )
+   503→   503→      }
+   504→   504→    }
+   505→   505→
+   506→   506→    const total = Math.max(0, subtotal + deliveryFee - discount)
+   507→   507→
+   508→   508→    // Generate order number
+   509→   509→    const orderNumber = await generateOrderNumber()
+   510→   510→
+   511→   511→    // ─── Save or find address ──────────────────────────────────────────
+   512→   512→    let savedAddressId = addressId || null
+   513→   513→    if (!savedAddressId && address && address.streetAddress && address.city) {
+   514→   514→      // Create address for this user if not existing
+   515→   515→      const newAddr = await db.address.create({
+   516→   516→        data: {
+   517→   517→          userId,
+   518→   518→          label: 'منزل' , // default label
+   519→   519→          address: address.streetAddress,
+   520→   520→          city: address.city,
+   521→   521→          area: address.area || null,
+   522→   522→          notes: address.notes || null,
+   523→   523→          isDefault: false,
+   524→   524→        },
+   525→   525→      })
+   526→   526→      savedAddressId = newAddr.id
+   527→   527→    }
+   528→   528→
+   529→   529→    // Create order with items and initial status log, reserving stock atomically
+   530→   530→    const order = await db.$transaction(async (tx) => {
+   531→   531→      // F1 — Coupon usage is claimed inside the same transaction as order
+   532→   532→      // creation. If order creation fails (stock, DB error), the whole
+   533→   533→      // transaction rolls back and the coupon is NEVER consumed without a
+   534→   534→      // matching order.
+   535→   535→      if (appliedCouponId) {
+   536→   536→        // Guard: only consume if still active and (if limited) still under
+   537→   537→        // the global limit. We re-read to catch a limit that changed since
+   538→   538→        // the outer pre-check ran.
+   539→   539→        const fresh = await tx.coupon.findUnique({ where: { id: appliedCouponId } })
+   540→   540→        const stillValid = fresh && fresh.isActive && (!fresh.usageLimit || fresh.usageCount < fresh.usageLimit)
+   541→   541→        if (!stillValid) {
+   542→   542→          // Rolling back here changes nothing — the outside order code will
+   543→   543→          // surface this as a hard failure (see catch below → COUPON_CLAIM_FAILED).
+   544→   544→          throw new Error('COUPON_CLAIM_FAILED')
+   545→   545→        }
+   546→   546→        await tx.coupon.update({
+   547→   547→          where: { id: appliedCouponId },
+   548→   548→          data: { usageCount: { increment: 1 } },
+   549→   549→        })
+   550→   550→      }
+   551→   551→
+   552→   552→      const createdOrder = await tx.order.create({
+   553→   553→        data: {
+   554→   554→          userId,
+   555→   555→          orderNumber,
+   556→   556→          status: 'pending',
+   557→   557→          paymentMethod: paymentMethod || 'cod',
+   558→   558→          paymentStatus: 'pending',
+   559→   559→          subtotal,
+   560→   560→          deliveryFee,
+   561→   561→          discount,
+   562→   562→          total,
+   563→   563→          currency: 'LYD',
+   564→   564→          notes: notes || null,
+   565→   565→          couponId: appliedCouponId,
+   566→   566→          addressId: savedAddressId,
+   567→   567→          items: {
+   568→   568→            create: orderItemsData.map((item) => ({
+   569→   569→              productId: item.productId,
+   570→   570→              nameAr: item.nameAr,
+   571→   571→              nameEn: item.nameEn,
+   572→   572→              price: item.price,
+   573→   573→              quantity: item.quantity,
+   574→   574→              total: item.total,
+   575→   575→              image: item.image,
+   576→   576→            })),
+   577→   577→          },
+   578→   578→          statusLog: {
+   579→   579→            create: {
+   580→   580→              status: 'pending',
+   581→   581→              note: 'Order created',
+   582→   582→            },
+   583→   583→          },
+   584→   584→        },
+   585→   585→        include: {
+   586→   586→          items: true,
+   587→   587→          statusLog: {
+   588→   588→            orderBy: { createdAt: 'asc' },
+   589→   589→          },
+   590→   590→        },
+   591→   591→      })
+   592→   592→
+   593→   593→      // Reserve stock for each order item (atomic with order creation)
+   594→   594→      for (const item of orderItemsData) {
+   595→   595→        await tx.product.update({
+   596→   596→          where: { id: item.productId },
+   597→   597→          data: { reservedStock: { increment: item.quantity } },
+   598→   598→        })
+   599→   599→        await tx.inventoryMovement.create({
+   600→   600→          data: {
+   601→   601→            productId: item.productId,
+   602→   602→            type: 'reservation',
+   603→   603→            quantity: item.quantity,
+   604→   604→            reference: createdOrder.orderNumber,
+   605→   605→            note: 'Stock reserved for order',
+   606→   606→            createdBy: userId,
+   607→   607→          },
+   608→   608→        })
+   609→   609→      }
+   610→   610→
+   611→   611→      return createdOrder
+   612→   612→    })
+   613→   613→
+   614→   614→    // ─── Create notification for the user ──────────────────────────────
+   615→   615→    try {
+   616→   616→      await db.notification.create({
+   617→   617→        data: {
+   618→   618→          userId,
+   619→   619→          titleAr: 'تم استلام طلبك',
+   620→   620→          titleEn: 'Order Received',
+   621→   621→          bodyAr: `طلبك رقم ${orderNumber} تم استلامه بنجاح وسيتم معالجته قريباً`,
+   622→   622→          bodyEn: `Your order #${orderNumber} has been received and will be processed soon`,
+   623→   623→          type: 'order',
+   624→   624→        },
+   625→   625→      })
+   626→   626→    } catch {
+   627→   627→      // Non-critical - don't fail order creation
+   628→   628→    }
+   629→   629→
+   630→   630→    // ─── Send order confirmation email ──────────────────────────────
+   631→   631→    try {
+   632→   632→      sendEmailToUser(userId, 'order_confirmation', {
+   633→   633→        orderNumber,
+   634→   634→        items: orderItemsData.map((item) => ({
+   635→   635→          name: item.nameAr,
+   636→   636→          quantity: item.quantity,
+   637→   637→          price: Number(item.price),
+   638→   638→        })),
+   639→   639→        total,
+   640→   640→        estimatedDelivery: '3-5 أيام عمل',
+   641→   641→        customerName: user.name || 'عميل',
+   642→   642→      }).catch((err) => {
+   643→   643→        console.error('[Orders] Order confirmation email failed:', err)
+   644→   644→      })
+   645→   645→    } catch {
+   646→   646→      // Non-critical - don't fail order creation
+   647→   647→    }
+   648→   648→
+   649→   649→    // ─── Award loyalty points (1 point per 10 LYD) ───────────────────
+   650→   650→    try {
+   651→   651→      const pointsEarned = Math.floor(subtotal / 10)
+   652→   652→      if (pointsEarned > 0) {
+   653→   653→        await db.user.update({
+   654→   654→          where: { id: userId },
+   655→   655→          data: { loyaltyPoints: { increment: pointsEarned } },
+   656→   656→        })
+   657→   657→        await db.loyaltyTransaction.create({
+   658→   658→          data: {
+   659→   659→            userId,
+   660→   660→            type: 'earn',
+   661→   661→            points: pointsEarned,
+   662→   662→            orderId: order.id,
+   663→   663→            description: `Points earned for order #${orderNumber}`,
+   664→   664→          },
+   665→   665→        })
+   666→   666→      }
+   667→   667→    } catch {
+   668→   668→      // Non-critical - don't fail order creation
+   669→   669→    }
+   670→   670→
+   671→   671→    // ─── EzonePay: بدء الدفع الإلكتروني بعد إنشاء الطلب ──────────────
+   672→   672→    // الطلب يُنشأ أولاً (كما هو) ثم يبدأ الدفع؛ فشل بدء الدفع لا يهدم
+   673→   673→    // الطلب — يُعاد مع الاستجابة كي تعرضه الواجهة ويتيح إعادة المحاولة.
+   674→   674→    let paymentInit: Awaited<ReturnType<typeof initiateEzonePayOrderPayment>> | null = null
+   675→   675→    if ((paymentMethod ?? 'cod') === 'ezonepay') {
+   676→   676→      try {
+   677→   677→        paymentInit = await initiateEzonePayOrderPayment({
+   678→   678→          orderId: order.id,
+   679→   679→          orderNumber,
+   680→   680→          userId,
+   681→   681→          amount: total,
+   682→   682→          origin: resolvePublicOrigin(request),
+   683→   683→          customerName: user.name,
+   684→   684→          customerPhone: user.phone,
+   685→   685→        })
+   686→   686→        if (paymentInit.ok) {
+   687→   687→          try {
+   688→   688→            await db.notification.create({
+   689→   689→              data: {
+   690→   690→                userId,
+   691→   691→                titleAr: 'رابط الدفع جاهز',
+   692→   692→                titleEn: 'Payment Link Ready',
+   693→   693→                bodyAr: `أكمل دفع طلبك رقم ${orderNumber} عبر بوابة Ezone Pay`,
+   694→   694→                bodyEn: `Complete payment for order #${orderNumber} via Ezone Pay`,
+   695→   695→                type: 'payment',
+   696→   696→              },
+   697→   697→            })
+   698→   698→          } catch {
+   699→   699→            // Non-critical - don't fail order creation
+   700→   700→          }
+   701→   701→        }
+   702→   702→      } catch (err) {
+   703→   703→        console.error('[Orders] EzonePay initiation failed:', err)
+   704→   704→        paymentInit = { ok: false, code: 'EZP-INTERNAL', error: err instanceof Error ? err.message : String(err) }
+   705→   705→      }
+   706→   706→    }
+   707→   707→
+   708→   708→    // Convert Decimal fields in response
+   709→   709→    const transformedOrder = {
+   710→   710→      ...order,
+   711→   711→      subtotal: Number(order.subtotal),
+   712→   712→      deliveryFee: Number(order.deliveryFee),
+   713→   713→      discount: Number(order.discount),
+   714→   714→      total: Number(order.total),
+   715→   715→      items: order.items.map((item) => ({
+   716→   716→        ...item,
+   717→   717→        price: Number(item.price),
+   718→   718→        total: Number(item.total),
+   719→   719→      })),
+   720→   720→    }
+   721→   721→
+   722→   722→    return NextResponse.json(
+   723→   723→      {
+   724→   724→        success: true,
+   725→   725→        order: transformedOrder,
+   726→   726→        ...(paymentInit
+   727→   727→          ? {
+   728→   728→              payment: paymentInit.ok
+   729→   729→                ? {
+   730→   730→                    success: true,
+   731→   731→                    method: 'ezonepay',
+   732→   732→                    transactionId: paymentInit.transactionId,
+   733→   733→                    reference: paymentInit.reference,
+   734→   734→                    checkoutUrl: paymentInit.checkoutUrl,
+   735→   735→                    token: paymentInit.token,
+   736→   736→                    mode: paymentInit.mode,
+   737→   737→                    gatewayName: paymentInit.gatewayName,
+   738→   738→                    amount: total,
+   739→   739→                  }
+   740→   740→                : {
+   741→   741→                    success: false,
+   742→   742→                    method: 'ezonepay',
+   743→   743→                    code: paymentInit.code,
+   744→   744→                    error: paymentInit.error,
+   745→   745→                  },
+   746→   746→            }
+   747→   747→          : {}),
+   748→   748→      },
+   749→   749→      { status: 201 }
+   750→   750→    )
+   751→   751→  } catch (error) {
+   752→   752→    // A thrown COUPON_CLAIM_FAILED from inside the transaction means the coupon
+   753→   753→    // could not be safely claimed for this user right now (limit reached, or it
+   754→   754→    // became inactive between validation and checkout). Surface this as a
+   755→   755→    // actionable 400 instead of an ambiguous 500 so the client can tell the user.
+   756→   756→    if (error instanceof Error && error.message === 'COUPON_CLAIM_FAILED') {
+   757→   757→      return NextResponse.json(
+   758→   758→        { error: 'تعذر تطبيق الكوبون الآن — ربما وصل للحد الأقصى. حاول إعادة الطلب.', couponError: 'COUPON_CLAIM_FAILED' },
+   759→   759→        { status: 400 }
+   760→   760→      )
+   761→   761→    }
+   762→   762→    console.error('Error creating order:', error)
+   763→   763→    return NextResponse.json(
+   764→   764→      { error: 'Failed to create order' },
+   765→   765→      { status: 500 }
+   766→   766→    )
+   767→   767→  }
+   768→   768→}
+   769→   769→

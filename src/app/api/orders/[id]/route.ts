@@ -75,15 +75,24 @@ export async function PATCH(
     const pointsToRefund = loyaltyTx ? loyaltyTx.points : 0;
 
     // ─── Execute all cancellation operations in a transaction ────
-    await db.$transaction(async (tx) => {
-      // 1. Update order status
-      await tx.order.update({
-        where: { id },
-        data: {
-          status: 'cancelled',
-          cancelledAt: now,
-        },
+    // SEC-03: الفحص خارج المعاملة (check-then-act) يسمح بإلغائين
+    // متزامنين → إطلاق مخزون مرتين وخصم كوبون مرتين واسترداد نقاط
+    // مرتين. البديل: عملية تحديث شرطية واحدة (CAS) داخل المعاملة —
+    // الفائز الوحيد هو من ينقل الحالة فعلياً؛ الجميع الآخر يُرفض.
+    // SEC-03: CAS داخل المعاملة — مهلة صريحة (10 ث) لأن المعاملة
+    // تحرر مخزون كل صنف وتكتب حركات، وقد تتنافس مع إلغاء متزامن.
+    await db.$transaction(
+      async (tx) => {
+      // 1. CAS — claim the status transition atomically.
+      //    Exactly ONE concurrent request can move pending/confirmed →
+      //    cancelled. Everyone else sees count=0 and is rejected here.
+      const claimed = await tx.order.updateMany({
+        where: { id, status: { in: ['pending', 'confirmed'] } },
+        data: { status: 'cancelled', cancelledAt: now },
       });
+      if (claimed.count === 0) {
+        throw new Error('ORDER_NOT_CANCELLABLE');
+      }
 
       // 2. Create status log
       await tx.orderStatusLog.create({
@@ -117,10 +126,11 @@ export async function PATCH(
         });
       }
 
-      // 4. If coupon was used, decrement coupon usage count
+      // 4. If coupon was used, decrement coupon usage count — guarded so
+      //    the counter can never go negative (SEC-03 multi-release guard).
       if (order.couponId) {
-        await tx.coupon.update({
-          where: { id: order.couponId },
+        await tx.coupon.updateMany({
+          where: { id: order.couponId, usageCount: { gt: 0 } },
           data: { usageCount: { decrement: 1 } },
         });
       }
@@ -141,7 +151,9 @@ export async function PATCH(
           },
         });
       }
-    });
+      },
+      { timeout: 10_000, maxWait: 5_000 }
+    );
 
     // 6. Create notification (non-critical, wrap in try/catch)
     try {
@@ -171,6 +183,14 @@ export async function PATCH(
       refundedPoints: pointsToRefund,
     });
   } catch (error) {
+    // SEC-03: CAS rejection — someone else already moved the status
+    // (double-cancel race). Distinct, truthful 409 instead of a 500.
+    if (error instanceof Error && error.message === 'ORDER_NOT_CANCELLABLE') {
+      return NextResponse.json(
+        { error: 'الطلب لم يعد في حالة قابلة للإلغاء — رُفض الطلب لتجنب إلغاء مزدوج' },
+        { status: 409 }
+      );
+    }
     console.error('[ORDER_CANCEL_PATCH]', error);
     return NextResponse.json(
       { error: 'فشل في إلغاء الطلب' },

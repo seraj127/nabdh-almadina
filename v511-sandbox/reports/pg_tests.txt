@@ -1,0 +1,77 @@
+PASS [T-PG-CXL-01] P0-01: مسار سعيد — قلب الحالة ثم عكس كامل للصافي — 
+PASS [T-PG-CXL-3503-ORDER] P0-01: حركات العكس نتجت والحالة مقلوبة (3503 محقق ذاتياً) — 
+PASS [T-PG-CXL-02] P0-01: إلغاء مزدوج → E-CXL-02 — E-CXL-02: حالة الشحنة cancelled لا تسمح بالإلغاء
+PASS [T-PG-CXL-01b] P0-01: شحنة غير موجودة → E-CXL-01 — E-CXL-01: الشحنة 999999 غير موجودة (E-LOCK-404)
+PASS [T-PG-CXL-03] P0-01: إلغاء شحنة مسلَّمة → E-CXL-02 — E-CXL-02: حالة الشحنة delivered لا تسمح بالإلغاء
+PASS [T-PG-G-3503] E-GUARD-3503: عكس إلغاء خارج العقد قبل قلب الحالة — E-GUARD-3503: قلب حالة الشحنة إلى cancelled يسبق حركات العكس — الحالة الحالية planned
+PASS [T-PG-CXL-10] P0-07: نطاق مجمد يحجب الإلغاء → E-CXL-10 — E-CXL-10: الإلغاء محجوب بالتجميد — E-FRZ-03: النطاق movements مجمد — الكتابة مرفوضة (الحدث
+PASS [T-PG-CXL-CR43] P0-01/uq: عكس جزئي ثم إلغاء → E-CXL-09 (دليل CR-43) — E-CXL-09: استنفدت طاقة العكس للسطر 5 — المتبقي 6.000 (قيد العكس الواحد لكل هدف)
+PASS [T-PG-CXL-CR43-ATOMIC] P0-01: تدحرج كامل للمعاملة عند الفشل — الحالة بعد التدحرج: planned
+PASS [T-PG-CXL-CR43-LOCKED] uq: لا عكس يدوي ثانٍ ممكن أصلاً (استحكام CR-43) — E-LOCK-404: لا حركة تحرير قابلة للعكس للسطر 5
+PASS [T-PG-CXL-FAULT-SETUP] حقن عطل 3624 لاختبار التمرير — 
+PASS [T-PG-CXL-08] E-CXL-08: تمرير 3624 من داخل العقد — E-CXL-08: E-GUARD-3624: fault-injection
+PASS [T-PG-CXL-FAULT-TEARDOWN] إزالة عامل العزل — 
+PASS [T-PG-CXL-FAULT-SETUP2] حقن عطل 3621 لاختبار E-CXL-05 — 
+PASS [T-PG-CXL-05] E-CXL-05: تمرير 3621 من داخل العقد — E-CXL-05: E-GUARD-3621: fault-injection
+PASS [T-PG-CXL-FAULT-TEARDOWN2] إزالة عامل العزل الثاني — 
+PASS [T-PG-G-3501] بوابة 3501: كمية غير موجبة — E-GUARD-3501: كمية الحركة يجب أن تكون موجبة — وُجد 0.000
+PASS [T-PG-G-3502] بوابة 3502: دور غير معروف — E-GUARD-3502: دور الحركة غير معروف — وُجد theft
+PASS [T-PG-G-3523] بوابة 3523: تحرير بحالة draft — E-GUARD-3523: حركة التحرير تُدرج ملتزمة فقط — NEW.state=draft مرفوض
+PASS [T-PG-G-3625] بوابة 3625: عكس بحالة draft — E-GUARD-3625: حركة العكس تُدرج ملتزمة فقط — NEW.state=draft مرفوض
+PASS [T-PG-G-3705] بوابة 3705: استهلاك بحالة draft — E-GUARD-3705: حركة الاستهلاك تُدرج ملتزمة فقط — NEW.state=draft مرفوض
+PASS [T-PG-G-LOCK404] E-LOCK-404: شحنة غير موجودة للحركة — E-LOCK-404: الشحنة 999999 غير موجودة
+PASS [T-PG-G-3621] سقف القرار E-GUARD-3621 (صافٍ تراكمي) — E-GUARD-3621: تجاوز سقف القرار 6 — الصافي المتراكم 0.000 والمطلوب 10.000 والسقف 5.000
+PASS [T-PG-G-3622] سقف الطلب E-GUARD-3622 — E-GUARD-3622: تجاوز سقف الطلب 8 — الصافي المتراكم 0.000 والمطلوب 10.000 والسقف 5.000
+PASS [T-PG-G-3623] سقف سطر الطلب E-GUARD-3623 — E-GUARD-3623: تجاوز سقف سطر الطلب 9 — الصافي المتراكم 0.000 والمطلوب 10.000 والسقف 5.000
+PASS [T-PG-G-3602] عكس بلا هدف E-GUARD-3602 — E-GUARD-3602: reversal_target_id إلزامي لحركة العكس
+PASS [T-PG-G-3603] D-RTN-1/3603: هدف العكس ليس تحريراً — E-GUARD-3603: اتجاه العكس مخالف لـ D-RTN-1 — الهدف دور=reversal حالة=posted شحنة=1
+PASS [T-PG-G-3624] عكس يتجاوز الصافي المتبقي E-GUARD-3624 — E-GUARD-3624: العكس يتجاوز الصافي المتبقي من الهدف — المطلوب 11.000 والمتبقي 10.000
+PASS [T-PG-G-3624-OK] عكس ضمن الصافي يُقبل — 
+PASS [T-PG-G-UQ-REV] uq_mov_reversal_target: ازدواج عكس (23505) — duplicate key value violates unique constraint "uq_mov_reversal_target"
+PASS [T-PG-DELIVER] P1-08: التسليم ينشئ سلسلة الاستهلاك بمراجع فريدة — 
+PASS [T-PG-G-3701] 3701: تسليم مزدوج — E-GUARD-3701: حالة الشحنة delivered لا تسمح بالتسليم
+PASS [T-PG-G-3706] P1-09/3706: تحرير بعد التسليم — E-GUARD-3706: تحرير ممنوع — حالة الشحنة delivered
+PASS [T-PG-G-3702] 3702: استهلاك بلا مرجع — E-GUARD-3702: consume_ref إلزامي لحركة الاستهلاك
+PASS [T-PG-G-3704] 3704: لا تحرير متاح بعد الاستهلاك الكامل — E-GUARD-3704: الاستهلاك يتطلب تحريراً ملتزماً في السطر 11
+PASS [T-PG-G-3703-PREP] استهلاك يدوي جزئي ضمن الصافي يُقبل — 
+PASS [T-PG-G-3703] 3703: استهلاك يتجاوز الصافي المتبقي (الاستهلاك يُنقص) — E-GUARD-3703: الاستهلاك يتجاوز الصافي المتبقي — المطلوب 5.000 والمتبقي 4.000
+PASS [T-PG-UQ-CONSUME] uq_mov_consume_once: تكرار مرجع استهلاك — duplicate key value violates unique constraint "uq_mov_consume_once"
+PASS [T-PG-G-3707] 3707: استهلاك على شحنة غير مسلَّمة — E-GUARD-3707: الاستهلاك يتطلب شحنة مسلَّمة — الحالة planned
+PASS [T-PG-FRZ-COUNT] P0-07: مشغلات التجميد = 30 — العدد 30
+PASS [T-PG-FRZ-01] E-FRZ-01: نطاق NULL — E-FRZ-01: نطاق التجميد NULL — البوابة مغلقة دوماً (الحدث INSERT)
+PASS [T-PG-FRZ-02] E-FRZ-02: نطاق غير معرف — E-FRZ-02: النطاق unknown_scope غير معرف في integrity_freeze_scopes — البوابة مغلقة دوماً
+PASS [T-PG-FRZ-03-I] E-FRZ-03: إدراج على نطاق مجمد — E-FRZ-03: النطاق catalog مجمد — الكتابة مرفوضة (الحدث INSERT)
+PASS [T-PG-FRZ-03-U] E-FRZ-03: تحديث على نطاق مجمد — E-FRZ-03: النطاق catalog مجمد — الكتابة مرفوضة (الحدث UPDATE)
+PASS [T-PG-FRZ-03-D] E-FRZ-03: حذف على نطاق مجمد — E-FRZ-03: النطاق catalog مجمد — الكتابة مرفوضة (الحدث DELETE)
+PASS [T-PG-G-3538] P1-03/3538: qty محصّنة على الملتزمة — E-GUARD-3538: الخاصية الملتزمة qty محصّنة على الحركة الملتزمة 21
+PASS [T-PG-G-3543] P1-03/3543: committed_by محصّنة — E-GUARD-3543: الخاصية الملتزمة committed_by محصّنة على الحركة الملتزمة 21
+PASS [T-PG-G-3530] P1-03/3530: أي تعديل آخر على الملتزمة (notes) — E-GUARD-3530: الحركة الملتزمة 21 غير قابلة للتعديل
+PASS [T-PG-MOVIMM-02] E-MOV-IMM-02: حذف حركة ملتزمة — E-MOV-IMM-02: حذف حركة ملتزمة ممنوع — الحركة 21
+PASS [T-PG-RIMM-01] E-RIMM-01: code الشحنة محصّن — E-RIMM-01: العمود shipments.code محصّن ضد التعديل
+PASS [T-PG-RIMM-02] E-RIMM-02: حذف جدول يحمل أعمدة محصّنة — E-RIMM-02: حذف ممنوع — الجدول shipments يحمل أعمدة محصّنة
+PASS [T-PG-POLICY-POSTED] سياسة 3523/3625/3705: لا حركات غير ملتزمة في القاعدة — غير الملتزمة: 0
+PASS [T-PG-SECINVOKER] P0-01: SECURITY INVOKER معلن — prosecdef=false
+PASS [T-PG-SECDEF-16] P0-03 (≥16): مباشر/متعدد/NOINHERIT عبر inherit_option — {"aliceClerk":"direct_inherit","aliceSup":"inherited_multilevel","bobAud":"direct_noinherit"}
+PASS [T-PG-SECDEF-CYCLE-REJECT] اكتشاف: PG يرفض العضوية الدائرية بنفسه — role "cyc2" is a member of role "cyc1"
+PASS [T-PG-SECDEF-DEEP] P0-03: إغلاق عميق (5 مستويات) ينهى ويصل آخر دور — 
+PASS [T-PG-SECDEF-PRE16] P0-03 (pre16): الإرث عبر rolinherit للعضو — bob يرث (rolinherit=true) — kind=direct_inherit
+PASS [T-PG-SECDEF-PRE16-NOINH] P0-03 (pre16): بعد NOINHERIT على bob يتغير التصنيف — kind=direct_noinherit
+PASS [T-PG-FK-CLEAN] P0-04: تدقيق نظيف — لا التباس و manifest معبأ — ambiguous=0 manifest=18
+PASS [T-PG-FK-AMBIG] P0-04: كاشف الالتباس يرصد القيد المكرر عبر المخططين — ambiguous=2 صفوف=2
+PASS [T-PG-FK-GUARD] P0-04/CHK-FK-16: الفشل الصاخب عند الالتباس — CHK-FK-16: child/parent_identity_ambiguous — 2 قيود ملتبسة سُجلت في manifest_fk
+PASS [T-PG-FK-CLEAN2] P0-04: البيان يعود نظيفاً بعد الإزالة — ambiguous=0
+PASS [T-PG-SEQ-NO-LASTVAL] P0-02: nextval لا يغير البصمة (بلا last_value) — 4b49466df5bc634568f244a1a5fcc93a vs 4b49466df5bc634568f244a1a5fcc93a
+PASS [T-PG-SEQ-DRIFT] P0-02: تغيير التعريف يغير البصمة — 4b49466df5bc634568f244a1a5fcc93a vs bfea3a24426e794f89c4270ba47d3714
+PASS [T-PG-CORR-10X] P1-04: كشف العشرة أضعاف (المحركان بنفس النص) — ["TENFOLD_UP","TENFOLD_DOWN"]
+PASS [T-PG-IDENT-UID] P1-05/D-IDENT-1: الترميز len:component — uid=7:trigger
+PASS [T-PG-IDENT-ARGSIG] P1-05: توقيع الوسائط len:component/len:component — argsig=1:a/2:bc
+PASS [T-PG-IDENT-NULL] P1-05: مكوّن NULL مرفوض (Fail Closed) — E-IDENT-NULL: مكوّن هوية NULL مرفوض (D-IDENT-1)
+PASS [T-PG-MO-12CLASSES-BASE] P1-05: خط الأساس بلا سياسات/منظورات مجسدة — classes=12
+PASS [T-PG-MO-14CLASSES] P1-05: سجل الكائنات المدار — 14 فئة كاملة مع policy/matview — classes=14 objects=638
+PASS [T-PG-MO-REN1] P1-05: REN-1 عند إعادة تسمية كائن — drift=REN-1
+PASS [T-PG-MO-REC1] P1-05: REC-1 عند إعادة الإنشاء (oid جديد) — drift=REC-1
+PASS [T-PG-MO-DRIFT] P1-05: DEFINITION_DRIFT عند تغيير التعريف — drift=DEFINITION_DRIFT
+PASS [T-PG-GRANTS-7] P1-06: المنح المتوقعة = 7 — العدد 7
+PASS [T-PG-CHKSEC10-PRIV] P1-06/CHK-SEC-10: امتياز غير معروف يُرفض — new row for relation "secdef_expected_grants" violates check constraint "CHK-SEC-10"
+PASS [T-PG-CHKSEC10-SYS] P1-06/CHK-SEC-10: مستخدم نظام مرفوض — new row for relation "secdef_expected_grants" violates check constraint "CHK-SEC-10"
+TOTAL: 76 PASS / 0 FAIL

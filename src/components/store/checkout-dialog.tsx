@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   CheckCircle2,
@@ -13,10 +13,6 @@ import {
   Tag,
   X,
   MapPin,
-  Building2,
-  Wallet,
-  Upload,
-  Shield,
   AlertCircle,
 } from 'lucide-react';
 import {
@@ -72,6 +68,7 @@ interface DeliveryZone {
   nameAr: string;
   nameEn: string;
   city: string;
+  area?: string | null;
   fee: number;
   estimatedDays: number;
 }
@@ -87,12 +84,7 @@ interface AppliedCoupon {
   discount: number;
 }
 
-interface CardForm {
-  number: string;
-  expiry: string;
-  cvv: string;
-  holderName: string;
-}
+// NOTE (Phase 1): COD-only checkout — CardForm interface removed.
 
 export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   const { t, language, direction } = useLanguageStore(useShallow((s) => ({ t: s.t, language: s.language, direction: s.direction })));
@@ -138,26 +130,14 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   const [couponError, setCouponError] = useState('');
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
 
-  // Card payment form
-  const [cardForm, setCardForm] = useState<CardForm>({
-    number: '',
-    expiry: '',
-    cvv: '',
-    holderName: '',
-  });
-
-  // Bank transfer
-  const [bankReference, setBankReference] = useState('');
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
-  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
-  const receiptInputRef = useRef<HTMLInputElement>(null);
-
-  // Wallet
-  const [walletBalance, setWalletBalance] = useState<number>(0);
-  const [isLoadingWallet, setIsLoadingWallet] = useState(false);
+  // NOTE (Phase 1): card / bank-transfer / wallet payment state was
+  // REMOVED — COD is the only payment method and no payment routes are
+  // called from the store checkout.
 
   const subtotal = getSubtotal();
+  // Display-only indicative fee from the selected zone. The authoritative
+  // fee is computed SERVER-side from the ACTIVE DeliveryZone when the
+  // order is placed (Phase 1 / C-FEE) — never free, never client-set.
   const deliveryFee = selectedZone ? selectedZone.fee : 10;
   // IMPORTANT: coupon discount is dynamically recalculated from current subtotal
   const couponDiscount = useMemo(() => {
@@ -174,7 +154,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
   }, [appliedCoupon, subtotal]);
   const total = Math.max(0, subtotal + deliveryFee - couponDiscount);
   const currency = t('product.currency');
-  const hasSufficientBalance = walletBalance >= total;
 
   // Auto-remove coupon if it becomes invalid (e.g. subtotal dropped below minOrder)
   useEffect(() => {
@@ -207,24 +186,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
         });
     }
   }, [open]);
-
-  // Fetch wallet balance when wallet payment is selected
-  useEffect(() => {
-    if (paymentMethod === 'wallet' && isLoggedIn && currentUser) {
-      setIsLoadingWallet(true);
-      fetch(`/api/wallet?userId=${currentUser.id}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data.balance !== undefined) {
-            setWalletBalance(Number(data.balance));
-          }
-        })
-        .catch(() => {
-          setWalletBalance(0);
-        })
-        .finally(() => setIsLoadingWallet(false));
-    }
-  }, [paymentMethod, isLoggedIn, currentUser]);
 
   const getItemName = (item: (typeof items)[0]) =>
     language === 'ar' ? item.nameAr : item.nameEn;
@@ -314,31 +275,10 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
     }
   };
 
-  // Format card number with spaces
-  const formatCardNumber = (value: string) => {
-    const cleaned = value.replace(/\D/g, '');
-    const groups = cleaned.match(/.{1,4}/g);
-    return groups ? groups.join(' ') : cleaned;
-  };
-
-  // Format expiry MM/YY
-  const formatExpiry = (value: string) => {
-    const cleaned = value.replace(/\D/g, '');
-    if (cleaned.length >= 2) {
-      return cleaned.substring(0, 2) + '/' + cleaned.substring(2, 4);
-    }
-    return cleaned;
-  };
-
-  const handleReceiptUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setReceiptFile(file);
-      const url = URL.createObjectURL(file);
-      setReceiptPreview(url);
-    }
-  };
-
+  // ─── Place order (COD ONLY — Phase 1) ───
+  // Success (order number + clearCart) happens ONLY after the server
+  // confirms the order was created. On any failure the REAL error is
+  // shown and the cart is preserved (C-06). No payment routes are called.
   const handleSubmitOrder = async () => {
     setIsSubmitting(true);
     try {
@@ -349,143 +289,42 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
         quantity: item.quantity,
       }));
 
-      // Step 1: Create the order first
+      // Create the order — COD only; the server derives the delivery fee
+      // from the ACTIVE DeliveryZone and the discount from the coupon.
       const orderResponse = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: userId,
+          userId,
           items: orderItems,
-          paymentMethod,
-          fullName: shipping.fullName,
-          phone: shipping.phone,
-          address: shipping.address,
-          city: shipping.city,
-          notes: shipping.notes || undefined,
+          paymentMethod: 'cod',
+          address: {
+            fullName: shipping.fullName,
+            phone: shipping.phone,
+            city: shipping.city,
+            area: selectedZone?.area ?? undefined,
+            streetAddress: shipping.address,
+            notes: shipping.notes || undefined,
+          },
           couponCode: appliedCoupon?.code || undefined,
-          deliveryFee,
-          // Note: discount is NOT sent — server recalculates from couponCode
         }),
       });
 
       if (!orderResponse.ok) {
-        const errorData = await orderResponse.json();
-        throw new Error(errorData.error || 'Failed to create order');
+        const errorData = await orderResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || 'فشل إنشاء الطلب');
       }
 
       const orderData = await orderResponse.json();
-      const orderId = orderData.order?.id;
       const orderNum = orderData.order?.orderNumber || 'NBD-CONFIRMED';
 
-      // Step 2: Handle payment based on method
-      if (paymentMethod === 'card') {
-        // Initiate card payment
-        const paymentResponse = await fetch('/api/payment/initiate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderId,
-            userId,
-            amount: total,
-            method: 'card',
-            cardDetails: {
-              number: cardForm.number.replace(/\s/g, ''),
-              expiry: cardForm.expiry,
-              cvv: cardForm.cvv,
-              holderName: cardForm.holderName,
-            },
-          }),
-        });
-
-        const paymentResult = await paymentResponse.json();
-
-        if (paymentResult.status === 'failed') {
-          throw new Error(paymentResult.message || 'Card payment failed');
-        }
-
-        // In development, payment is simulated as completed
-        if (paymentResult.requiresRedirect && paymentResult.paymentUrl) {
-          // In production, redirect to 3D Secure
-          // window.location.href = paymentResult.paymentUrl;
-        }
-
-        setOrderNumber(orderNum);
-        setSuccessMessage(t('payment.orderPlacedCard'));
-        setOrderSuccess(true);
-        clearCart();
-      } else if (paymentMethod === 'bank_transfer') {
-        // Upload receipt if provided
-        let receiptUrl: string | null = null;
-        if (receiptFile) {
-          setIsUploadingReceipt(true);
-          try {
-            const formData = new FormData();
-            formData.append('file', receiptFile);
-            formData.append('userId', userId);
-            const uploadResponse = await fetch('/api/payment/upload-receipt', {
-              method: 'POST',
-              body: formData,
-            });
-            const uploadData = await uploadResponse.json();
-            if (uploadData.url) {
-              receiptUrl = uploadData.url;
-            }
-          } catch {
-            // Continue even if upload fails
-          }
-          setIsUploadingReceipt(false);
-        }
-
-        // Initiate bank transfer payment
-        await fetch('/api/payment/initiate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderId,
-            userId,
-            amount: total,
-            method: 'bank_transfer',
-            bankReference: bankReference || undefined,
-            receiptFile: receiptUrl || undefined,
-          }),
-        });
-
-        setOrderNumber(orderNum);
-        setSuccessMessage(t('payment.orderPlacedBank'));
-        setOrderSuccess(true);
-        clearCart();
-      } else if (paymentMethod === 'wallet') {
-        // Initiate wallet payment
-        const paymentResponse = await fetch('/api/payment/initiate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            orderId,
-            userId,
-            amount: total,
-            method: 'wallet',
-          }),
-        });
-
-        const paymentResult = await paymentResponse.json();
-
-        if (paymentResult.status === 'failed') {
-          throw new Error(paymentResult.message || 'Wallet payment failed - insufficient balance');
-        }
-
-        setOrderNumber(orderNum);
-        setSuccessMessage(t('payment.orderPlacedWallet'));
-        setOrderSuccess(true);
-        clearCart();
-      } else {
-        // COD
-        setOrderNumber(orderNum);
-        setSuccessMessage(t('checkout.orderPlacedMessage'));
-        setOrderSuccess(true);
-        clearCart();
-      }
+      // Success — only after explicit server confirmation.
+      setOrderNumber(orderNum);
+      setSuccessMessage(t('checkout.orderPlacedMessage'));
+      setOrderSuccess(true);
+      clearCart();
     } catch (error) {
-      // Order error handled via UI state
+      // Order error handled via UI state — the cart is preserved.
       setOrderError(error instanceof Error ? error.message : 'حدث خطأ أثناء إنشاء الطلب. يرجى المحاولة مرة أخرى.');
       setOrderSuccess(false);
     } finally {
@@ -507,11 +346,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
       setAppliedCoupon(null);
       setCouponCode('');
       setCouponError('');
-      setCardForm({ number: '', expiry: '', cvv: '', holderName: '' });
-      setBankReference('');
-      setReceiptFile(null);
-      setReceiptPreview(null);
-      setWalletBalance(0);
     }, 300);
   };
 
@@ -740,7 +574,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                         {selectedZone && (
                           <div className="flex items-center gap-3 text-xs text-muted-foreground bg-nabdh-surface/50 rounded-md p-2">
                             <span>
-                              {t('delivery.fee')}: {selectedZone.fee === 0 || subtotal >= 100 ? t('cart.deliveryFree') : `${selectedZone.fee} ${currency}`}
+                              {t('delivery.fee')}: {selectedZone.fee > 0 ? `${selectedZone.fee} ${currency}` : '—'}
                             </span>
                             <span>•</span>
                             <span>
@@ -850,269 +684,9 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                     </div>
                   </div>
 
-                  {/* Wallet Option - Only for logged in users */}
-                  {isLoggedIn && (
-                    <button
-                      onClick={() => setPaymentMethod('wallet')}
-                      className={cn(
-                        'w-full glass-card rounded-lg p-4 flex items-center gap-4 transition-all text-start',
-                        paymentMethod === 'wallet' && 'ring-2 ring-nabdh-primary bg-nabdh-primary/5'
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          'size-12 rounded-full flex items-center justify-center',
-                          paymentMethod === 'wallet'
-                            ? 'nabdh-gradient text-white'
-                            : 'bg-muted text-muted-foreground'
-                        )}
-                      >
-                        <Wallet className="size-5" />
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-semibold text-sm">{t('payment.wallet')}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {t('payment.walletDesc')}
-                        </p>
-                      </div>
-                      <div
-                        className={cn(
-                          'size-5 rounded-full border-2 flex items-center justify-center',
-                          paymentMethod === 'wallet'
-                            ? 'border-nabdh-primary'
-                            : 'border-muted-foreground/30'
-                        )}
-                      >
-                        {paymentMethod === 'wallet' && (
-                          <div className="size-2.5 rounded-full nabdh-gradient" />
-                        )}
-                      </div>
-                    </button>
-                  )}
 
-                  {/* Card Payment Form */}
-                  {paymentMethod === 'card' && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
-                    >
-                      <p className="text-sm font-semibold mb-2">{t('payment.enterCardDetails')}</p>
-                      <div className="space-y-2">
-                        <Label htmlFor="cardNumber">{t('payment.cardNumber')}</Label>
-                        <Input
-                          id="cardNumber"
-                          value={cardForm.number}
-                          onChange={(e) =>
-                            setCardForm({
-                              ...cardForm,
-                              number: formatCardNumber(e.target.value),
-                            })
-                          }
-                          placeholder={t('payment.cardNumberPlaceholder')}
-                          dir="ltr"
-                          maxLength={19}
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-2">
-                          <Label htmlFor="expiry">{t('payment.expiry')}</Label>
-                          <Input
-                            id="expiry"
-                            value={cardForm.expiry}
-                            onChange={(e) =>
-                              setCardForm({
-                                ...cardForm,
-                                expiry: formatExpiry(e.target.value),
-                              })
-                            }
-                            placeholder={t('payment.expiryPlaceholder')}
-                            dir="ltr"
-                            maxLength={5}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="cvv">{t('payment.cvv')}</Label>
-                          <Input
-                            id="cvv"
-                            type="password"
-                            value={cardForm.cvv}
-                            onChange={(e) =>
-                              setCardForm({
-                                ...cardForm,
-                                cvv: e.target.value.replace(/\D/g, '').substring(0, 4),
-                              })
-                            }
-                            placeholder={t('payment.cvvPlaceholder')}
-                            dir="ltr"
-                            maxLength={4}
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="holderName">{t('payment.cardHolder')}</Label>
-                        <Input
-                          id="holderName"
-                          value={cardForm.holderName}
-                          onChange={(e) =>
-                            setCardForm({ ...cardForm, holderName: e.target.value })
-                          }
-                          placeholder={t('payment.cardHolderPlaceholder')}
-                        />
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-2">
-                        <Shield className="size-3.5 text-emerald-500" />
-                        <span>{t('payment.secureNote')}</span>
-                      </div>
-                    </motion.div>
-                  )}
 
-                  {/* Bank Transfer Details */}
-                  {paymentMethod === 'bank_transfer' && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
-                    >
-                      <p className="text-sm font-semibold mb-2">{t('payment.bankDetails')}</p>
-                      <div className="bg-white dark:bg-gray-900 rounded-md p-3 space-y-2 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('payment.bankName')}:</span>
-                          <span className="font-medium">{language === 'ar' ? 'مصرف الجمهورية' : 'Republic Bank'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('payment.accountName')}:</span>
-                          <span className="font-medium text-xs">{language === 'ar' ? 'نبض المدينة للتجارة الإلكترونية' : 'Nabd Al-Madina E-Commerce'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('payment.accountNumber')}:</span>
-                          <span className="font-medium font-mono" dir="ltr">0123456789</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('payment.iban')}:</span>
-                          <span className="font-medium font-mono text-xs" dir="ltr">LY83 0123 0000 0000 0123 4567 89</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('payment.branch')}:</span>
-                          <span className="font-medium">{language === 'ar' ? 'فرع طرابلس المركزي' : 'Tripoli Central Branch'}</span>
-                        </div>
-                      </div>
 
-                      <Separator />
-
-                      <div className="space-y-2">
-                        <Label htmlFor="bankRef">{t('payment.referenceNumber')}</Label>
-                        <Input
-                          id="bankRef"
-                          value={bankReference}
-                          onChange={(e) => setBankReference(e.target.value)}
-                          placeholder={t('payment.bankRefPlaceholder')}
-                          dir="ltr"
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>{t('payment.uploadReceipt')}</Label>
-                        <input
-                          ref={receiptInputRef}
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={handleReceiptUpload}
-                        />
-                        {receiptPreview ? (
-                          <div className="relative rounded-md overflow-hidden border">
-                            <img
-                              src={receiptPreview}
-                              alt="Receipt"
-                              className="w-full max-h-32 object-contain bg-white"
-                            />
-                            <button
-                              onClick={() => {
-                                setReceiptFile(null);
-                                setReceiptPreview(null);
-                              }}
-                              className="absolute top-1 end-1 size-6 rounded-full bg-destructive text-white flex items-center justify-center"
-                            >
-                              <X className="size-3" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => receiptInputRef.current?.click()}
-                            className="w-full border-2 border-dashed border-muted-foreground/30 rounded-md p-4 flex flex-col items-center gap-2 text-muted-foreground hover:border-nabdh-primary hover:text-nabdh-primary transition-colors"
-                          >
-                            <Upload className="size-6" />
-                            <span className="text-xs">
-                              {language === 'ar'
-                                ? 'اضغط لرفع صورة الإيصال'
-                                : 'Click to upload receipt image'}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
-                        <AlertCircle className="size-3.5" />
-                        <span>
-                          {language === 'ar'
-                            ? 'سيتم مراجعة التحويل خلال 24 ساعة عمل'
-                            : 'Transfer will be verified within 24 business hours'}
-                        </span>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* Wallet Payment Details */}
-                  {paymentMethod === 'wallet' && isLoggedIn && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="space-y-3 mt-3 p-4 rounded-lg border border-nabdh-primary/20 bg-nabdh-primary/5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-semibold">{t('payment.walletBalance')}</span>
-                        {isLoadingWallet ? (
-                          <Loader2 className="size-4 animate-spin text-muted-foreground" />
-                        ) : (
-                          <span className={cn(
-                            'text-lg font-bold',
-                            hasSufficientBalance ? 'text-emerald-600' : 'text-destructive'
-                          )}>
-                            {walletBalance.toFixed(2)} {currency}
-                          </span>
-                        )}
-                      </div>
-
-                      {!hasSufficientBalance && !isLoadingWallet && (
-                        <div className="flex items-center gap-2 p-3 rounded-md bg-destructive/10 text-destructive text-sm">
-                          <AlertCircle className="size-4 shrink-0" />
-                          <div>
-                            <p className="font-medium">{t('payment.insufficientBalance')}</p>
-                            <p className="text-xs mt-0.5">
-                              {language === 'ar'
-                                ? `تحتاج ${(total - walletBalance).toFixed(2)} د.ل إضافية`
-                                : `You need ${(total - walletBalance).toFixed(2)} LYD more`}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-
-                      {hasSufficientBalance && !isLoadingWallet && (
-                        <div className="flex items-center gap-2 p-3 rounded-md bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 text-sm">
-                          <CheckCircle2 className="size-4 shrink-0" />
-                          <span>
-                            {language === 'ar'
-                              ? 'الرصيد كافٍ لإتمام الدفع'
-                              : 'Balance is sufficient for this payment'}
-                          </span>
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
                 </motion.div>
               )}
 
@@ -1162,9 +736,6 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                     <p className="text-sm text-muted-foreground">
                       {getPaymentMethodLabel(paymentMethod)}
                     </p>
-                    {paymentMethod === 'wallet' && !hasSufficientBalance && (
-                      <p className="text-xs text-destructive">{t('payment.insufficientBalance')}</p>
-                    )}
                   </div>
 
                   {/* Order Items */}
@@ -1257,14 +828,11 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">{t('cart.delivery')}</span>
-                        <span
-                          className={cn(
-                            deliveryFee === 0 && 'text-emerald-600'
-                          )}
-                        >
-                          {deliveryFee === 0
-                            ? t('cart.deliveryFree')
-                            : `${deliveryFee.toFixed(2)} ${currency}`}
+                        <span>
+                          {/* Delivery is never free — display-only
+                              indicative fee; the server computes the
+                              authoritative fee from the active zone. */}
+                          {deliveryFee > 0 ? `${deliveryFee.toFixed(2)} ${currency}` : '—'}
                         </span>
                       </div>
                       {couponDiscount > 0 && (
@@ -1315,7 +883,7 @@ export function CheckoutDialog({ open, onOpenChange }: CheckoutDialogProps) {
               ) : (
                 <Button
                   onClick={handleSubmitOrder}
-                  disabled={isSubmitting || (paymentMethod === 'wallet' && !hasSufficientBalance)}
+                  disabled={isSubmitting}
                   className="nabdh-gradient text-white min-w-[140px]"
                 >
                   {isSubmitting ? (

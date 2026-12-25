@@ -21,6 +21,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
 import { syncThemeToServer } from '@/lib/theme-sync';
+import { PhoneVerifyCard } from './phone-verify-card';
 
 /* ─── Types ──────────────────────────────────────────────────── */
 interface Address {
@@ -71,6 +72,7 @@ interface UserProfile {
   loyaltyPoints: number;
   walletBalance: number;
   language: string;
+  phoneVerified?: boolean;
   createdAt: string;
   addresses: Address[];
   orders: Order[];
@@ -1107,6 +1109,11 @@ function SettingsTab({ user, isAr, onRefresh }: {
             );
           })}
         </div>
+      </motion.div>
+
+      {/* Phone Verification (OTP) */}
+      <motion.div variants={itemVariants}>
+        <PhoneVerifyCard phone={user.phone} initialVerified={user.phoneVerified === true} isAr={isAr} />
       </motion.div>
     </motion.div>
   );

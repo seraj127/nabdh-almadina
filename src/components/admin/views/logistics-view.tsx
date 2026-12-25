@@ -79,6 +79,8 @@ export function LogisticsView() {
   const [shipmentStatusDialog, setShipmentStatusDialog] = useState<{ open: boolean; shipment: any | null }>({ open: false, shipment: null });
   const [newShipmentStatus, setNewShipmentStatus] = useState('');
   const [newShipmentLocation, setNewShipmentLocation] = useState('');
+  // F-9: explicit COD collection evidence — never inferred from the delivery.
+  const [codCollectedConfirm, setCodCollectedConfirm] = useState(false);
   const [printDialog, setPrintDialog] = useState<{ open: boolean; type: 'order' | 'product' | 'batch-orders' | 'batch-products'; data: any; defaultTemplate?: string }>({ open: false, type: 'order', data: null });
 
   // ─── Queries ──────────────────────────────────────────────────
@@ -108,11 +110,11 @@ export function LogisticsView() {
 
   // ─── Shipment Status Update Mutation (must be before early returns) ──
   const shipmentStatusMutation = useMutation({
-    mutationFn: async ({ id, status, location }: { id: string; status: string; location: string }) => {
+    mutationFn: async ({ id, status, location, codCollected }: { id: string; status: string; location: string; codCollected?: boolean }) => {
       const res = await authFetch('/api/admin/shipping/shipments', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, status, location }),
+        body: JSON.stringify({ id, status, location, ...(codCollected !== undefined ? { codCollected } : {}) }),
       });
       if (!res.ok) throw new Error('Failed to update shipment status');
       return res.json();
@@ -121,6 +123,7 @@ export function LogisticsView() {
       queryClient.invalidateQueries({ queryKey: ['shipments'] });
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
       setShipmentStatusDialog({ open: false, shipment: null });
+      setCodCollectedConfirm(false);
     },
   });
 
@@ -1002,6 +1005,26 @@ export function LogisticsView() {
               <Label className="text-xs" style={{ color: COLORS.muted }}>{isRTL ? 'الموقع' : 'Location'}</Label>
               <Input value={newShipmentLocation} onChange={(e) => setNewShipmentLocation(e.target.value)} placeholder={isRTL ? 'مثال: مستودع طرابلس' : 'e.g. Tripoli Warehouse'} style={{ backgroundColor: COLORS.bg, borderColor: COLORS.border, color: COLORS.text }} />
             </div>
+
+            {/* F-9: COD collection evidence — shown only for COD deliveries */}
+            {newShipmentStatus === 'delivered' && shipmentStatusDialog.shipment?.order?.paymentMethod === 'cod' && (
+              <div className="space-y-1">
+                <Label className="text-xs" style={{ color: COLORS.muted }}>
+                  {isRTL ? 'تحصيل المبلغ (COD)' : 'COD collection'}
+                </Label>
+                <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: COLORS.text }}>
+                  <input
+                    type="checkbox"
+                    checked={codCollectedConfirm}
+                    onChange={(e) => setCodCollectedConfirm(e.target.checked)}
+                    className="h-4 w-4 accent-current"
+                  />
+                  {isRTL
+                    ? 'تم تحصيل المبلغ نقداً من العميل (يفحص أم لا، لا يُستنتج من التسليم — التسليم بلا تحصيل يبقى بانتظار التأكيد ويظهر في المطابقة REC-10)'
+                    : 'The cash was collected from the customer (checked = collected). Delivery alone never implies collection — an unconfirmed delivery stays pending and is flagged REC-10.'}
+                </label>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
@@ -1015,6 +1038,9 @@ export function LogisticsView() {
                     id: shipmentStatusDialog.shipment.id,
                     status: newShipmentStatus,
                     location: newShipmentLocation,
+                    ...(newShipmentStatus === 'delivered' && shipmentStatusDialog.shipment?.order?.paymentMethod === 'cod'
+                      ? { codCollected: codCollectedConfirm }
+                      : {}),
                   });
                 }
               }}

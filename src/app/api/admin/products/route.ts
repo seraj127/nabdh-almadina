@@ -94,6 +94,9 @@ export async function POST(request: NextRequest) {
       body.badges = JSON.stringify(body.badges);
     }
 
+    // Phase 1 / INV guardrail: reservedStock is SYSTEM-ONLY — never
+    // settable at product creation (always starts at 0). Any client-supplied
+    // value is ignored.
     const product = await db.product.create({
       data: {
         categoryId: body.categoryId,
@@ -109,8 +112,15 @@ export async function POST(request: NextRequest) {
         images: body.images || '[]',
         mainImage: body.mainImage || null,
         video: body.video || null,
-        stock: body.stock ?? 0,
-        reservedStock: body.reservedStock ?? 0,
+        stock: (() => {
+          // stock must be a non-negative integer (never below 0; there is
+          // no reservation yet, so no lower bound clash).
+          const s = typeof body.stock === 'number' ? body.stock : 0
+          if (!Number.isInteger(s) || s < 0) {
+            throw new Error('STOCK_INVALID')
+          }
+          return s
+        })(),
         weight: body.weight || null,
         dimensions: body.dimensions || null,
         attributes: body.attributes || null,
@@ -125,6 +135,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(serializeDecimal(product), { status: 201 });
   } catch (error) {
+    if (error instanceof Error && error.message === 'STOCK_INVALID') {
+      return NextResponse.json(
+        { error: 'Stock must be a non-negative integer' },
+        { status: 400 }
+      );
+    }
     console.error('[ADMIN_PRODUCTS_POST]', error);
     return NextResponse.json(
       { error: 'Failed to create product' },
@@ -159,10 +175,13 @@ export async function PATCH(request: NextRequest) {
 
     // Build update data - only update provided fields
     const updateData: Record<string, unknown> = {};
+    // reservedStock REMOVED from the allowed fields — it is managed
+    // exclusively by the order lifecycle (reservation/release) and can
+    // never be edited from product admin (Phase 1 owner constraint 7).
     const allowedFields = [
       'categoryId', 'vendorId', 'nameAr', 'nameEn', 'descriptionAr', 'descriptionEn',
       'sku', 'price', 'comparePrice', 'costPrice', 'mainImage', 'video',
-      'stock', 'reservedStock', 'weight', 'dimensions', 'attributes',
+      'weight', 'dimensions', 'attributes',
       'rating', 'reviewCount', 'isActive', 'isFeatured',
     ];
 
@@ -170,6 +189,31 @@ export async function PATCH(request: NextRequest) {
       if (fields[field] !== undefined) {
         updateData[field] = fields[field];
       }
+    }
+
+    // stock validation (guarded against the current reservation).
+    if (fields.stock !== undefined) {
+      const newStock = typeof fields.stock === 'number' ? fields.stock : parseInt(fields.stock, 10)
+      if (!Number.isInteger(newStock) || newStock < 0) {
+        return NextResponse.json(
+          { error: 'Stock must be a non-negative integer' },
+          { status: 400 }
+        );
+      }
+      if (newStock < existing.reservedStock) {
+        return NextResponse.json(
+          { error: `Stock (${newStock}) cannot be set below the current reservedStock (${existing.reservedStock}) — reservations are managed by the order lifecycle only` },
+          { status: 400 }
+        );
+      }
+      updateData.stock = newStock;
+    }
+
+    if (body.reservedStock !== undefined) {
+      return NextResponse.json(
+        { error: 'reservedStock is system-managed and cannot be edited' },
+        { status: 400 }
+      );
     }
 
     // Handle images separately (convert array to JSON string)
