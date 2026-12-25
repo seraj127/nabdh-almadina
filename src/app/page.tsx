@@ -8,6 +8,7 @@ import { useFavoritesStore, setupFavoritesSyncListeners } from '@/stores/favorit
 import { useCouponStore } from '@/stores/coupon-store';
 import { useLanguageStore } from '@/stores/language-store';
 import dynamic from 'next/dynamic';
+import { KeyRound } from 'lucide-react';
 
 // ─── Register sibling stores with ui-store (avoids circular imports) ────
 registerCartStore(useCartStore);
@@ -28,12 +29,15 @@ const ApkDownloadPage = dynamic(() => import('@/components/apk-download-page').t
 const ProjectDownloadPage = dynamic(() => import('@/components/project-download-page').then(m => ({ default: m.ProjectDownloadPage })), { ssr: false });
 const SupabaseSetupPage = dynamic(() => import('@/components/supabase-setup-page').then(m => ({ default: m.SupabaseSetupPage })), { ssr: false });
 
+// ── API keys env guide — lazy loaded (owner integration helper) ──
+const EnvKeysGuidePage = dynamic(() => import('@/components/env-keys-guide-page').then(m => ({ default: m.EnvKeysGuidePage })), { ssr: false });
+
 // ─── Admin — lazy loaded (rarely used, very heavy) ──
 const CommandCenter = dynamic(() => import('@/components/admin/command-center').then(mod => ({ default: mod.CommandCenter })), {
   ssr: false,
 });
 
-type AppView = 'store' | 'mobile' | 'admin' | 'download' | 'project-download' | 'supabase';
+type AppView = 'store' | 'mobile' | 'admin' | 'download' | 'project-download' | 'supabase' | 'envguide';
 
 // ─── Error Boundary to catch and display client-side errors ────
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -128,6 +132,7 @@ function AppContent() {
       else if (hash === '#download') setAppView('download');
       else if (hash === '#source') setAppView('project-download');
       else if (hash === '#supabase') setAppView('supabase');
+      else if (hash === '#envguide') setAppView('envguide');
       else if (isNativeApp) setAppView('mobile');
     };
     handleHash();
@@ -207,8 +212,27 @@ function AppContent() {
     return <SupabaseSetupPage />;
   }
 
+  // API keys env guide page
+  if (appView === 'envguide') {
+    return <EnvKeysGuidePage onBack={() => { window.location.hash = ''; setAppView('store'); }} />;
+  }
+
   // Store view — DIRECT import, renders instantly!
-  return <StoreView />;
+  return (
+    <>
+      <StoreView />
+      <button
+        onClick={() => { window.location.hash = '#envguide'; setAppView('envguide'); }}
+        className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-105"
+        style={{ background: 'linear-gradient(135deg, #004B63, #00897B)' }}
+        aria-label="فتح دليل مفاتيح API"
+        title="دليل الملف الذي تضع فيه مفاتيح API"
+      >
+        <KeyRound size={16} />
+        دليل مفاتيح API
+      </button>
+    </>
+  );
 }
 
 export default function Home() {
