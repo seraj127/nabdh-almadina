@@ -68,8 +68,15 @@ function isSchemaAbsentError(message: string): boolean {
 }
 
 export async function classifyDatabase(): Promise<DatabaseStateResult> {
-  const provider = process.env.SUPABASE_DATABASE_URL ? 'supabase' : 'sqlite'
-  const base = { provider, checkedAt: new Date().toISOString() }
+  // التعليق الصريح بالنوع يمنع توسيع 'supabase'|'sqlite' إلى string عند
+  // انسيابها إلى خصائص الكائنات (widening) — وبدونه يفشل فحص الأنواع في البناء.
+  const provider: DatabaseStateResult['provider'] = process.env.SUPABASE_DATABASE_URL
+    ? 'supabase'
+    : 'sqlite'
+  const base: Pick<DatabaseStateResult, 'provider' | 'checkedAt'> = {
+    provider,
+    checkedAt: new Date().toISOString(),
+  }
 
   let fileCreatedAt: string | null = null
   let recentlyCreated = false
