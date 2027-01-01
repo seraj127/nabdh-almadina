@@ -285,13 +285,13 @@ export async function refundWalletPaymentsForOrder(
     });
 
     // Machine-readable provenance on the payment record.
-    const meta = txn.metadata ? safeParseMetadata(txn.metadata) : {};
+    const meta: Record<string, unknown> = txn.metadata ? safeParseMetadata(txn.metadata) : {};
     await tx.paymentTransaction.update({
       where: { id: txn.id },
       data: {
         metadata: JSON.stringify({
           ...meta,
-          refunds: [...(meta.refunds ?? []), {
+          refunds: [...metadataRefunds(meta), {
             amount,
             at: new Date().toISOString(),
             reason,
@@ -391,13 +391,13 @@ export async function partialRefundWalletForOrder(
   // payment of the order (cumulative refunds are recomputed inside the
   // transaction every time, so the same refund cannot execute twice).
   for (const txn of walletTxns.filter((t) => t.status === 'completed')) {
-    const meta = txn.metadata ? safeParseMetadata(txn.metadata) : {};
+    const meta: Record<string, unknown> = txn.metadata ? safeParseMetadata(txn.metadata) : {};
     await tx.paymentTransaction.update({
       where: { id: txn.id },
       data: {
         metadata: JSON.stringify({
           ...meta,
-          refunds: [...(meta.refunds ?? []), {
+          refunds: [...metadataRefunds(meta), {
             amount: refundAmount,
             at: new Date().toISOString(),
             reason,
@@ -495,4 +495,9 @@ function safeParseMetadata(raw: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+/** سجلّ الاستردادات داخل metadata — تضييق آمن: غير المصفوفة تُستبدل بـ []. */
+function metadataRefunds(meta: Record<string, unknown>): unknown[] {
+  return Array.isArray(meta.refunds) ? (meta.refunds as unknown[]) : [];
 }

@@ -84,7 +84,10 @@ export async function GET(
 //   - PATCH /api/admin/orders/[id]       (admin cancel / refund)
 // Closed with 410 Gone.
 // ═══════════════════════════════════════════════════════════════════════
-export async function PATCH() {
+export async function PATCH(
+  _req: NextRequest,
+  _ctx: { params: Promise<{ id: string }> }
+) {
   return NextResponse.json(
     {
       error:

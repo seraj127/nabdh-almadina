@@ -73,6 +73,7 @@ export interface OtpRequestFailure {
     | 'OTP_COOLDOWN'        // تهدئة — أعد المحاولة بعد retryAfterSec
     | 'OTP_RATE_LIMITED'    // تجاوز سقف الساعة
     | 'SMS_NOT_CONFIGURED'  // الإغلاق الآمن
+    | 'SMS_INVALID_PHONE'   // المزوّد رفض صيغة الرقم (422 InputValidation)
     | 'SMS_PROVIDER_REJECTED'
     | 'SMS_PROVIDER_UNREACHABLE';
   retryAfterSec?: number;

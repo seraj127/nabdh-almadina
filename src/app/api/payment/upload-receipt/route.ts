@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 // With bank transfer disabled there is no legitimate consumer.
 // Closed with 410 Gone.
 // ═══════════════════════════════════════════════════════════════════════
-export async function POST() {
+export async function POST(_req: NextRequest) {
   return NextResponse.json(
     {
       error:

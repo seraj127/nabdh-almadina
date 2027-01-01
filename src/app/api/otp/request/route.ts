@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
 
     if (!result.ok) {
       const status =
-        result.code === 'OTP_INVALID_PHONE' ? 400 :
+        result.code === 'OTP_INVALID_PHONE' || result.code === 'SMS_INVALID_PHONE' ? 400 :
         result.code === 'OTP_COOLDOWN' ? 429 :
         result.code === 'OTP_RATE_LIMITED' ? 429 :
         result.code === 'SMS_NOT_CONFIGURED' ? 503 :
@@ -107,6 +107,7 @@ export async function POST(request: NextRequest) {
         OTP_COOLDOWN: `طلبت رمزاً منذ قليل — انتظر ${result.retryAfterSec ?? OTP_COOLDOWN_SEC} ثانية`,
         OTP_RATE_LIMITED: 'تجاوزت الحد المسموح من الطلبات — حاول بعد ساعة',
         SMS_NOT_CONFIGURED: 'خدمة الرسائل غير مهيأة على الخادم (SMS_MODE)',
+        SMS_INVALID_PHONE: 'رفض مزوّد الرسائل صيغة الرقم — تأكد أنه رقم ليبي صحيح (091/092/093/094)',
         SMS_PROVIDER_REJECTED: 'رفض مزوّد الرسائل الطلب — راجع إعدادات الحساب لدى المزوّد',
         SMS_PROVIDER_UNREACHABLE: 'تعذر الوصول إلى مزوّد الرسائل',
       };

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 // Re-activation belongs to the signed-gateway phase and requires explicit
 // owner approval.
 // ═══════════════════════════════════════════════════════════════════════
-export async function POST() {
+export async function POST(_req: NextRequest) {
   return NextResponse.json(
     {
       error:
